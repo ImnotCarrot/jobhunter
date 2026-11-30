@@ -15,6 +15,8 @@ db_app = typer.Typer(help="Base de datos.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
 llm_app = typer.Typer(help="LLM local (Ollama): modelos y benchmark.", no_args_is_help=True)
 app.add_typer(llm_app, name="llm")
+cv_app = typer.Typer(help="CV maestro: importar, validar, facts, entrevista.", no_args_is_help=True)
+app.add_typer(cv_app, name="cv")
 
 # Windows: asegurar UTF-8 para ✓/✗ aunque la consola use otra página de códigos.
 for stream in (sys.stdout, sys.stderr):
@@ -154,3 +156,112 @@ def llm_bench(
             f"{s['tokens_per_s']:.1f} tok/s"
         )
     console.print(f"\nInforme: {md}\nDatos:   {js}")
+
+
+# --------------------------------------------------------------------------- cv
+
+
+def _cv_paths():  # noqa: ANN202
+    paths = get_paths()
+    return paths, paths.data_dir / "master_cv.yaml", paths.data_dir / "facts.json"
+
+
+@cv_app.command("import")
+def cv_import(
+    pdf: str = typer.Argument("", help="PDF del CV (por defecto, el único PDF de data/input/)."),
+    force: bool = typer.Option(False, "--force", help="Sobrescribir master_cv.yaml (con .bak)."),
+) -> None:
+    """PDF -> data/master_cv.yaml con el LLM local (marca '# REVISAR' lo dudoso)."""
+    from pathlib import Path
+
+    from jobhunter.cv.importer import find_input_pdf, import_cv
+    from jobhunter.cv.schema import CVError
+    from jobhunter.llm.errors import LLMError
+    from jobhunter.llm.factory import get_llm_client
+
+    app_cfg = _load_app_or_exit()
+    paths, master, _ = _cv_paths()
+    try:
+        pdf_path = Path(pdf) if pdf else find_input_pdf(paths.data_dir / "input")
+        client = get_llm_client(app_cfg)
+        with console.status(f"Leyendo el CV con {client.model}…"):
+            res = import_cv(
+                client, pdf_path, master, paths.data_dir / "output" / "cv_pages",
+                force=force, model_name=client.model,
+            )  # fmt: skip
+    except (CVError, LLMError) as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(1) from None
+    c = res.counts
+    console.print(f"[green]✓[/] {res.yaml_path}")
+    console.print(
+        f"  formación {c['education']} · experiencia {c['experience']} · proyectos "
+        f"{c['projects']} · bullets {c['bullets']} · skills {c['skills']} · idiomas "
+        f"{c['languages']} · certificaciones {c['certifications']}"
+    )
+    console.print(f"  páginas rasterizadas: {', '.join(str(p) for p in res.pages)}")
+    if res.backup:
+        console.print(f"  copia anterior: {res.backup}")
+    mark = "[yellow]⚠[/]" if res.review_marks else "[green]✓[/]"
+    console.print(f"{mark} {res.review_marks} campo(s) marcados con # REVISAR")
+    console.print("Siguiente: revisa el YAML y ejecuta `jobhunter cv validate`.")
+
+
+@cv_app.command("validate")
+def cv_validate() -> None:
+    """Valida data/master_cv.yaml (esquema) y avisa de huecos."""
+    from jobhunter.cv.validate_master import validate_master
+
+    _, master, _ = _cv_paths()
+    report = validate_master(master)
+    for e in report.errors:
+        console.print(f"[red]✗[/] {e}")
+    for w in report.warnings:
+        console.print(f"[yellow]⚠[/] {w}")
+    if report.errors:
+        console.print()
+        console.print(f"[red]{len(report.errors)} error(es)[/], {len(report.warnings)} aviso(s).")
+        raise typer.Exit(1)
+    console.print()
+    console.print(
+        f"[green]✓ Esquema válido[/] · {len(report.warnings)} aviso(s) · "
+        f"{len(report.review_lines)} # REVISAR pendiente(s)."
+    )
+
+
+@cv_app.command("facts")
+def cv_facts() -> None:
+    """Genera data/facts.json (entidades permitidas) desde el CV maestro."""
+    from jobhunter.cv.facts import generate_facts
+    from jobhunter.cv.schema import CVError
+
+    _, master, facts_path = _cv_paths()
+    try:
+        facts, notes = generate_facts(master, facts_path)
+    except CVError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(1) from None
+    for n in notes:
+        console.print(f"[yellow]⚠[/] {n}")
+    console.print(
+        f"[green]✓[/] {facts_path}: {len(facts['technologies'])} tecnologías, "
+        f"{len(facts['companies'])} empresas, {len(facts['institutions'])} centros, "
+        f"{len(facts['numbers'])} cifras, {len(facts['certifications'])} certificaciones"
+    )
+
+
+@cv_app.command("questions")
+def cv_questions() -> None:
+    """Preguntas para enriquecer el CV maestro con información real que falta."""
+    from jobhunter.cv.interview import build_questions
+    from jobhunter.cv.schema import CVError, load_master_cv
+
+    _, master, _ = _cv_paths()
+    try:
+        cv = load_master_cv(master)
+    except CVError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(1) from None
+    labels = {1: "[red]crítica[/]", 2: "[yellow]útil[/]", 3: "[dim]opcional[/]"}
+    for i, q in enumerate(build_questions(cv), 1):
+        console.print(f"{i}. {labels[q.priority]} [dim]({q.target})[/] {q.text}")
