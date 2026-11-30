@@ -34,11 +34,12 @@ jobhunter/
 ```
 
 ## Modelo de datos (SQLite)
-- `jobs`: id, source, external_id, url, canonical_url, title, company, location, remote_type, description_text, description_html, posted_at, first_seen_at, last_seen_at, is_active, content_hash, dedup_key, seniority (enum), requirements (JSON), score, score_breakdown (JSON), user_feedback (like/dislike/null)
+- `jobs`: id, source, external_id, url, canonical_url, title, company, location, remote_type, description_text, description_html, posted_at, first_seen_at, last_seen_at, is_active, content_hash, dedup_key, seniority (enum), seniority_reason, is_relevant, relevance_reason, missing_runs, scope, duplicate_of_id, source_meta (JSON), requirements (JSON), score, score_breakdown (JSON), user_feedback (like/dislike/null)
 - `job_embeddings`: job_id, model, vector (BLOB)
 - `applications`: id, job_id, state (`new, interesting, preparing, ready, applied, interview, offer, rejected, discarded`), notes, applied_at, updated_at
 - `documents`: id, job_id, kind (`cv|letter`), version, path_pdf, snapshot (JSON), model, prompt_version, validator_report (JSON), created_at
-- `runs`: id, source, started_at, finished_at, fetched, new, updated, errors (JSON)
+- `runs`: id, source, started_at, finished_at, fetched, new, updated, status (ok/partial/failed/skipped), stats (JSON), errors (JSON)
+- `http_cache`: url, etag, last_modified, body (zlib), content_type, fetched_at
 - `llm_cache`: key (hash de modelo+prompt+schema), response, created_at
 
 ## Flujo
