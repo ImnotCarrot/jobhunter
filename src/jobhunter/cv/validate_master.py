@@ -11,7 +11,14 @@ from datetime import date
 from pathlib import Path
 
 from jobhunter.cv.aliases import TechAliases
-from jobhunter.cv.schema import CVError, MasterCV, date_key, parse_master_cv, read_yaml
+from jobhunter.cv.schema import (
+    CVError,
+    MasterCV,
+    date_key,
+    is_technical,
+    parse_master_cv,
+    read_yaml,
+)
 from jobhunter.cv.yamlio import count_review_marks
 
 _PLACEHOLDER_RE = re.compile(r"\[\.\.\.\]|\{\{.*?\}\}|\bTODO\b|\bTBD\b|\bXXX\b|lorem ipsum", re.I)
@@ -115,8 +122,9 @@ def check_gaps(cv: MasterCV, today: date) -> list[Issue]:
         if not pr.tech and not any(bl.tech for bl in pr.bullets):
             add(p, "sin tecnologías")
 
-    for path, _parent, bl in cv.iter_bullets():
-        if not bl.tech:
+    non_tech = {x.id for x in cv.experience if not is_technical(x)}
+    for path, parent, bl in cv.iter_bullets():
+        if not bl.tech and parent not in non_tech:
             add(f"{path} ({bl.id})", "bullet sin tecnologías")
         if len(bl.text) < 25:
             add(f"{path} ({bl.id})", "bullet muy corto")

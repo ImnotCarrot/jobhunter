@@ -18,7 +18,7 @@ from ruamel.yaml.comments import CommentedSeq
 from jobhunter.cv.aliases import TechAliases, get_aliases
 from jobhunter.cv.facts import extract_numbers
 from jobhunter.cv.importer import slug
-from jobhunter.cv.schema import CVError, MasterCV, parse_master_cv
+from jobhunter.cv.schema import CVError, MasterCV, is_technical, parse_master_cv
 from jobhunter.cv.yamlio import dumps, load_rt, to_commented, write_atomic
 
 
@@ -39,7 +39,7 @@ def build_questions(cv: MasterCV) -> list[Question]:
 
     for x in cv.experience:
         where = f"{x.role or 'tu puesto'} en {x.company or '?'} ({_period(x.start, x.end)})"
-        if len(x.bullets) < 3:
+        if is_technical(x) and len(x.bullets) < 3:
             add(x.id, f"{where}: ¿qué tareas concretas hiciste? Para cada una: qué construiste, "
                 "con qué tecnologías y para qué servía. (Solo cifras que puedas confirmar.)", 1)
     if not any("fct" in (x.role + x.company).lower() or "práctic" in x.role.lower()
@@ -56,8 +56,9 @@ def build_questions(cv: MasterCV) -> list[Question]:
             add(p.id, f"Proyecto «{p.name}»: ¿qué problema resuelve y qué parte hiciste tú? "
                 "¿Con qué tecnologías? ¿Tiene enlace?", 1)  # fmt: skip
 
-    for _path, _parent, b in cv.iter_bullets():
-        if not b.tech:
+    non_tech = {x.id for x in cv.experience if not is_technical(x)}
+    for _path, parent, b in cv.iter_bullets():
+        if not b.tech and parent not in non_tech:
             add(b.id, f"«{b.text}»: ¿qué tecnologías usaste ahí?", 2)
 
     for e in cv.education:
@@ -78,7 +79,9 @@ def build_questions(cv: MasterCV) -> list[Question]:
             add("skills", f"Tienes «{name}» en skills: ¿en qué proyecto o experiencia lo "
                 "usaste? (Si en ninguno, ¿lo mantenemos?)", 2)  # fmt: skip
 
-    unquantified = [b for _p, _par, b in cv.iter_bullets() if not extract_numbers(b.text)]
+    unquantified = [
+        b for _p, par, b in cv.iter_bullets() if par not in non_tech and not extract_numbers(b.text)
+    ]
     for b in unquantified[:3]:
         add(b.id, f"«{b.text}»: ¿hay un dato verificable (nº de usuarios, pantallas, tests, "
             "% de mejora)? Solo si es exacto; si no, lo dejamos así.", 3)  # fmt: skip
