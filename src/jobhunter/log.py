@@ -60,8 +60,14 @@ def redact_pii(_logger: Any, _method: str, event_dict: dict[str, Any]) -> dict[s
     return _scrub(event_dict)
 
 
-def configure_logging(level: str = "INFO", log_dir: Path | None = None) -> None:
-    """Configura structlog + logging estándar. Idempotente."""
+def configure_logging(
+    level: str = "INFO", log_dir: Path | None = None, console_level: str | None = None
+) -> None:
+    """Configura structlog + logging estándar. Idempotente.
+
+    `level` aplica al fichero; `console_level` (por defecto = `level`) a la consola.
+    """
+    console_level = console_level or level
     shared: list[Any] = [
         structlog.contextvars.merge_contextvars,
         structlog.stdlib.add_logger_name,
@@ -89,7 +95,7 @@ def configure_logging(level: str = "INFO", log_dir: Path | None = None) -> None:
             foreign_pre_chain=shared,
         )
     )
-    console.setLevel(level)
+    console.setLevel(console_level)
     console._jobhunter = True  # type: ignore[attr-defined]
     root.addHandler(console)
 
@@ -104,11 +110,11 @@ def configure_logging(level: str = "INFO", log_dir: Path | None = None) -> None:
                 foreign_pre_chain=shared,
             )
         )
-        fh.setLevel("DEBUG")
+        fh.setLevel(level)
         fh._jobhunter = True  # type: ignore[attr-defined]
         root.addHandler(fh)
 
-    root.setLevel("DEBUG" if log_dir is not None else level)
+    root.setLevel("DEBUG")  # cada handler filtra con su propio nivel
     # Librerías ruidosas: solo avisos.
     for noisy in ("httpx", "httpcore", "alembic", "sqlalchemy"):
         logging.getLogger(noisy).setLevel("WARNING")
