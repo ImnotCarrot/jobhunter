@@ -12,7 +12,9 @@ from jobhunter.db.migrate import alembic_config, current_revision, head_revision
 from jobhunter.db.models import Application, ApplicationState, Document, DocumentKind, Job
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_TABLES = {"jobs", "job_embeddings", "applications", "documents", "runs", "llm_cache"}
+EXPECTED_TABLES = {
+    "jobs", "job_embeddings", "applications", "documents", "runs", "llm_cache", "http_cache",
+}  # fmt: skip
 
 
 @pytest.fixture

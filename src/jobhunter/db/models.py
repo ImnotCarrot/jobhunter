@@ -13,6 +13,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     String,
@@ -78,7 +79,10 @@ DT = DateTime(timezone=True)
 
 class Job(Base):
     __tablename__ = "jobs"
-    __table_args__ = (UniqueConstraint("source", "external_id"),)
+    __table_args__ = (
+        UniqueConstraint("source", "external_id"),
+        Index("ix_jobs_source_scope_active", "source", "scope", "is_active"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     source: Mapped[str] = mapped_column(String(50))
@@ -107,6 +111,16 @@ class Job(Base):
     score_breakdown: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     user_feedback: Mapped[UserFeedback | None] = mapped_column(
         _enum(UserFeedback, "user_feedback")
+    )
+    # Fase 3: recolección
+    seniority_reason: Mapped[str | None] = mapped_column(Text)
+    is_relevant: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    relevance_reason: Mapped[str | None] = mapped_column(Text)
+    missing_runs: Mapped[int] = mapped_column(Integer, default=0)
+    # Subconjunto de la fuente que se descarga de una vez (p. ej. el slug de la empresa).
+    scope: Mapped[str | None] = mapped_column(String(255))
+    duplicate_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="SET NULL"), index=True
     )
 
     embeddings: Mapped[list[JobEmbedding]] = relationship(
@@ -178,6 +192,21 @@ class Run(Base):
     new: Mapped[int] = mapped_column(Integer, default=0)
     updated: Mapped[int] = mapped_column(Integer, default=0)
     errors: Mapped[list[Any] | None] = mapped_column(JSON)
+    status: Mapped[str | None] = mapped_column(String(20))  # ok | partial | failed | skipped
+    stats: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+
+
+class HttpCache(Base):
+    """Última respuesta 200 por URL, para peticiones condicionales (ETag/Last-Modified)."""
+
+    __tablename__ = "http_cache"
+
+    url: Mapped[str] = mapped_column(Text, primary_key=True)
+    etag: Mapped[str | None] = mapped_column(String(255))
+    last_modified: Mapped[str | None] = mapped_column(String(100))
+    body: Mapped[bytes] = mapped_column(LargeBinary)  # zlib
+    content_type: Mapped[str | None] = mapped_column(String(100))
+    fetched_at: Mapped[datetime] = mapped_column(DT, default=utcnow)
 
 
 class LLMCache(Base):
