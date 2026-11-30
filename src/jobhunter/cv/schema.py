@@ -328,6 +328,15 @@ class MasterCV(_Strict):
         return [item.name for g in self.skills for item in g.items]
 
 
+def is_technical(exp: Experience) -> bool:
+    """Experiencia técnica = algún bullet con tecnologías (o sin bullets todavía).
+
+    Los puestos no técnicos (logística, hostelería…) se conservan en el CV, pero no se piden
+    tecnologías ni cifras técnicas para ellos.
+    """
+    return not exp.bullets or any(b.tech for b in exp.bullets)
+
+
 # --------------------------------------------------------------------------- carga
 
 

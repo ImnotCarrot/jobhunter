@@ -234,3 +234,18 @@ def test_cli_validate_fails_on_errors(home: Path) -> None:
     (home / "data" / "master_cv.yaml").write_text("experience: [{id: 'MAL'}]\n", encoding="utf-8")
     r = CliRunner().invoke(app, ["cv", "validate"])
     assert r.exit_code == 1 and "id inválido" in r.output
+
+
+def test_non_technical_experience_is_not_asked_for_tech(cv_file, aliases) -> None:
+    def mutate(d):
+        d["experience"].append({
+            "id": "exp_almacen", "company": "Almacén", "role": "Mozo", "start": "2023",
+            "end": "2023", "bullets": [{"id": "exp_almacen_b1", "text": "Carga y descarga de "
+                                        "mercancía en turnos de mañana.", "tech": []}],
+        })  # fmt: skip
+
+    _edit(cv_file, mutate)
+    cv = load_master_cv(cv_file, aliases)
+    assert not any(q.target in {"exp_almacen", "exp_almacen_b1"} for q in build_questions(cv))
+    msgs = [str(w) for w in validate_master(cv_file, aliases, TODAY).warnings]
+    assert not any("exp_almacen_b1" in m and "sin tecnologías" in m for m in msgs)
