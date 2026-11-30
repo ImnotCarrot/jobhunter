@@ -38,11 +38,13 @@ def _uniq(values: list[str]) -> list[str]:
 def build_facts(cv: MasterCV, aliases: TechAliases, source_sha256: str = "") -> dict[str, Any]:
     used = cv.used_tech()
     tech_names = _uniq([*used, *cv.skill_names()])
+    training = {i.name.lower() for g in cv.skills for i in g.items if i.is_training}
     technologies = {
         t: {
             "aliases": sorted(aliases.aliases_for(t), key=str.lower),
             "evidence": sorted(set(used.get(t, []))),
             "in_skills": t.lower() in {s.lower() for s in cv.skill_names()},
+            "training_only": t.lower() in training and not used.get(t),
         }
         for t in tech_names
     }

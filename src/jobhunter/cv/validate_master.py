@@ -145,7 +145,7 @@ def check_gaps(cv: MasterCV, today: date) -> list[Issue]:
         if tech.lower() not in skills:
             add("skills", f"'{tech}' aparece en bullets/proyectos pero no en skills")
     used_lower = {t.lower() for t in used}
-    for name in cv.skill_names():
+    for name in cv.skills_needing_evidence():
         if name.lower() not in used_lower:
             add("skills", f"'{name}' no tiene respaldo en ningún bullet o proyecto")
     if not cv.languages:

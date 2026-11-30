@@ -249,3 +249,18 @@ def test_non_technical_experience_is_not_asked_for_tech(cv_file, aliases) -> Non
     assert not any(q.target in {"exp_almacen", "exp_almacen_b1"} for q in build_questions(cv))
     msgs = [str(w) for w in validate_master(cv_file, aliases, TODAY).warnings]
     assert not any("exp_almacen_b1" in m and "sin tecnologías" in m for m in msgs)
+
+
+def test_training_skills_need_no_evidence(cv_file, aliases) -> None:
+    def mutate(d):
+        d["skills"][2]["items"] = [{"name": "Git", "level": "formación"}, {"name": "Linux"}]
+
+    _edit(cv_file, mutate)
+    msgs = [str(w) for w in validate_master(cv_file, aliases, TODAY).warnings]
+    assert not any("'Git' no tiene respaldo" in m for m in msgs)
+    assert any("'Linux' no tiene respaldo" in m for m in msgs)
+    cv = load_master_cv(cv_file, aliases)
+    assert not any("«Git»" in q.text for q in build_questions(cv))
+    facts = build_facts(cv, aliases)
+    assert facts["technologies"]["Git"]["training_only"] is True
+    assert facts["technologies"]["Python"]["training_only"] is False

@@ -74,7 +74,7 @@ def build_questions(cv: MasterCV) -> list[Question]:
             "del resumen.", 2)  # fmt: skip
 
     used = {t.lower() for t in cv.used_tech()}
-    for name in cv.skill_names():
+    for name in cv.skills_needing_evidence():
         if name.lower() not in used:
             add("skills", f"Tienes «{name}» en skills: ¿en qué proyecto o experiencia lo "
                 "usaste? (Si en ninguno, ¿lo mantenemos?)", 2)  # fmt: skip
