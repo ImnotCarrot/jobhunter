@@ -176,3 +176,35 @@ Medido con PyMuPDF (`get_text("dict")`, `get_drawings()`) y revisado sobre la im
 
 ### Dependencias
 Ninguna nueva: httpx, rapidfuzz y respx ya estaban; HTML→texto con `html.parser`, robots con `urllib.robotparser` y XML con `xml.etree` (stdlib).
+
+## 2026-11-30 · Fase 4 (análisis y ranking)
+
+### Análisis con LLM (`pipeline/analyze.py`)
+- **Solo lo que pasa el filtro duro**, ordenado por una puntuación previa **sin LLM** (la misma función de scoring con `req=None`: tecnologías detectadas en el texto, años por regex, idioma por palabras frecuentes) y hasta `matching.top_n_for_llm_analysis`. `--id` permite analizar cualquier oferta a mano.
+- **Dos niveles de caché**: `jobs.analysis_meta` (modelo + versión del prompt + `content_hash`) evita volver a enviar una oferta sin cambios; `llm_cache` devuelve la misma respuesta para la misma petición exacta. Cambiar el prompt o el modelo invalida el análisis solo (se probó: el prompt v3→v4 reanalizó las 18).
+- Cada oferta se guarda al terminar (reanudable). Un error de validación o un timeout se registra y se sigue; Ollama caído / modelo inexistente aborta.
+- `JobRequirements` amplía el esquema: `ats_keywords` (≤ 15) y `noise` (`none|generic|spam`) + `noise_reason`. Prompt `extract_requirements` **v4**: las listas de skills solo admiten tecnologías concretas, una por elemento; los conceptos ("programming", "platform engineering", "Computer Science") van a `ats_keywords`. Motivo: con v3 el modelo metía conceptos como must-have y las ofertas junior (que piden fundamentos, no stack) salían con 0/5 must-have. Con v4 mejora, pero el modelo aún cuela alguno ("Computer Science", "platform engineering"): el matching lo compensa en parte (ver abajo).
+- La seniority del LLM **solo sustituye a la de las reglas cuando estas dicen `unknown`** (no se escribe en `jobs.seniority`: la siguiente recolección la recalcularía). Se usa como "seniority efectiva" en el filtro y la puntuación.
+
+### Puntuación (`pipeline/match.py`)
+- **Funciones puras** (`JobView` inmutable + `MatchContext`): sin BD, sin hora, sin LLM. El desempate es por id. Test de determinismo: contexto reconstruido y orden inverso → mismo `score` y mismo `score_breakdown` JSON.
+- **Filtros duros**: inactiva, duplicada, no relevante (rol/ubicación/modalidad de la Fase 3), `roles_exclude_title`, seniority efectiva en `matching.hard_exclude_seniority` (por defecto `senior`), idioma de la oferta fuera de `languages_ok`, y modalidad según el LLM fuera de `work_modes_ok` cuando la fuente no la indicaba. Se añadió el filtro de seniority porque una senior con buen encaje de skills podía quedar arriba.
+- **Componentes sin datos no cuentan** (p. ej. salario no publicado, embeddings no disponibles): media ponderada solo de los disponibles. Con un valor neutro (0.5) todas las ofertas sin salario —casi todas— se comprimirían hacia el centro. `score_breakdown.missing_components` lo indica.
+- **Skills**: alias de `tech_aliases.yaml`, versiones y paréntesis ("Python 3.12", "Django (DRF)"), alternativas ("Java o Kotlin"), tecnologías conocidas dentro del texto ("modern JavaScript"), crédito parcial para skills solo de formación (`training_credit`) y para parecidas de la misma familia (`related_credit`: PostgreSQL↔MySQL, JS↔TS, Java↔Kotlin, Git↔GitHub). Requisitos genéricos ("bases de datos relacionales", "data structures", "programming") se cubren con cualquier miembro real de la familia; la familia OOP/fundamentos no da "parecidas" (Ruby no se parece a Java a efectos de requisito). +0.05 si la oferta pide una tecnología de `stack_preferred`; ×`stack_avoid_factor` si exige una de `stack_avoid`.
+- **Embeddings**: CV troceado (resumen, experiencias técnicas, proyectos, skills, formación; la experiencia no técnica se omite), similitud = media de los 2 trozos más parecidos. Vectores de oferta en `job_embeddings` (float32 + `text_hash`, se recalculan si cambia el texto); los del CV, en `llm_cache`. Escala calibrada con los datos reales: bge-m3 dio 0.43–0.56 en las 18 candidatas (las junior, 0.54–0.56), así que `embedding_floor/ceil` = 0.40/0.60 en vez de 0.35/0.65.
+- **Seniority**: junior 1 · unknown 0.7 · mid 0.3 · senior 0, y si se conocen los años pedidos, el mínimo con: ≤ `max_years_required` 1 · +1 año 0.6 · ≤3 0.35 · 4 0.2 · 5+ 0.
+- **Ubicación**: remoto 1 · híbrido/presencial en tu ciudad (`candidate.location`) 1 · híbrido en otra ciudad de `onsite_cities` 0.75 (presencial 0.6) · España sin ciudad 0.5. Se combinan la ubicación de la fuente y la del análisis (la fuente a veces solo dice "Spain").
+- **Idioma**: 0 si piden un idioma que no tienes (0.7 si es "valorable"), 0.5 si piden más nivel del tuyo. Tus idiomas salen de `profile.candidate.languages` + `facts.json`.
+
+### Pesos (revisados con las ofertas reales)
+- Iniciales: skills 0.40 · embedding 0.25 · seniority 0.15 · location 0.10 · language 0.05 · salary 0.05. Con ellos, "Fullstack Software Engineer" de Alan (mid, 3 años) quedaba **1.º** por delante de las 4 junior.
+- **Ahora**: skills 0.35 · embedding 0.20 · **seniority 0.25** · location 0.10 · language 0.05 · salary 0.05. Para un perfil junior, que pidan 3 años pesa más que una tecnología más o menos. Resultado: las 4 ofertas junior/prácticas/graduate ocupan el top 4 y las mid quedan detrás ordenadas por encaje.
+
+### Feedback
+- `jobs rate <id> like|dislike|clear` guarda `user_feedback` + `feedback_at`. Aún no ajusta pesos; solo `dislike` oculta la oferta del ranking (`--include-disliked` la muestra) y no se envía al LLM.
+
+### Modelo de datos (migración `0004`)
+`jobs` + `analysis_meta`, `analyzed_at`, `scored_at`, `feedback_at`; `job_embeddings` + `text_hash`, `created_at`. `requirements`, `score`, `score_breakdown` y `user_feedback` ya existían desde la Fase 0.
+
+### Dependencias
+Ninguna nueva: vectores con `array('f')` y coseno en Python puro (≤ cientos de ofertas × ~10 trozos de CV; numpy no compensa).

@@ -6,7 +6,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 1 — Capa LLM local (Ollama), salida estructurada, embeddings, benchmark (2026-11-30)
 - [x] Fase 2 — CV maestro (importar PDF → YAML), esquema, facts (2026-11-30)
 - [x] Fase 3 — Recolección de ofertas, dedup, filtro junior, programación (2026-11-30; Adzuna pendiente de claves)
-- [ ] Fase 4 — Análisis y ranking de ofertas
+- [x] Fase 4 — Análisis y ranking de ofertas (2026-11-30; pendiente la revisión conjunta de 10 ofertas)
 - [ ] Fase 5 — Adaptación del CV + validador + PDF
 - [ ] Fase 6 — Cover letter
 - [ ] Fase 7 — Interfaz web y seguimiento
@@ -73,6 +73,21 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - Segunda ejecución inmediata: 0 nuevas y 0 actualizadas en todas las fuentes; Remotive `skipped` por su intervalo de 6 h.
 - Fallo forzado (slug inexistente + host caído): Greenhouse `partial` (la otra empresa se procesó con 304/ETag), RemoteOK `failed`; ambos con el error en `runs`.
 
+## Fase 4 — qué hay
+- `pipeline/analyze.py`: `JobRequirements` con el LLM local (prompt `extract_requirements` v4: must/nice-to-have, años, idiomas y nivel, modalidad, ubicación, salario, responsabilidades, `ats_keywords` y señal de ruido `noise` = none/generic/spam). Solo ofertas que pasan el filtro duro, ordenadas por una puntuación previa sin LLM, hasta `matching.top_n_for_llm_analysis`. Caché por oferta (`analysis_meta`: modelo + prompt + hash del contenido) y `llm_cache`. Reanudable; un error en una oferta no para el resto.
+- `pipeline/match.py`: puntuación 0–100 pura y determinista. Filtros duros (inactiva, duplicada, rol/ubicación/modalidad, `roles_exclude_title`, seniority `senior`, idioma) → componentes skills / embedding / seniority / location / language / salary con texto legible → multiplicadores (oferta genérica/spam, `stack_avoid`). Los componentes sin datos no cuentan. `score_breakdown` en la BD con el desglose completo ("Cubres 3/8 must-have; te falta: …").
+- `pipeline/embeddings.py`: CV maestro troceado vs oferta (bge-m3), vectores en `job_embeddings` con hash del texto; los del CV en `llm_cache`.
+- `services/ranking.py`: carga perfil + `facts.json` (o los deriva del CV maestro), `rank_jobs` y `rate_job` (para CLI y web).
+- CLI: `jobs analyze [--new] [--since] [--limit] [--id] [--force]`, `jobs rank [--top 20] [--no-embed] [--include-disliked]`, `jobs rate <id> like|dislike|clear`; `jobs show` muestra el análisis y el desglose de la puntuación.
+- Config nueva en `matching` (ver `config/app.example.yaml`): `hard_exclude_seniority`, `must_have_share`, `training_credit`, `related_credit`, `embedding_floor/ceil`, `noise_*_factor`, `stack_avoid_factor`, `analysis_max_chars`, `embedding_max_chars`. Pesos por defecto revisados (seniority 0.25).
+- Migración `0004`. Sin dependencias nuevas.
+- 344 tests en total (FakeLLMClient + fixtures; determinismo de la puntuación; CLI de extremo a extremo). Ninguno necesita Ollama.
+
+### Primera ejecución real (2026-11-30)
+- 102 ofertas activas, relevantes y sin duplicados → **18 pasan el filtro duro** (84 fuera, casi todas por «senior»/«lead»/«manager» en el título). `jobs analyze`: 18 analizadas en ~1 min con `qwen3.6:35b-a3b`; una segunda ejecución: 0 (todas al día). `jobs rank` dos veces seguidas: mismas puntuaciones, sin recalcular embeddings.
+- Top actual: Datadog *Software Engineering Intern* (69) · Stripe *New Grad – Frontend* (67) · Docplanner *Junior Software Engineer* (64) · Fever *Graduate Software Engineer* (63) · después las mid de Alan (58, 52)…
+- Ajustes hechos al revisar el top con datos reales: prompt v3→v4 (conceptos fuera de las skills), tecnologías dentro de un requisito ("modern JavaScript"), familia "fundamentos de programación", seniority 0.15→0.25, escala de embeddings 0.40–0.60, ubicación combinando fuente + análisis, bonus de stack preferido solo si la oferta lo pide. Detalle en DECISIONS.
+
 ## Estado real del CV maestro (2026-11-30)
 - Importado de mi PDF con `qwen3.6:35b-a3b` y revisado conmigo: verificación cruzada PDF↔YAML, sin nada inventado.
 - Correcciones: periodos de un empleo anterior, carné en `extras`, limpieza de skills y falsas alarmas de fechas.
@@ -92,12 +107,16 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 - **Tarea programada sin instalar**: ejecuta `.\scripts\schedule.ps1 -Install` cuando quieras activarla.
 - Recruitee, Workable, Personio y SmartRecruiters funcionan, pero `companies.yaml` aún no tiene empresas con esos ATS: búscalas con `sources discover "<empresa>"`.
 - Pocas ofertas junior relevantes (4 + 6 unknown): las empresas actuales son sobre todo scale-ups que contratan perfiles senior. Ampliar `companies.yaml` es lo que más ayuda. Arbeitnow y RemoteOK aportan casi nada para España; se pueden desactivar en `enabled_sources` si meten ruido.
-- Las 902 `unknown` (6 relevantes) esperan al análisis con LLM de la Fase 4.
+- **Revisión conjunta de 10 ofertas del ranking** (criterio de la Fase 4): pendiente contigo; los pesos y filtros se ajustan en `config/app.yaml` → `matching`.
+- El LLM aún cuela algún concepto como must-have ("Computer Science", "platform engineering") pese al prompt v4: baja un poco la cobertura de skills en ofertas que piden fundamentos más que stack.
+- Solo 18 ofertas pasan el filtro duro y 4 son junior: el cuello de botella sigue siendo la cantidad de ofertas junior en España (ampliar `companies.yaml`).
+- `min_salary_eur_year` está vacío en tu perfil: el componente de salario no cuenta hasta que lo rellenes.
+- El feedback (like/dislike) se guarda, pero aún no ajusta pesos (previsto más adelante).
 - Remotive solo devolvió 15 ofertas en `software-dev`: su API gratuita está muy recortada.
 - **Smart App Control** está activo: bloquea ejecutables/DLL sin firma y sin reputación. Consecuencias y mitigaciones en `docs/DECISIONS.md`. `uv run jobhunter …` y `uv run pytest` **no funcionan**: usar `uv run python -m jobhunter …` y `uv run python -m pytest`.
 - `config/app.example.yaml` mantiene `generation_model: ""` a propósito (el tag hay que verificarlo en cada equipo). En este equipo, `config/app.yaml` = `qwen3.6:35b-a3b`.
 - Pendiente de ti: puntuar las muestras de redacción del informe `data/output/bench/bench-20261130-162704.md`.
-- Las fixtures de extracción son demasiado fáciles (los 3 modelos sacan 100 %): añadir casos difíciles antes de la Fase 4.
+- Las fixtures de extracción son demasiado fáciles (los 3 modelos sacan 100 %): convendría añadir casos difíciles (ofertas reales anonimizadas) al bench.
 - Ollama informa mal el tamaño/VRAM de `gemma4:31b` en `/api/ps` (2,1 GB): el check de GPU de doctor no es fiable con ese modelo.
 - `LLMJobQueue` vive en memoria (los trabajos pendientes se pierden al reiniciar).
 - CV maestro con un solo proyecto (PlayMatch): cuando tengas proyectos nuevos, añádelos (`cv questions` te lo recordará). Es lo que más puede mejorar los CV generados.
