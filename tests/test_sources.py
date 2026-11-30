@@ -1,0 +1,199 @@
+"""Parseo de cada fuente con respuestas reales grabadas (tests/fixtures/sources/)."""
+
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+import respx
+
+from jobhunter.pipeline.normalize import normalize
+from jobhunter.sources import ashby, boards, greenhouse, lever, personio, recruitee, workable
+from jobhunter.sources import smartrecruiters as sr
+from jobhunter.sources.base import FetchContext
+from jobhunter.sources.companies import Company, load_companies
+from jobhunter.sources.http import HttpClient
+from jobhunter.sources.registry import build_sources
+
+FIX = Path(__file__).parent / "fixtures" / "sources"
+
+
+def _json(name: str):
+    return json.loads((FIX / name).read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def http():
+    c = HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda s: None)
+    yield c
+    c.close()
+
+
+def _check(jobs, source, n):
+    assert len(jobs) == n
+    ids = [j.external_id for j in jobs]
+    assert len(set(ids)) == n
+    for j in jobs:
+        assert j.source == source
+        assert j.title and j.url.startswith("https://")
+        nj = normalize(j)
+        assert nj.posted_at is not None
+        assert "<" not in nj.description_text[:500] or not nj.description_text
+
+
+def test_greenhouse_parse_unescapes_html():
+    res = greenhouse.parse(_json("greenhouse.json"), "cabify", "Cabify")
+    _check(res.jobs, "greenhouse", 3)
+    assert res.api_company_name == "Cabify"
+    assert res.jobs[0].description_html.lstrip().startswith("<")  # venía como &lt;…&gt;
+    assert "&lt;" not in normalize(res.jobs[0]).description_text
+
+
+def test_lever_parse():
+    res = lever.parse(_json("lever.json"), "lodgify", "Lodgify")
+    _check(res.jobs, "lever", 3)
+    assert all(j.company == "Lodgify" for j in res.jobs)
+    assert res.jobs[0].remote_hint in ("remote", "hybrid", "onsite", "unspecified")
+
+
+def test_ashby_parse_prefers_workplace_type():
+    res = ashby.parse(_json("ashby.json"), "pleo", "Pleo")
+    _check(res.jobs, "ashby", 3)
+    assert res.jobs[0].remote_hint == "Hybrid"
+    assert normalize(res.jobs[0]).remote_type.value == "hybrid"
+
+
+def test_recruitee_parse():
+    res = recruitee.parse(_json("recruitee.json"), "bunq", "bunq")
+    _check(res.jobs, "recruitee", 2)
+    assert res.jobs[0].remote_hint == "hybrid"
+    assert res.jobs[0].extra["seniority_hint"] == "experienced"
+
+
+def test_workable_parse():
+    res = workable.parse(_json("workable.json"), "huggingface", "Hugging Face")
+    _check(res.jobs, "workable", 2)
+    assert res.api_company_name == "Hugging Face"
+    assert normalize(res.jobs[0]).remote_type.value == "remote"
+
+
+def test_personio_parse_xml():
+    res = personio.parse((FIX / "personio.xml").read_bytes(), "ottonova", "ottonova")
+    _check(res.jobs, "personio", 3)
+    assert res.jobs[0].url == f"https://ottonova.jobs.personio.de/job/{res.jobs[0].external_id}"
+    assert res.jobs[0].extra["seniority_hint"] == "entry-level"
+
+
+def test_personio_rejects_non_feed():
+    from jobhunter.sources.base import SourceError
+
+    with pytest.raises(SourceError):
+        personio.parse(b"<html><body>Not found</body></html>", "x", "x")
+
+
+def test_smartrecruiters_list_plus_detail():
+    lst = _json("smartrecruiters_list.json")
+    det = _json("smartrecruiters_detail.json")
+    first = str(lst["content"][0]["id"])
+    res = sr.parse(lst["content"], {first: det}, "ServiceNow", "ServiceNow")
+    assert len(res.jobs) == 2
+    assert res.jobs[0].description_html and "<h3>" in res.jobs[0].description_html
+    assert res.jobs[1].description_html is None  # sin detalle: se conserva la previa
+    assert res.jobs[0].country_code == "ES"
+    assert res.jobs[0].extra["seniority_hint"] == "mid_senior_level"
+
+
+def test_remotive_parse():
+    jobs = boards.parse_remotive(_json("remotive.json"))
+    _check(jobs, "remotive", 3)
+    assert all(normalize(j).remote_type.value == "remote" for j in jobs)
+
+
+def test_arbeitnow_parse():
+    jobs = boards.parse_arbeitnow(_json("arbeitnow.json"))
+    _check(jobs, "arbeitnow", 3)
+    assert [j.remote_hint for j in jobs] == [True, True, None]
+
+
+def test_remoteok_skips_legal_notice():
+    jobs = boards.parse_remoteok(_json("remoteok.json"))
+    _check(jobs, "remoteok", 2)
+
+
+# --------------------------------------------------------------------------- fetch con respx
+
+
+@respx.mock
+def test_ats_fetch_isolates_failing_company(http):
+    respx.get("https://boards-api.greenhouse.io/v1/boards/cabify/jobs").mock(
+        return_value=httpx.Response(200, json=_json("greenhouse.json"))
+    )
+    respx.get("https://boards-api.greenhouse.io/v1/boards/nope/jobs").mock(
+        return_value=httpx.Response(404, json={"status": 404})
+    )
+    src = greenhouse.GreenhouseSource([
+        Company(name="Nope", ats="greenhouse", slug="nope"),
+        Company(name="Cabify", ats="greenhouse", slug="cabify"),
+        Company(name="Other", ats="lever", slug="x"),
+    ])  # fmt: skip
+    results = list(src.fetch(FetchContext(http=http)))
+    assert [r.scope for r in results] == ["nope", "cabify"]
+    assert not results[0].ok and "404" in results[0].error
+    assert results[1].ok and len(results[1].jobs) == 3
+
+
+@respx.mock
+def test_smartrecruiters_fetch_skips_known_details(http):
+    lst = _json("smartrecruiters_list.json")
+    ids = [str(x["id"]) for x in lst["content"]]
+    base = "https://api.smartrecruiters.com/v1/companies/ServiceNow/postings"
+    respx.get(base).mock(return_value=httpx.Response(200, json=lst))
+    detail = respx.get(f"{base}/{ids[1]}").mock(
+        return_value=httpx.Response(200, json=_json("smartrecruiters_detail.json"))
+    )
+    src = sr.SmartRecruitersSource([Company(name="ServiceNow", ats="smartrecruiters",
+                                            slug="ServiceNow")])  # fmt: skip
+    [res] = list(src.fetch(FetchContext(http=http, known_ids={ids[0]})))
+    assert res.ok and res.complete and len(res.jobs) == 2
+    assert detail.call_count == 1  # solo el desconocido
+
+
+@respx.mock
+def test_arbeitnow_paginates_up_to_max_pages(http):
+    page = _json("arbeitnow.json")
+    page["links"]["next"] = "https://www.arbeitnow.com/api/job-board-api?page=2"
+    route = respx.get("https://www.arbeitnow.com/api/job-board-api").mock(
+        return_value=httpx.Response(200, json=page)
+    )
+    [res] = list(boards.ArbeitnowSource().fetch(FetchContext(http=http, max_pages=2)))
+    assert route.call_count == 2
+    assert len(res.jobs) == 6  # misma página dos veces: el pipeline deduplica por id
+
+
+@respx.mock
+def test_board_error_is_reported_not_raised(http):
+    respx.get("https://remotive.com/api/remote-jobs").mock(return_value=httpx.Response(500))
+    [res] = list(boards.RemotiveSource().fetch(FetchContext(http=http)))
+    assert not res.ok and "500" in res.error
+
+
+def test_registry_rejects_unknown_source():
+    with pytest.raises(ValueError, match="desconocida"):
+        build_sources(["greenhouse", "linkedin"], [])
+
+
+def test_registry_skips_manual():
+    names = [s.name for s in build_sources(["manual", "remotive", "lever"], [])]
+    assert names == ["remotive", "lever"]
+
+
+def test_companies_yaml_validation(tmp_path):
+    from jobhunter.config import ConfigError
+
+    p = tmp_path / "companies.yaml"
+    p.write_text('companies:\n  - { name: "A", ats: greenhouse, slug: "a" }\n', encoding="utf-8")
+    assert load_companies(p)[0].slug == "a"
+    p.write_text('companies:\n  - { name: "A", ats: taleo, slug: "a" }\n', encoding="utf-8")
+    with pytest.raises(ConfigError, match="ats"):
+        load_companies(p)
+    assert load_companies(tmp_path / "missing.yaml") == []

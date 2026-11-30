@@ -1,0 +1,229 @@
+{
+ "jobs": [
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/cabify/jobs/8658794002",
+   "internal_job_id": 6457532002,
+   "location": {
+    "name": "Bogotá"
+   },
+   "metadata": [
+    {
+     "id": 31954602002,
+     "name": "Equipo",
+     "value": "Customer Operations",
+     "value_type": "single_select"
+    },
+    {
+     "id": 4389999002,
+     "name": "Level",
+     "value": "L1",
+     "value_type": "single_select"
+    },
+    {
+     "id": 31955209002,
+     "name": "Centro de Costes",
+     "value": null,
+     "value_type": "single_select"
+    },
+    {
+     "id": 121142558002,
+     "name": "Area de negocio",
+     "value": null,
+     "value_type": "single_select"
+    },
+    {
+     "id": 121142559002,
+     "name": "Area Funcional",
+     "value": null,
+     "value_type": "single_select"
+    },
+    {
+     "id": 121147672002,
+     "name": "Itinerario",
+     "value": null,
+     "value_type": "single_select"
+    }
+   ],
+   "id": 8658794002,
+   "updated_at": "2026-11-12T05:34:57-05:00",
+   "requisition_id": "3288",
+   "title": "Agente de Contact Center en condición de discapacidad",
+   "company_name": "Cabify",
+   "first_published": "2026-07-30T12:38:12-04:00",
+   "language": "es",
+   "application_deadline": null,
+   "content": "&lt;h1&gt;&lt;strong&gt;&lt;/strong&gt;&lt;/h1&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;&lt;strong&gt;¿Quieres cambiar el mundo? &lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;Eso es lo que hacemos en Cabify. Nuestro objetivo es hacer de las ciudades mejores lugares para vivir, mejorando la movilidad de las personas que viven en ellas, conectando a pasajeros y conductores con tan sólo pulsar un botón. Es posible que algún día las ciudades sean lugares donde nadie necesite un coche privado, pero aún nos queda un largo camino por recorrer… ¿nos acompañas?&lt;/p&gt;\n&lt;p&gt;Fundada en 2011, nos hemos convertido en el primer ‘unicornio’ español. Nuestra sede central está en Madrid pero actualmente nos encontramos en 38 ciudades de España y Latinoamérica. Y cada mes que pasa más gente se une a nuestro equipo internacional lleno de personas apasionadas, brillantes y con talento con ganas de desafiar el “status quo”.&lt;/p&gt;\n&lt;p&gt;Pero no importa lo rápido que crezcamos o lo grande que nos volvamos, queremos mantener nuestro espíritu ‘start-up’. Somos un equipo seguro de sí mismo, energético, profesional y carismático, y estamos orgullosos de hacer las cosas bien. Nos gusta pensar en nosotros mismos como una empresa de tecnología ética e innovadora que ha creado un negocio donde todos son tratados de manera justa y respetuosa, desde nuestros ingenieros hasta los conductores que utilizan nuestra plataforma. Además, siempre cumplimos plenamente con las regulaciones gubernamentales y respetamos las leyes locales.&amp;nbsp;&lt;/p&gt;\n&lt;p&gt;Hemos recorrido un largo camino hasta ahora, pero en realidad nuestro viaje no ha hecho más que comenzar. Si vamos a convertir nuestra misión en una realidad, ¡necesitamos que personas con talento y ambición como tú se unan a nuestro equipo!!&lt;br&gt;&amp;nbsp;&lt;br&gt;&lt;strong&gt;Sobre el puesto&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;Como&lt;strong data-stringify-type=&quot;bold&quot;&gt; &lt;/strong&gt;agente de contac center te encargaras de brindar una atención integral y oportuna a los usuarios a través de los diferentes canales de servicio (chat, correo, tickets y voz), garantizando una experiencia positiva, el cumplimiento de los SLA establecidos y la gestión eficaz de las solicitudes internas y externas.&lt;/p&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;&lt;strong&gt;Lo que estamos buscando:&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Formación académica: Bachiller, técnico, tecnólogo o estudiante en modalidad virtual.&lt;/li&gt;\n&lt;li&gt;Experiencia: Mínimo 8 meses en servicio al cliente en contact center, con manejo de diferentes skills (llamadas, chat, correo y tickets).&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong&gt;¿Qué ofrecemos?&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Salario: SMLV + prestaciones de ley, variable y beneficios adicionales.&lt;/li&gt;\n&lt;li&gt;Jornada laboral: Turnos rotativos de domingo a domingo, con un día compensatorio entre semana o fin de semana según l",
+   "departments": [
+    {
+     "id": 4006972002,
+     "name": "Customer Experience & Operations",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "offices": [
+    {
+     "id": 4002521002,
+     "name": "Bogotá",
+     "location": "Bogota, Colombia",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": null
+  },
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/cabify/jobs/8928330002",
+   "internal_job_id": 6527723002,
+   "location": {
+    "name": "Santiago"
+   },
+   "metadata": [
+    {
+     "id": 31954602002,
+     "name": "Equipo",
+     "value": "Finance Chile",
+     "value_type": "single_select"
+    },
+    {
+     "id": 4389999002,
+     "name": "Level",
+     "value": "L2",
+     "value_type": "single_select"
+    },
+    {
+     "id": 31955209002,
+     "name": "Centro de Costes",
+     "value": null,
+     "value_type": "single_select"
+    },
+    {
+     "id": 121142558002,
+     "name": "Area de negocio",
+     "value": null,
+     "value_type": "single_select"
+    },
+    {
+     "id": 121142559002,
+     "name": "Area Funcional",
+     "value": null,
+     "value_type": "single_select"
+    },
+    {
+     "id": 121147672002,
+     "name": "Itinerario",
+     "value": null,
+     "value_type": "single_select"
+    }
+   ],
+   "id": 8928330002,
+   "updated_at": "2026-11-24T04:09:13-05:00",
+   "requisition_id": "3365",
+   "title": "Analista Contable (Reemplazo)",
+   "company_name": "Cabify",
+   "first_published": "2026-11-03T11:10:37-05:00",
+   "language": "es",
+   "application_deadline": null,
+   "content": "&lt;h2&gt;&lt;strong&gt;¿POR QUÉ CABIFY?&lt;/strong&gt;&lt;/h2&gt;\n&lt;p&gt;En Cabify creemos que una nueva forma de movilidad urbana es posible: más accesible, eficiente y ética. Somos pioneros en la transformación de la movilidad en Latinoamérica y España, y cada día trabajamos para construir ciudades más humanas. Si te apasiona el impacto que el rigor financiero tiene en la toma de decisiones estratégicas y en la creación de valor, este es tu lugar. Únete a nuestro equipo y ayúdanos a seguir moviendo el mundo hacia un futuro mejor.&lt;/p&gt;\n&lt;h2&gt;&lt;strong&gt;TU EQUIPO&lt;/strong&gt;&lt;/h2&gt;\n&lt;p&gt;Tu misión será asegurar el correcto registro contable de las operaciones diarias de la compañía, garantizando la consistencia de los libros contables, el cumplimiento de las obligaciones tributarias básicas y la conciliación oportuna de cuentas para respaldar los cierres mensuales y anuales con información precisa y confiable.&lt;/p&gt;\n&lt;h2&gt;&lt;strong&gt;¿CÓMO NOS AYUDARÁS A CUMPLIR NUESTRA MISIÓN?&lt;/strong&gt;&lt;/h2&gt;\n&lt;ul&gt;\n&lt;li&gt;&lt;strong&gt;Registro y Centralización Contable&lt;/strong&gt;: Registrar oportunamente las transacciones de compras, ventas, rendiciones de gastos y boletas de honorarios en el ERP, velando por la adecuada imputación a centros de costos y cuentas de balance/resultado.&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;Conciliaciones de Cuentas Contables:&lt;/strong&gt; Realizar conciliaciones periódicas de cuentas contables, tarjetas de crédito y cuentas transitorias, identificando y regularizando partidas pendientes para mantener la integridad del balance.&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;Apoyo en Cierres Contables Mensuales:&lt;/strong&gt; Colaborar activamente en el proceso de cierre mensual mediante el cálculo y registro de provisiones de gastos, devengos de operaciones de la compañía, amortizaciones y depreciaciones de activos fijos.&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;Cumplimiento y Respaldo tributario:&lt;/strong&gt; Validar y custodiar el soporte documental de las operaciones (facturas electrónicas, DTEs, notas de crédito/débito) y apoyar en la preparación de información para declaraciones juradas e impuestos mensuales (ej. Formulario 29 / IVA).&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;Análisis de Cuentas:&lt;/strong&gt; Analizar saldos de cuentas de clientes, proveedores y gastos generales para detectar desvíos, duplicidades o inconsistencias antes de la emisión de balances.&amp;nbsp;&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;Soporte en Auditorías e Informes: &lt;/strong&gt;Preparar papeles de trabajo, carpetas de respaldo y reportes auxiliares solicitados por auditores externos o internos.&lt;/li&gt;\n&lt;li&gt;&lt;strong&gt;Optimización Operativa:&lt;/strong&gt; Proponer e implementar mejoras en planillas de trabajo y rutinas del área contable utilizando herramientas digitales (Excel avanzado o herramientas de productividad/IA Claude para agilizar tareas mecánicas).&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;&lt;strong",
+   "departments": [
+    {
+     "id": 4005051002,
+     "name": "Finance",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "offices": [
+    {
+     "id": 4003834002,
+     "name": "Santiago de Chile",
+     "location": "Santiago, Santiago Metropolitan, Chile",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": null
+  },
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/cabify/jobs/8941076002",
+   "internal_job_id": 6582836002,
+   "location": {
+    "name": "Santiago de Chile"
+   },
+   "metadata": [
+    {
+     "id": 31954602002,
+     "name": "Equipo",
+     "value": "Customer Operations Chile",
+     "value_type": "single_select"
+    },
+    {
+     "id": 4389999002,
+     "name": "Level",
+     "value": "L1",
+     "value_type": "single_select"
+    },
+    {
+     "id": 31955209002,
+     "name": "Centro de Costes",
+     "value": "OFO-XXX",
+     "value_type": "single_select"
+    },
+    {
+     "id": 121142558002,
+     "name": "Area de negocio",
+     "value": "Ride Hailing",
+     "value_type": "single_select"
+    },
+    {
+     "id": 121142559002,
+     "name": "Area Funcional",
+     "value": "CL_XXX",
+     "value_type": "single_select"
+    },
+    {
+     "id": 121147672002,
+     "name": "Itinerario",
+     "value": "Individual Contributor",
+     "value_type": "single_select"
+    }
+   ],
+   "id": 8941076002,
+   "updated_at": "2026-11-27T08:30:13-05:00",
+   "requisition_id": "3433",
+   "title": "Anfitrión de Servicio al Cliente - Aeropuerto de Santiago - Cabify",
+   "company_name": "Cabify",
+   "first_published": "2026-11-27T08:30:13-05:00",
+   "language": "es",
+   "application_deadline": null,
+   "content": "&lt;h1&gt;&lt;/h1&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;&lt;strong&gt;¿Quieres cambiar el mundo?&lt;/strong&gt;&lt;/p&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;En Cabify creemos que una nueva forma de movilidad urbana es posible. Un ecosistema que permita tener menos coches privados en las calles, vehículos más sostenibles y rutas más eficientes.&lt;/p&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;Ciudades en las que sus calles estén pensadas por y para las personas, y no para los coches. Productos y servicios que, mediante alternativas de movilidad sostenibles y eficientes, generen valor económico, social y medioambiental.&lt;/p&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;Y no solo es que creamos en ello, sino que trabajamos la magia para hacerlo posible. Si compartes con nosotros el mismo propósito, sigue leyendo porque… ¡Este es tu sitio!&lt;/p&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;Creemos en una experiencia de viaje fluida y eficiente, donde cada pasajero se sienta bienvenido y seguro desde el momento de la compra de su pasaje hasta el inicio de su trayecto.&lt;strong&gt; &lt;/strong&gt;&lt;/p&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;En Chile estamos impulsando un innovador servicio en el Aeropuerto de Santiago, donde conectamos a pasajeros y conductores de vans para ofrecer traslados cómodos y seguros. Este proyecto, en constante expansión, combina tecnología, atención cercana y eficiencia operativa, y es un ejemplo de cómo llevamos nuestra visión de movilidad sostenible a experiencias reales que facilitan la vida de quienes viajan.&lt;/p&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;Formarás parte del equipo de Operations Aeropuerto, un grupo dinámico y comprometido con la excelencia en el servicio, acompañado de managers y especialistas que te brindarán apoyo constante.&lt;/p&gt;\n&lt;p&gt;&lt;strong&gt;Sobre el puesto&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;\n&lt;p&gt;Como host serás la primera cara de la experiencia Cabify en el aeropuerto, asegurando que cada pasajero reciba una bienvenida cálida y un servicio ágil. Este rol combina atención al cliente y acompañamiento operativo, clave para que el servicio funcione de manera fluida y segura.&lt;/p&gt;\n&lt;p style=&quot;text-align: justify;&quot;&gt;&lt;strong&gt;¿Cómo nos ayudarás a cumplir con nuestra misión?&lt;/strong&gt;&lt;/p&gt;\n&lt;ul&gt;\n&lt;li&gt;Recibiendo y dando la bienvenida a los pasajeros después de que adquieran su pasaje en los mostradores de atención.&lt;/li&gt;\n&lt;li&gt;Verificando la validez de los pasajes o boletos de embarque antes de que suban al vehículo.&lt;/li&gt;\n&lt;li&gt;Orientando a los clientes hacia las vans designadas para el trayecto hacia la ciudad.&lt;/li&gt;\n&lt;li&gt;Asegurando que los clientes aborden la van correcta para su destino.&lt;/li&gt;\n&lt;li&gt;Brindando información clara y concisa sobre el proceso de embarque y el trayecto.&lt;/li&gt;\n&lt;li&gt;Resolviendo dudas o consultas de",
+   "departments": [
+    {
+     "id": 4006972002,
+     "name": "Customer Experience & Operations",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "offices": [
+    {
+     "id": 4003834002,
+     "name": "Santiago de Chile",
+     "location": "Santiago, Santiago Metropolitan, Chile",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": null
+  }
+ ],
+ "meta": {
+  "total": 3
+ }
+}

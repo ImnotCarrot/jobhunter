@@ -1,0 +1,135 @@
+{
+ "id": "744000163206477",
+ "name": "Senior Sales Manager – Cyber Security & Risk (CSR) ",
+ "uuid": "6d462ae0-ebb5-41e4-9161-bde0d78e4151",
+ "jobId": "b9af19e7-d817-4ac9-bd57-b440600a46c2",
+ "jobAdId": "e6557013-f1e8-4349-b44c-74e3cb36d014",
+ "defaultJobAd": true,
+ "refNumber": "JB0077643",
+ "company": {
+  "name": "ServiceNow",
+  "identifier": "ServiceNow"
+ },
+ "location": {
+  "city": "Madrid",
+  "country": "es",
+  "address": "La Finca First Paseo Club Deportivo, 1 Edificio 4, 1st Floor",
+  "postalCode": "28223",
+  "remote": false,
+  "hybrid": false,
+  "fullLocation": "Madrid, , Spain"
+ },
+ "customField": [
+  {
+   "fieldId": "60345fa28b4ba8595bef1863",
+   "fieldLabel": "Recruiting Team",
+   "valueId": "professional",
+   "valueLabel": "Professional"
+  },
+  {
+   "fieldId": "60345e1a0b24a127cbdfa148",
+   "fieldLabel": "Employee Type",
+   "valueId": "0082f6cbe6154da19322cbab1f6aa5af",
+   "valueLabel": "Regular"
+  },
+  {
+   "fieldId": "5f63a78f1dae5c5c4e54ba2b",
+   "fieldLabel": "Department",
+   "valueId": "2294208",
+   "valueLabel": "Sales"
+  },
+  {
+   "fieldId": "COUNTRY",
+   "fieldLabel": "Country/Region",
+   "valueId": "es",
+   "valueLabel": "Spain"
+  },
+  {
+   "fieldId": "5f63a78f1dae5c5c4e54ba2a",
+   "fieldLabel": "Brands",
+   "valueId": "default",
+   "valueLabel": "ServiceNow"
+  },
+  {
+   "fieldId": "60345d5c5165a31b17288279",
+   "fieldLabel": "Region",
+   "valueId": "395ee3093de740ba9cb8b3d35cb67e2d",
+   "valueLabel": "EMEA - Europe, Middle East and Africa"
+  },
+  {
+   "fieldId": "603462175165a31b1728827d",
+   "fieldLabel": "Cost Center",
+   "valueId": "CC3043",
+   "valueLabel": "3043 Armis Solution Sales Managers"
+  },
+  {
+   "fieldId": "6034601b43915a29a4b3389b",
+   "fieldLabel": "Job Location",
+   "valueId": "L_MAD004",
+   "valueLabel": "Paseo Club Deportivo, 1, Madrid, 28223, Spain(L_MAD004)"
+  },
+  {
+   "fieldId": "618ed92b8f5e5f110e5bfb95",
+   "fieldLabel": "Work Persona",
+   "valueId": "5530c877-6b63-4bf5-bde8-215ef35bf172",
+   "valueLabel": "Flexible or Remote"
+  },
+  {
+   "fieldId": "690cc0e8c682c3dbadaa7d73",
+   "fieldLabel": "Job Posting Type",
+   "valueId": "professional",
+   "valueLabel": "Professional"
+  }
+ ],
+ "releasedDate": "2026-11-23T12:13:17.082Z",
+ "postingUrl": "https://jobs.smartrecruiters.com/ServiceNow/744000163206477-senior-sales-manager-cyber-security-risk-csr-",
+ "applyUrl": "https://jobs.smartrecruiters.com/ServiceNow/744000163206477-senior-sales-manager-cyber-security-risk-csr-?oga=true",
+ "referralUrl": "https://jobs.smartrecruiters.com/external-referrals/company/ServiceNow/publication/6d462ae0-ebb5-41e4-9161-bde0d78e4151?dcr_ci=ServiceNow",
+ "jobAd": {
+  "sections": {
+   "companyDescription": {
+    "title": "Company Description",
+    "text": "<p>It all started when engineer Fred Luddy wrote code that automated a tedious task for his coworker, Phyllis. She cried tears of joy. That moment inspired Fred to build a company that could do that for everyone—freeing people from busywork so they could focus on meaningful work. Today, ServiceNow is the AI control tower for business reinvention. Our ServiceNow AI platform brings together any AI, any data, and any workflow— helping 85% of the Fortune 500® work smarter, faster, and better. We're building an AI-native culture where technology and talent are unstoppable together. And we're just getting started.</p><p>Join us to put AI to work for people.</p>"
+   },
+   "jobDescription": {
+    "title": "Job Description",
+    "text": "<p>As a Senior Sales Manager for Cyber Security &amp; Risk, you will lead, develop, and scale a team of direct Sales Executives to drive new business growth in your EMEA territory. You will own the security sales strategy for your market, set clear goals for your team, and be accountable for quota, pipeline, and forecast. You bring a proven record of leading security sales teams and winning enterprise security platform deals at C-level.</p><p><strong>What You Will Do</strong></p><ul><li>Lead, coach, and scale a high-performing team of security sales executives, setting clear goals and inspiring consistent results.</li><li>Build and drive the security sales strategy for your territory, including the competitive landscape, market presence, and growth plan, in partnership with Sales GTM Operations.</li><li>Own territory and quota development for your team, and communicate clear performance expectations.</li><li>Drive pipeline growth and revenue delivery across ServiceNow Armis, security, and identity solutions, and achieve quarterly and annual sales goals.</li><li>Manage and report accurate forecast and pipeline to leadership.</li><li>Lead your team in C-level engagements, positioning ServiceNow as a trusted advisor on secure AI transformation and cyber resilience.</li><li>Enable sellers and partners to accelerate deal velocity and expand reach across the partner ecosystem.</li><li>Build effective working relationships with Risk SSE Leaders, Solution Consulting, Customer Success"
+   },
+   "qualifications": {
+    "title": "Qualifications",
+    "text": "<ul><li>6+ years of enterprise solution or services sales experience, including a proven history of leading a security or risk sales team and driving business growth.</li><li>Proven track record of quota attainment and team performance at enterprise scale.</li><li>Deep understanding of the security platform market and the competitive landscape across leading security vendors.</li><li>Experience selling to CISOs and other C-level security and risk buyers.</li><li>Experience managing partner and channel relationships to accelerate pipeline.</li><li>Ability to articulate how AI-driven security and workflow automation reduce risk and enable secure innovation.</li><li>Strong strategic thinking, with analytical and financial planning skills to meet and exceed quotas and goals.</li><li>Ability to adapt and lead effectively in a rapidly changing, growing environment.</li><li>Fluency in English and Spanish</li><li>Strong business and financial acumen.</li></ul>"
+   },
+   "additionalInformation": {
+    "title": "Additional Information",
+    "text": "<p><strong>Work Personas</strong></p><p>We approach our distributed world of work with flexibility and trust. Work personas (flexible, remote, or required in office) are categories that are assigned to ServiceNow employees depending on the nature of their work and their assigned work location. <a href=\"https://careers.servicenow.com/life-at-servicenow#workpersonas\" rel=\"noopener noreferrer\"><u>Learn more here</u></a>. To determine eligibility for a work persona, ServiceNow may confirm the distance between your primary residence and the closest ServiceNow office using a third-party service.</p><p><strong>Equal Opportunity Employer</strong></p><p>ServiceNow is an equal opportunity employer. All qualified applicants will receive consideration for employment without regard to race, color, religion, sex, sexual orientation, national origin, age, disability, gender identity,&#xa0; veteran status, or any other category protected by law. In addition, all qualified applicants with arrest or conviction records will be considered for employment in accordance with legal requirements. &#xa0;</p><p><strong>Accommodations</strong></p><p>We strive to create an accessible and inclusive experience for all candidates. If you require a reasonable accommodation to complete any part of the application process, or are unable to use this online application and need an alternative method to apply, please contact <a href=\"mailto:jobs@example.com\" rel=\"noopener noreferrer\">globaltalentss@s"
+   }
+  }
+ },
+ "active": true,
+ "visibility": "PUBLIC",
+ "industry": {
+  "id": "it_and_services",
+  "label": "Information Technology And Services"
+ },
+ "function": {
+  "id": "sales",
+  "label": "Sales"
+ },
+ "department": {
+  "id": 2294208,
+  "label": "Sales"
+ },
+ "experienceLevel": {
+  "id": "mid_senior_level",
+  "label": "Mid-Senior Level"
+ },
+ "typeOfEmployment": {
+  "id": "permanent",
+  "label": "Full-time"
+ },
+ "language": {
+  "code": "en",
+  "label": "English",
+  "labelNative": "English (US)"
+ }
+}

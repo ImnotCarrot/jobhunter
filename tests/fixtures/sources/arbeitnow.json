@@ -1,0 +1,73 @@
+{
+ "data": [
+  {
+   "slug": "customer-success-manager-100-remote-berlin-135027",
+   "company_name": "ProviPanda GmbH",
+   "title": "Customer Success Manager (m/w/d) - 100% Remote",
+   "description": "<p>ProviPanda ist ein wachsendes HR-Tech-Startup und mittlerweile die größte Sales-Job-App im DACH-Raum. Mit einem Team aus 15 Mitarbeitenden arbeiten wir daran, den Sales-HR-Markt zu revolutionieren und neu zu denken.</p><p>Als Customer Success Manager bist du die zentrale Anlaufstelle für unsere über 200 aktiven Kunden im Tagesgeschäft. Du sorgst dafür, dass sie zufrieden sind, langfristig bei uns bleiben und mit uns wachsen.</p><p><strong>Deine Aufgaben</strong></p><ul><li><p>Du führst Onboardings und regelmäßige Check-ins durch und kennst deine Kunden wirklich</p></li><li><p>Du hilfst bei allen Kundenproblemen, egal ob Support oder Success, und bleibst dran, bis sie gelöst sind</p></li><li><p>Du bist erste Ansprechperson für alle Kundenthemen außerhalb von Sales</p></li><li><p>Du übernimmst Eskalationen und behältst auch bei schwierigen Kunden einen kühlen Kopf</p></li><li><p>Du entscheidest eigenständig bei Refunds, Kulanzfällen und Zahlungsthemen (Stripe)</p></li><li><p>Du bindest Kunden langfristig und baust gemeinsam mit dem Sales-Team Accounts aus</p></li><li><p>Du erkennst Upsell-Potenzial im Kundengespräch und gibst es gezielt weiter</p></li></ul><h3><strong>Das bringst du mit</strong></h3><ul><li><p>Du bist kundenorientiert, lösungsorientiert und übernimmst Verantwortung für die Probleme deiner Kunden</p></li><li><p>Du hast eine hohe Stressresilienz und bleibst auch in hektischen Phasen souverän</p></li><li><p>Du hast Fingerspitzengefühl im Umgang mit Menschen, gerade wenn es mal schwierig wird</p></li><li><p>Du erkennst echtes Potenzial und unterscheidest A-Kunden von C-Kunden, ohne dir etwas vormachen zu lassen</p></li><li><p>Du hast ein gutes Gespür dafür, wann man kulant ist und wann nicht</p></li><li><p>Du hast eine schnelle Auffassungsgabe, technisches Verständnis und findest dich schnell in Tools wie Stripe, Intercom, Slack und Claude ein</p></li><li><p>Du hast Bock auf Startup, Umsetzung und darauf, dich weiterzuentwickeln</p></li><li><p>Erfahrung im Vertrieb ist ein Plus, aber kein Muss. Jahrelange Customer-Success-Erfahrung brauchst du nicht</p></li></ul><h3><strong>Das bieten wir dir</strong></h3><ul><li><p>Ein schnell wachsendes HR-Tech-Startup mit riesiger Vision, in dem du von Anfang an echte Verantwortung übernimmst</p></li><li><p>Eine steile Lernkurve und klare Entwicklungsperspektive, wenn das Team wächst</p></li><li><p>Flache Hierarchien und direkte, enge Zusammenarbeit mit der Geschäftsführung</p></li><li><p>Remote-First-Setup</p></li><li><p>Überdurchschnittliches Gehalt</p></li><li><p>Leistungsbezogene Boni für Upselling und den Ausbau von Bestandskunden</p></li><li><p>Modernes Apple-Equipment</p></li></ul><p>Du hast Bock auf eine große, klare Vision und ein Startup-Umfeld, in dem es schnell vorangeht? Du willst selbst stark wachsen und bist bereit, richtig Gas zu geben? Dann bist du bei uns genau richtig.</p><p></p><p>Find more <a href=\"https://www.arbeitnow.com/english-speaking-jobs\">English Speaking Jobs in Germ",
+   "remote": true,
+   "url": "https://www.arbeitnow.com/jobs/companies/provipanda-gmbh/customer-success-manager-100-remote-berlin-135027",
+   "tags": [
+    "Remote",
+    "Customer Service"
+   ],
+   "job_types": [
+    "Unbefristeter arbeitsvertrag",
+    "berufserfahren"
+   ],
+   "location": "Berlin",
+   "created_at": 1796049053
+  },
+  {
+   "slug": "unpaid-internship-ai-stable-diffusion-generative-ai-image-generation-berlin-414857",
+   "company_name": "IndieKidz GmbH",
+   "title": "Unpaid Internship- AI-Stable diffusion & Generative AI Image generation",
+   "description": "<h2>About Us</h2><p>We are building <strong>Occibo</strong> (occibo.com), an AI-powered SaaS app that helps children’s book creators go from raw manuscript to print-ready output fast.</p><p>We are looking for a <strong>student intern (Unpaid mandatory Internship)</strong> who wants hands on work in <strong>image generation, LoRA training, multimodal systems, and fast experimentation.</strong></p><h2>What You Will Work On</h2><ul><li><p><strong>Image generation experiments</strong> for children’s book illustration workflows, style consistency, character consistency, page by page art direction.</p></li><li><p><strong>Dataset building and curation</strong>, reference collection, captioning, prompt sets, quality checks, bias and safety checks.</p></li><li><p><strong>LoRA training and evaluation</strong>, style LoRAs, character LoRAs, control of pose, composition, and repeatable outputs.</p></li><li><p><strong>Prompting systems and automated prompt generation</strong>, templates, constraints, negative prompts, reproducibility.</p></li><li><p><strong>Multimodal agentic workflows</strong> using Langchain/Langgraph or any other agentic framework, linking manuscript context to visual briefs, retrieval of reference guides, image and text grounding.</p></li><li><p><strong>Rapid testing harness</strong>, A, B comparisons, scoring rubrics, human review loops, failure analysis, iteration logs.</p></li><li><p><strong>LLMOps and MLOps basics</strong>, experiment tracking, model versioning, evaluation reports, cost and latency tracking.</p></li><li><p><strong>Building small prototypes</strong> that connect models to product flows, API wrappers, batch pipelines, internal tools for the team.</p></li><li><p><strong>Documentation</strong>, clear notes, reusable notebooks, repeatable scripts, simple internal guides for future interns.</p></li></ul><h2>What We're Looking For</h2><ul><li><p>Currently studying Artificial Intelligence, Machine Learning, Data Science, or a related field, or an equivalent relevant background.</p></li><li><p>Ability to write Python code, test ideas quickly, iterate, and communicate results clearly.</p></li><li><p>Curious, structured, and comfortable working independently with weekly check-ins.</p></li><li><p>Understanding of trade-offs between quality, cost, speed, and consistency.</p></li></ul><h3>Nice to Have</h3><ul><li><p>Previous experience with Stable Diffusion, LoRA, fine-tuning, ControlNet, or similar technologies.</p></li><li><p>Experience with text-to-image generation, Midjourney prompting, and systematic prompt experimentation.</p></li></ul><h2>Benefits</h2><ul><li><p><strong>Hands-on experience</strong> solving real product challenges rather than working on theoretical projects.</p></li><li><p><strong>Mentorship and direct collaboration</strong> with the founder and development team.</p></li><li><p><strong>Practical experience</strong> with generative AI, multimodal systems, and modern AI technologies.</p></li><li><p><strong>A po",
+   "remote": true,
+   "url": "https://www.arbeitnow.com/jobs/companies/indiekidz-gmbh/unpaid-internship-ai-stable-diffusion-generative-ai-image-generation-berlin-414857",
+   "tags": [
+    "Remote",
+    "Data Scientist"
+   ],
+   "job_types": [
+    "Internship",
+    "internship",
+    "no experience required / student"
+   ],
+   "location": "Berlin",
+   "created_at": 1796049052
+  },
+  {
+   "slug": "lab-validation-infrastructure-manager-karlsruhe-410913",
+   "company_name": "Openchip And Software Technologies SL",
+   "title": "Lab & Validation Infrastructure Manager",
+   "description": "<strong>The Role: </strong><br><br>We are looking for a <strong>Lab & Validation Infrastructure Manager</strong> to establish and operate Openchip's hardware development and validation laboratory in Karlsruhe.<br><br>This role is responsible for creating the infrastructure that enables hardware development, silicon bring-up, board validation, and platform characterization for Openchip's next-generation data center accelerator products. You will lead the planning, deployment, operation, and continuous improvement of lab facilities, equipment, automation, and validation infrastructure.<br><br>Working closely with hardware, silicon, validation, firmware, IT, facilities, and external partners, you will ensure engineers have safe, reliable, and efficient access to the tools, equipment, and environments required throughout the product lifecycle.<br><br>This is a hands-on role combining laboratory operations, technical infrastructure ownership, equipment management, contractor coordination, and engineering enablement.<br><br><h2></h2><br><br><strong>Responsibilities: </strong><br><br>· Lead the planning, build-out, and operation of Openchip's Karlsruhe hardware development and validation laboratory.<br><br>· Define lab infrastructure requirements including electrical power, UPS systems, cooling, ESD protection, access control, safety systems, networking, and workspace layout.<br><br>· Coordinate external contractors, equipment vendors, service providers, and facility partners during laboratory deployment and operation.<br><br>· Drive laboratory compliance with health, safety, environmental, and operational requirements.<br><br>· Define equipment roadmaps and acquisition strategies aligned with project needs and business priorities.<br><br>· Evaluate, procure, rent, commission, maintain, and manage laboratory equipment and test infrastructure.<br><br>· Manage calibration, maintenance, repairs, upgrades, and lifecycle planning for laboratory assets.<br><br>· Own inventory management for equipment, development platforms, silicon samples, boards, components, cables, fixtures, and engineering materials.<br><br>· Develop processes for storage, tracking, access control, and asset utilization.<br><br>· Plan and coordinate laboratory resources to ensure efficient support for bring-up, validation, characterization, and debugging activities.<br><br>· Support engineering teams by preparing, maintaining, and operating test setups, validation platforms, racks, and measurement environments.<br><br>· Coordinate external laboratories and specialized test facilities when internal equipment is not available or appropriate.<br><br>· Drive laboratory automation initiatives including remote access, monitoring, infrastructure management, equipment control, and test enablement.<br><br>· Support power-on, bring-up, validation, and characterization campaigns for new silicon and hardware platforms.<br><br>· Develop operational procedures, documentation, training material, and eng",
+   "remote": false,
+   "url": "https://www.arbeitnow.com/jobs/companies/openchip-and-software-technologies-sl/lab-validation-infrastructure-manager-karlsruhe-410913",
+   "tags": [
+    "Development"
+   ],
+   "job_types": [
+    "manager"
+   ],
+   "location": "Karlsruhe",
+   "created_at": 1796049053
+  }
+ ],
+ "links": {
+  "first": "https://www.arbeitnow.com/api/job-board-api?page=1",
+  "last": null,
+  "prev": null,
+  "next": null
+ },
+ "meta": {
+  "current_page": 1,
+  "current_page_url": "https://www.arbeitnow.com/api/job-board-api?page=1",
+  "from": 1,
+  "path": "https://www.arbeitnow.com/api/job-board-api",
+  "per_page": 300,
+  "to": 300,
+  "terms": "This is a free public API for jobs, please do not abuse. I would appreciate linking back to the site. By using the API, you agree to the terms of service present on Arbeitnow.com. For commercial use, please get in touch and propose a monthly fee in €. In general, donations are welcome: https://paypal.me/adithyasri",
+  "info": "Jobs are updated every hour and order by the `created_at` timestamp. Use `?page=` to paginate. Read more information here: https://www.arbeitnow.com/blog/job-board-api"
+ }
+}
