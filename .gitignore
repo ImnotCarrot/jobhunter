@@ -1,10 +1,15 @@
 # Datos personales y secretos (nunca a git)
 data/
 .env
+.env.*
+!.env.example
 config/profile.yaml
 config/app.yaml
 config/companies.yaml
 config/voice.md
+*.db
+*.db-journal
+*.log
 
 # Python / uv
 .venv/
@@ -12,3 +17,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+dist/
+build/
+*.egg-info/
