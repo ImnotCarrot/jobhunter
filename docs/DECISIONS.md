@@ -66,3 +66,78 @@ Benchmark `jobhunter llm bench` (informe `data/output/bench/bench-20261130-16270
 - **Prompts** en `src/jobhunter/prompts/*.md.j2` con cabecera YAML `---/version: N/---`, Jinja `StrictUndefined`. Un fichero por rol (`<tarea>.system` / `<tarea>.user`).
 - **`JobRequirements`** vive en `pipeline/requirements.py`; la Fase 4 lo reutiliza.
 - Sin dependencias nuevas.
+
+## 2026-11-30 · Fase 2 (CV maestro)
+
+### Dependencia: `ruamel.yaml` (0.19.1)
+`data/master_cv.yaml` es un fichero que edito a mano y que la app también modifica (import, entrevista). PyYAML pierde los comentarios al reescribir, y aquí hacen falta: las marcas `# REVISAR` y mis propias notas. ruamel en modo round-trip las conserva. La versión 0.19 es Python puro (no instala `ruamel.yaml.clib`), así que no le afecta Smart App Control; comprobado. PyYAML se queda para la lectura simple (config, fixtures, validación).
+
+### Diseño
+- **Esquema** (`cv/schema.py`):
+  - Pydantic estricto; ids `^[a-z0-9_]+$` únicos en todo el CV.
+  - Fechas `YYYY[-MM[-DD]]` o `present`; se comprueba que fin ≥ inicio.
+  - Las fechas futuras solo generan aviso (una titulación en curso puede tener fin previsto).
+  - Los errores dan la ruta del campo, nunca el valor.
+  - Añadidos respecto a CV_TAILORING.md, tras revisar mi CV real:
+    - `experience[].periods` para puestos con periodos discontinuos (start/end = primero/último, sin solapes);
+    - `basics.extras` para datos de cabecera sin campo propio (carné de conducir…);
+    - `start`/`end` opcionales en proyectos.
+- **Alias de tecnologías** (`cv/tech_aliases.yaml`, ~110 canónicas): ampliable con `config/tech_aliases.yaml`. La comparación ignora mayúsculas, espacios y `. - _ /`, pero no `+ #` (C ≠ C++ ≠ C#). Solo son alias las equivalencias reales: Docker Compose ≠ Docker, Ubuntu ≠ Linux, JPA ≠ Hibernate.
+- **Import** (`cv import`):
+  - Una llamada con salida estructurada (`ImportedCV`, sin ids) y prompt de "transcriptor, no redactor".
+  - Después, un post-proceso determinista: ids estables a partir del contenido (`exp_<empresa>`, `<padre>_bN`…), normalización de tecnologías y **comprobación de anclaje**: cada texto, fecha y tecnología debe aparecer en el texto del PDF; si no, `# REVISAR`, diga lo que diga el LLM.
+  - Las dudas que declara el propio LLM también se convierten en `# REVISAR`.
+  - No sobrescribe sin `--force`, y con `--force` hace antes una copia `.bak`.
+- **Resultado real con mi CV** (`qwen3.6:35b-a3b`):
+  - Transcripción fiel; la comprobación de anclaje no encontró nada inventado.
+  - Las 8 marcas del LLM eran falsas alarmas: fechas de 2026 tomadas como "futuras" porque el modelo cree estar antes de 2026.
+  - Errores de estructura, corregidos a mano: partió un puesto con dos periodos en dos experiencias, perdió el carné de conducir y metió aclaraciones y competencias blandas como nombres de skills.
+- **validate**: los errores (esquema) dan exit 1; los huecos son avisos. Se avisa de:
+  - bullets sin tecnologías y bullets cortos;
+  - proyectos vacíos;
+  - fechas que faltan o son futuras;
+  - placeholders y textos duplicados;
+  - skills sin respaldo en ningún bullet o proyecto, y al revés;
+  - `# REVISAR` pendientes.
+
+  Las experiencias no técnicas (ningún bullet con tecnologías) se conservan, pero no se les piden tecnologías.
+- **facts.json** (`cv facts`): determinista. Contiene:
+  - tecnologías con sus alias y su evidencia (ids donde se usan);
+  - empresas, puestos, centros, titulaciones y proyectos;
+  - fechas (con periodos);
+  - cifras con su id de origen;
+  - idiomas, certificaciones y todos los ids;
+  - el `source_sha256` del YAML.
+
+  No se genera si hay errores de esquema.
+- **Skills con `level: formación`**: conocidas por los estudios pero sin uso en un proyecto o experiencia concreto. Siguen en el CV maestro (están en mi CV), no se les exige respaldo y salen en facts con `training_only: true`. La adaptación (Fase 5) no debe presentarlas como experiencia práctica.
+- **Entrevista**: `cv questions` genera preguntas deterministas a partir de los huecos. Las respuestas se guardan con `add_bullet` / `add_project` / `add_entry`, que conservan los comentarios, crean ids únicos y validan antes de escribir. Nunca se añaden cifras que yo no haya confirmado.
+
+### Aspecto visual del CV original (base de la plantilla de la Fase 5)
+Medido con PyMuPDF (`get_text("dict")`, `get_drawings()`) y revisado sobre la imagen rasterizada.
+- **Formato:** A4, 1 página, una sola columna, sin imágenes, iconos, tablas ni foto. Texto seleccionable, lo que ya favorece el ATS. El contenido ocupa ~72 % de la altura.
+- **Márgenes:** izquierdo ~17 mm, derecho ~20 mm, superior ~17 mm. Ancho útil ~176 mm.
+- **Tipografía:** **Carlito** (métrica compatible con Calibri, libre: SIL OFL) en Regular, Bold e Italic. Las viñetas son "•" en Helvetica 11 pt, con sangría del texto de ~6 mm.
+- **Jerarquía:**
+
+| Elemento | Estilo |
+|---|---|
+| Nombre | 23 pt Bold, MAYÚSCULAS, #1b2a3a (azul pizarra muy oscuro) |
+| Titular (puesto · titulación) | 10,5 pt Regular, #5f6b76 (gris azulado) |
+| Línea de contacto | 10,3 pt Regular #111111, separadores "\|" en #b5bcc3 |
+| Separador bajo la cabecera | línea de 1 pt, #1b2a3a, a todo el ancho |
+| Títulos de sección | 10,5 pt Bold, MAYÚSCULAS, #1b2a3a, con una línea fina debajo (0,6 pt, #b5bcc3) |
+| Puesto / titulación | 10,3–10,5 pt Bold #111111; empresa/centro tras "\|" en gris #5f6b76 |
+| Fechas | 9,5 pt Italic, #5f6b76, en línea propia bajo el puesto |
+| Cuerpo y viñetas | 10,3 pt Regular, #111111, interlineado ~1,3 |
+
+- **Orden de secciones:** Perfil profesional → Competencias técnicas (lista "Categoría: items") → Experiencia laboral → Formación académica → Idiomas.
+- **Paleta:** 4 colores, sin color de acento. Sobria y profesional.
+- **Para la plantilla HTML/CSS (Fase 5):**
+  - Reproducir la jerarquía con Carlito embebida (`@font-face`, OFL) y `font-family: Carlito, Calibri, sans-serif`.
+  - Variables CSS para los 4 colores y márgenes de 17/20/17 mm.
+  - Títulos de sección como `<h2>` reales y viñetas como `<ul>` (mejor parseo ATS que caracteres "•" sueltos).
+  - Fechas en texto plano, no en columnas flotantes.
+  - Una sola columna.
+  - Hay ~28 % de página libre: margen para incorporar una sección **Proyectos** (que el CV actual no tiene) sin pasar de 1 página.
+  - Etiquetas de sección traducibles (ES/EN).
