@@ -125,6 +125,12 @@ class Job(Base):
     # Datos extra de la fuente (pista de seniority del ATS, país, tags, salario…):
     # permiten reclasificar sin volver a descargar.
     source_meta: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Fase 4: análisis y ranking. `analysis_meta` = modelo, versión de prompt y hash del
+    # contenido analizado (si cambia la oferta o el prompt, se vuelve a analizar).
+    analysis_meta: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    analyzed_at: Mapped[datetime | None] = mapped_column(DT)
+    scored_at: Mapped[datetime | None] = mapped_column(DT)
+    feedback_at: Mapped[datetime | None] = mapped_column(DT)
 
     embeddings: Mapped[list[JobEmbedding]] = relationship(
         back_populates="job", cascade="all, delete-orphan"
@@ -144,7 +150,10 @@ class JobEmbedding(Base):
         ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True
     )
     model: Mapped[str] = mapped_column(String(200), primary_key=True)
-    vector: Mapped[bytes] = mapped_column(LargeBinary)
+    vector: Mapped[bytes] = mapped_column(LargeBinary)  # float32 (array 'f')
+    # Hash del texto embebido: si la oferta cambia, se recalcula.
+    text_hash: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime | None] = mapped_column(DT, default=utcnow)
 
     job: Mapped[Job] = relationship(back_populates="embeddings")
 
