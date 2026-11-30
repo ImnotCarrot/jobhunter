@@ -151,3 +151,26 @@ def test_user_aliases_bad_format(tmp_path: Path) -> None:
     user.write_text("JavaScript: JS\n", encoding="utf-8")
     with pytest.raises(ValueError, match="deben ser una lista"):
         TechAliases.load(user)
+
+
+def test_discontinuous_periods(data, aliases) -> None:
+    exp = data["experience"][0]
+    exp.pop("start"), exp.pop("end")
+    exp["periods"] = [
+        {"start": "2024-05", "end": "2024-09"},
+        {"start": "2025-06", "end": "2025-10"},
+    ]
+    cv = parse_master_cv(data, aliases)
+    assert (cv.experience[0].start, cv.experience[0].end) == ("2024-05", "2025-10")
+    exp["periods"].reverse()
+    with pytest.raises(CVError, match="ordenado y sin solapes"):
+        parse_master_cv(data, aliases)
+    exp["periods"].reverse()
+    exp["start"] = "2024-01"
+    with pytest.raises(CVError, match="deben coincidir"):
+        parse_master_cv(data, aliases)
+
+
+def test_basics_extras(data, aliases) -> None:
+    data["basics"]["extras"] = ["Carné de conducir B"]
+    assert parse_master_cv(data, aliases).basics.extras == ["Carné de conducir B"]

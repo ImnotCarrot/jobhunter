@@ -51,10 +51,12 @@ def build_facts(cv: MasterCV, aliases: TechAliases, source_sha256: str = "") -> 
         for n in extract_numbers(text):
             numbers.append({"value": n, "source_id": id_, "path": path})
 
-    dates: dict[str, dict[str, str]] = {}
+    dates: dict[str, dict[str, Any]] = {}
     for x in [*cv.education, *cv.experience, *cv.projects]:
         if x.start or x.end:
             dates[x.id] = {"start": x.start, "end": x.end}
+        if getattr(x, "periods", None):
+            dates[x.id]["periods"] = [{"start": p.start, "end": p.end} for p in x.periods]
     for c in cv.certifications:
         if c.date:
             dates[c.id] = {"start": c.date, "end": c.date}
