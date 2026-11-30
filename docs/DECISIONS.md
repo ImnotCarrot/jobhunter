@@ -141,3 +141,38 @@ Medido con PyMuPDF (`get_text("dict")`, `get_drawings()`) y revisado sobre la im
   - Una sola columna.
   - Hay ~28 % de página libre: margen para incorporar una sección **Proyectos** (que el CV actual no tiene) sin pasar de 1 página.
   - Etiquetas de sección traducibles (ES/EN).
+
+## 2026-11-30 · Fase 3 (recolección de ofertas)
+
+### Fuentes
+- **Verificación real de cada fuente** antes de programarla (tabla en `docs/JOB_SOURCES.md`). Implementadas: Manual, Greenhouse, Lever, Ashby, Recruitee, Workable, Personio, SmartRecruiters, Remotive, Arbeitnow y RemoteOK.
+- **Adzuna pendiente de claves**: no se programa sin ver una respuesta real.
+- **Jooble e InfoJobs descartadas por ahora**: requieren clave/registro de app (403/401) y no aportan lo bastante para justificarlo en esta fase.
+- **Remotive con intervalo mínimo de 6 h** (`collection.min_interval_minutes`): su aviso legal pide máx. ~4 peticiones/día. Si no ha pasado el intervalo, la fuente queda `skipped` en `runs`.
+- **Arbeitnow**: máx. 2 páginas y 2 s entre peticiones (límite de 50/ventana). Su pie promocional aleatorio ("Find more … Jobs in Germany") se elimina antes de calcular el hash; sin eso, cada ejecución marcaba ~50 ofertas como modificadas.
+- **SmartRecruiters**: el detalle (descripción) solo se pide para ofertas nuevas, con un tope de 60 por ejecución; si el listado se recorta (> 1000), ese scope no cuenta ausencias.
+- **Manual**: JSON-LD `JobPosting` primero (lo publican muchas webs de empleo), si no, `<main>/<article>`. LinkedIn, Indeed, Glassdoor e InfoJobs nunca se descargan (se pide el texto); robots.txt manda en el resto.
+
+### Cliente HTTP (`sources/http.py`)
+- httpx síncrono: las fuentes se recorren en serie y el cuello de botella es el ritmo por dominio, no la concurrencia.
+- Reintentos solo en errores de red, 429 y 5xx, con backoff exponencial + jitter; `Retry-After` se respeta (tope 120 s). Los 4xx no se reintentan.
+- **Caché condicional con el cuerpo** (tabla `http_cache`, zlib). Con un 304 se reutiliza el cuerpo guardado, así el pipeline sigue viendo el listado completo y no marca ofertas como desaparecidas. Greenhouse, Lever y Ashby envían ETag; Remotive y Arbeitnow, Last-Modified.
+- Los parámetros secretos (`app_key`, `token`…) se quitan de la clave de caché, de los logs y de los mensajes de error.
+- robots.txt (stdlib `urllib.robotparser`) solo para páginas HTML (fuente Manual). Si no se puede leer robots.txt (error de red), no se descarga.
+
+### Pipeline
+- **Idempotencia**: upsert por `(source, external_id)`. `content_hash` (título+empresa+ubicación+texto) decide "actualizada". La segunda ejecución real dio 0 nuevas y 0 actualizadas.
+- **Duplicados**: se guardan igualmente (para seguir cada fuente) con `duplicate_of_id`, y se ocultan en listados y contadores de "nuevas". Orden: misma `canonical_url` → mismo `dedup_key` → similitud difusa (`rapidfuzz`: misma empresa normalizada, título ≥ 90 con `token_set_ratio`, texto ≥ 85 con `ratio` sobre 2000 caracteres). Un mismo ATS a veces publica la misma oferta dos veces (97 casos en Greenhouse): también cuentan como duplicadas. Si se inactiva la original, sus duplicadas activas dejan de estar ocultas.
+- **Desaparecidas**: ATS y Remotive (listado completo) → `missing_runs` por empresa; a las 3 → `is_active=false`. Un scope fallido o recortado no cuenta. Agregadores paginados → por antigüedad (`stale_after_days`).
+- **Seniority sin LLM en esta fase**: reglas deterministas con motivo citado. Lo ambiguo queda `unknown` y se muestra; el LLM entra en la Fase 4 solo para esos casos.
+- **Relevancia como marca, no como filtro** (decidido contigo): se guarda todo y se marca `is_relevant` + motivo (rol de desarrollo + ubicación). Además de `roles_include` se usa un vocabulario de puestos de desarrollo (frontend, QA, DevOps, data engineer…) y una lista de títulos que no lo son aunque contengan "developer" (business developer, account executive…). Remoto válido: España, Europa/EMEA/EU, "anywhere" sin país, o sin país; no lo es "Remote, United Kingdom" ni "anywhere in France".
+- **Reclasificación**: cada fetch reclasifica también las ofertas sin cambios (barato), y `jobs reclassify` lo hace sin red tras cambiar el perfil. Para eso la migración `0003` añade `jobs.source_meta` (pista de seniority del ATS, país, tags, salario).
+- **Modelo de datos** (migraciones `0002`, `0003`): `jobs` + `seniority_reason`, `is_relevant`, `relevance_reason`, `missing_runs`, `scope`, `duplicate_of_id`, `source_meta`; `runs` + `status`, `stats`; tabla `http_cache`.
+
+### Programación
+- `collection.schedule` (texto libre) pasa a `collection.schedule_hours` (entero): se puede leer desde PowerShell con `jobhunter config get collection.schedule_hours` sin parsear YAML.
+- `scripts/schedule.ps1 -Install/-Status/-RunNow/-Remove` crea la tarea `JobHunter\FetchJobs` con `schtasks` (tu usuario, solo con sesión iniciada). Ejecuta `scripts/fetch-task.ps1`, que corre `jobs fetch`, escribe en `data/logs/schedule.log` y termina: sin procesos residentes.
+- Los `.ps1` con caracteres no ASCII se guardan en UTF-8 **con BOM** (Windows PowerShell 5.1 los lee como ANSI si no).
+
+### Dependencias
+Ninguna nueva: httpx, rapidfuzz y respx ya estaban; HTML→texto con `html.parser`, robots con `urllib.robotparser` y XML con `xml.etree` (stdlib).

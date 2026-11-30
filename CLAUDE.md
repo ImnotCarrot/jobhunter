@@ -29,6 +29,8 @@ Python 3.12 · uv · FastAPI + Jinja2 + HTMX · SQLite (SQLAlchemy 2 + Alembic) 
 - `uv run python -m jobhunter doctor` (o `.\scripts\jh.ps1 doctor`) — comprueba entorno (Ollama, GPU, modelo, Playwright, BD)
 - `uv run python -m jobhunter db upgrade` — aplicar migraciones
 - `uv run python -m pytest` / `uv run ruff check .` — tests y lint (deben pasar antes de cada commit)
+- `.\scripts\jh.ps1 jobs fetch` / `jobs list --new --seniority junior,unknown` / `runs list` — recolección de ofertas
+- `.\scripts\schedule.ps1 -Install|-Status|-Remove` — tarea programada de `jobs fetch` (Programador de tareas)
 - `.\scripts\run.ps1` — arrancar la app web en 127.0.0.1
 
 ## Forma de trabajar

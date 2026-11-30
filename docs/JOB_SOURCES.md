@@ -2,35 +2,52 @@
 
 Objetivo: ofertas **nuevas** de desarrollo de software **junior** (España y remoto), por vías estables y permitidas.
 
-> **Todos los endpoints de abajo vienen de memoria y pueden haber cambiado.** Antes de implementar cada fuente: haz una petición real, comprueba el formato de respuesta, lee sus términos de uso, y anota el resultado en la tabla de estado.
+> Los endpoints cambian. Antes de implementar o reactivar una fuente: haz una petición real, comprueba el formato de respuesta, lee sus términos de uso, y anota el resultado en la tabla de estado.
 
 ## Tabla de estado (mantener actualizada)
-| Fuente | Tipo | Requiere clave | Verificada (fecha) | Estado |
-|---|---|---|---|---|
-| Manual (pegar URL/texto) | entrada del usuario | no | — | pendiente |
-| Greenhouse | ATS JSON público | no | 2026-11-30 (endpoint vivo, sin `?content=true`) | pendiente de implementar |
-| Lever | ATS JSON público | no | 2026-11-30 (endpoint vivo) | pendiente de implementar |
-| Ashby | ATS JSON público | no | 2026-11-30 (endpoint vivo) | pendiente de implementar |
-| Recruitee / SmartRecruiters | ATS público | no | 2026-11-30 (endpoints responden; ninguna empresa de la lista los usa) | pendiente |
-| Workable / Personio | ATS público | no | — | pendiente |
-| Adzuna (ES) | agregador API | sí (gratuita) | — | pendiente |
-| Jooble | agregador API | sí | — | pendiente |
-| InfoJobs | API oficial | sí (registro de app, OAuth) | — | pendiente (comprobar si el acceso sigue abierto) |
-| Remotive, Arbeitnow, RemoteOK | tableros remotos | no | — | pendiente |
+Todas verificadas el **2026-11-30** con una petición real (User-Agent `JobHunter/0.1 …`).
 
-## Endpoints de partida (a verificar)
+| Fuente | Tipo | Clave | Resultado de la verificación | Estado |
+|---|---|---|---|---|
+| Manual (URL/texto) | entrada del usuario | no | JSON-LD `JobPosting` o texto principal; respeta robots.txt; LinkedIn/Indeed/Glassdoor/InfoJobs → pide el texto | **implementada** |
+| Greenhouse | ATS JSON público | no | 200 JSON + ETag. `content=true` funciona; la descripción llega HTML-escapada. Docs: los GET son públicos, solo el POST de candidatura requiere auth | **implementada** (14 empresas) |
+| Lever | ATS JSON público | no | 200 JSON (lista) + ETag. `workplaceType`, `country`, `createdAt` en ms | **implementada** (3 empresas) |
+| Ashby | ATS JSON público | no | 200 JSON + ETag. API pública documentada (developers.ashbyhq.com). `workplaceType` más fiable que `isRemote` | **implementada** (6 empresas) |
+| Recruitee | ATS JSON público | no | 200 JSON (probado con `bunq`). Campos `remote/hybrid/on_site`, `experience_code` | **implementada** (sin empresas aún) |
+| Workable | ATS JSON público | no | `apply.workable.com/api/v1/widget/accounts/{cuenta}?details=true` → 200 JSON (probado con `huggingface`). 404 si la cuenta no existe. robots.txt sin Disallow | **implementada** (sin empresas aún) |
+| Personio | ATS XML público | no | `{empresa}.jobs.personio.de/xml` → 200 XML `workzag-jobs` (probado con `personio`, `ottonova`); 404 HTML si no existe. Trae `seniority` (entry-level/experienced) | **implementada** (sin empresas aún) |
+| SmartRecruiters | ATS JSON público | no | 200 JSON (probado con `BoschGroup`, `ServiceNow`); cualquier id responde 200 con `totalFound: 0`. El listado no trae descripción → detalle `/postings/{id}` solo de las nuevas (máx. 60/ejecución) | **implementada** (sin empresas aún) |
+| Remotive | tablero remoto | no | 200 JSON. Aviso legal en la respuesta: atribuir y enlazar a Remotive, **máx. ~4 peticiones/día**, retraso de 24 h, no redistribuir. Solo 15 ofertas en `software-dev` ese día | **implementada**, intervalo mínimo 6 h |
+| Arbeitnow | tablero/agregador | no | 200 JSON, 300 por página, `X-RateLimit-Limit: 50`. "API gratuita, no abusar". Casi todo Alemania. Añade un pie promocional aleatorio a cada descripción (se elimina) | **implementada**, 2 páginas, 2 s entre peticiones |
+| RemoteOK | tablero remoto | no | 200 JSON; el 1.er elemento es el aviso legal (enlazar y citar Remote OK). ~100 últimas ofertas, sobre todo EE. UU. | **implementada** |
+| Adzuna (ES) | agregador API | sí (gratuita) | El endpoint responde (400 sin claves) | **pendiente de claves** (`ADZUNA_APP_ID`/`ADZUNA_APP_KEY` en `.env`); se verificará el formato con una petición real antes de programarla |
+| Jooble | agregador API | sí | 403 sin clave (clave por formulario) | **descartada en esta fase** |
+| InfoJobs | API oficial | sí (app + OAuth) | 401: API viva, requiere registrar una app | **descartada en esta fase** (revisar en la Fase 8) |
+
+Uso personal: se guarda siempre la URL original de la oferta y la fuente, y no se redistribuye nada.
+
+## Endpoints en uso
 - Greenhouse: `https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true`
 - Lever: `https://api.lever.co/v0/postings/{company}?mode=json`
 - Ashby: `https://api.ashbyhq.com/posting-api/job-board/{board}`
 - Recruitee: `https://{company}.recruitee.com/api/offers/`
-- Personio: `https://{company}.jobs.personio.de/xml`
-- SmartRecruiters: `https://api.smartrecruiters.com/v1/companies/{id}/postings`
-- Adzuna: `https://api.adzuna.com/v1/api/jobs/es/search/{page}?app_id=…&app_key=…&what=…&where=…`
+- Workable: `https://apply.workable.com/api/v1/widget/accounts/{account}?details=true`
+- Personio: `https://{company}.jobs.personio.de/xml` (oferta: `/job/{id}`)
+- SmartRecruiters: `https://api.smartrecruiters.com/v1/companies/{id}/postings?limit=100&offset=N` y `/postings/{postingId}`
 - Remotive: `https://remotive.com/api/remote-jobs?category=software-dev`
-- Arbeitnow: `https://www.arbeitnow.com/api/job-board-api`
+- Arbeitnow: `https://www.arbeitnow.com/api/job-board-api?page=N`
+- RemoteOK: `https://remoteok.com/api`
+- Adzuna (pendiente): `https://api.adzuna.com/v1/api/jobs/es/search/{page}?app_id=…&app_key=…&what=…&where=…`
+
+## Cómo se recolecta (Fase 3)
+- `jobhunter jobs fetch [--source X]`. Una fila en `runs` por fuente con `status` (ok/partial/failed/skipped), `stats` y `errors`. Un fallo de una fuente, de una empresa o de una oferta concreta se registra y no detiene el resto.
+- Fuentes de ATS y Remotive devuelven el listado completo: una oferta que no aparece en `deactivate_after_missing_runs` (3) ejecuciones correctas de su empresa pasa a `is_active=false`. Si la empresa falla o el listado se recortó, no cuenta como ausencia. Agregadores paginados (Arbeitnow, RemoteOK): se inactivan tras `stale_after_days` (30) sin verse.
+- `jobs list` por defecto muestra solo ofertas activas, **relevantes** para el perfil (rol de desarrollo + ubicación España/`onsite_cities`/remoto compatible) y sin duplicados. `--all`, `--inactive` y `--duplicates` amplían.
+- `jobs reclassify` recalcula seniority y relevancia tras cambiar `config/profile.yaml`.
+- Programación: `.\scripts\schedule.ps1 -Install` (cada `collection.schedule_hours` horas).
 
 ## Fuentes excluidas (no implementar)
-LinkedIn, Indeed, Glassdoor: sus términos prohíben la automatización y pueden bloquear mi cuenta. Para ofertas que encuentre ahí uso la **fuente Manual**.
+LinkedIn, Indeed, Glassdoor: sus términos prohíben la automatización y pueden bloquear mi cuenta. Para ofertas que encuentre ahí uso la **fuente Manual** con el texto pegado (`jobs add --text`). `jobs add --url` tampoco descarga páginas de esos dominios ni de InfoJobs (que tiene API oficial).
 
 ## Fuente "Manual" (importante)
 Yo pego una URL o el texto de una oferta (CLI y web). La app la normaliza, la analiza y la trata igual que cualquier otra. Si la URL es de una página pública sin restricciones, intentar extraer el texto (respetando robots.txt); si no, pedirme que pegue el texto.
@@ -56,7 +73,8 @@ httpx con timeouts, reintentos con backoff exponencial, `User-Agent` identificab
 4. Si una oferta desaparece de su fuente en N ejecuciones → `is_active = false` (no borrar).
 
 ## Filtro junior (`pipeline/junior_filter.py`)
-Primero reglas, el LLM solo en casos ambiguos.
+Primero reglas, el LLM solo en casos ambiguos (Fase 4; en la Fase 3 las ambiguas quedan como `unknown`).
+Orden implementado: título (senior/lead/staff… → senior; mid/II/III → mid; junior/intern/becario… → junior; título mixto → decide el texto o `unknown`) → años exigidos en el texto (se ignoran "valorable", "is a plus" y cifras > 15, que suelen ser de la empresa) → frases de entrada ("recién titulado", "sin experiencia", "new grad"…) → pista del ATS (Personio `seniority`, SmartRecruiters `experienceLevel`, Recruitee `experience_code`) → `unknown`.
 - Positivo: junior, jr, trainee, graduate, entry level, becario/a, prácticas, "recién titulado", "sin experiencia", "0-2 años", "1 año".
 - Negativo en título: senior, sr, lead, staff, principal, head of, manager, arquitecto.
 - Negativo en texto: "3+ años", "5 años de experiencia", etc. (regex ES/EN, configurable con `max_years_required`).

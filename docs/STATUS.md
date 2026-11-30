@@ -5,7 +5,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 0 — Esqueleto, config, BD, `doctor` (2026-11-30)
 - [x] Fase 1 — Capa LLM local (Ollama), salida estructurada, embeddings, benchmark (2026-11-30)
 - [x] Fase 2 — CV maestro (importar PDF → YAML), esquema, facts (2026-11-30)
-- [ ] Fase 3 — Recolección de ofertas, dedup, filtro junior, programación
+- [x] Fase 3 — Recolección de ofertas, dedup, filtro junior, programación (2026-11-30; Adzuna pendiente de claves)
 - [ ] Fase 4 — Análisis y ranking de ofertas
 - [ ] Fase 5 — Adaptación del CV + validador + PDF
 - [ ] Fase 6 — Cover letter
@@ -47,6 +47,32 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - Dependencia nueva: `ruamel.yaml` (ver DECISIONS).
 - 140 tests en total (CV de ejemplo ficticio y PDF ficticio generado al vuelo; ninguno necesita Ollama).
 
+## Fase 3 — qué hay
+- `sources/`: contrato `JobSource`/`RawJob`/`ScopeResult` (`base.py`), registro, `companies.py` (valida `config/companies.yaml`) y cliente HTTP común (`http.py`): timeouts, reintentos con backoff y `Retry-After`, User-Agent identificable, ritmo por dominio, caché ETag/Last-Modified en `http_cache` y robots.txt para HTML.
+- Fuentes verificadas e implementadas: Manual, Greenhouse, Lever, Ashby, Recruitee, Workable, Personio, SmartRecruiters, Remotive, Arbeitnow, RemoteOK (detalle y términos en `docs/JOB_SOURCES.md`).
+- `pipeline/`: `normalize` (HTML→texto, ubicación/España, modalidad, fechas, hash), `dedup` (URL canónica, `dedup_key`, similitud difusa), `junior_filter` (reglas ES/EN/DE con motivo), `relevance` (rol + ubicación del perfil, como marca), `collect` (upsert idempotente, duplicados, desaparecidas, `runs`).
+- CLI:
+  - `jobs fetch [--source X]`, `jobs list [--new] [--since 24h] [--seniority junior,unknown] [--source] [--all] [--inactive] [--duplicates]`, `jobs show <id>`, `jobs add --url/--text/-`, `jobs reclassify`;
+  - `runs list`, `sources list`, `sources discover "<empresa>" [--ats] [--slug]`, `config get <clave>`.
+- `scripts/schedule.ps1 -Install|-Status|-RunNow|-Remove` + `scripts/fetch-task.ps1` (Programador de tareas, sin procesos residentes).
+- Migraciones `0002` y `0003` (ver DECISIONS).
+- 289 tests en total (fixtures grabadas de las respuestas reales y saneadas en `tests/fixtures/sources/`; ninguno usa la red).
+
+### Primera ejecución real (2026-11-30, primera pasada de cada fuente)
+| Fuente | Traídas | Nuevas | Duplicadas | Junior | Unknown | Mid | Senior |
+|---|---|---|---|---|---|---|---|
+| Greenhouse (14 empresas) | 3268 | 3171 | 97 | 180 | 519 | 436 | 2036 |
+| Lever (3) | 63 | 63 | 0 | 13 | 10 | 9 | 31 |
+| Ashby (6) | 512 | 487 | 25 | 25 | 106 | 42 | 314 |
+| Remotive | 15 | 14 | 1 | 2 | 5 | 2 | 5 |
+| Arbeitnow | 600 | 550 | 3 | 61 | 245 | 39 | 205 |
+| RemoteOK | 100 | 97 | 3 | 3 | 17 | 12 | 65 |
+| **Total** | **4558** | **4382** | **129** | **284** | **902** | **540** | **2656** |
+
+- La gran mayoría no es para mí: ofertas de otros países o de otros puestos. **Relevantes para mi perfil, activas y sin duplicados: 102** (4 junior, 6 unknown, 9 mid, 83 senior), tras corregir las reglas de relevancia (antes daba 128 por falsos positivos como "Business Developer" o "Remote, United Kingdom"). Ver con `jobs list --seniority junior,unknown`.
+- Segunda ejecución inmediata: 0 nuevas y 0 actualizadas en todas las fuentes; Remotive `skipped` por su intervalo de 6 h.
+- Fallo forzado (slug inexistente + host caído): Greenhouse `partial` (la otra empresa se procesó con 304/ETag), RemoteOK `failed`; ambos con el error en `runs`.
+
 ## Estado real del CV maestro (2026-11-30)
 - Importado de mi PDF con `qwen3.6:35b-a3b` y revisado conmigo: verificación cruzada PDF↔YAML, sin nada inventado.
 - Correcciones: periodos de un empleo anterior, carné en `extras`, limpieza de skills y falsas alarmas de fechas.
@@ -62,6 +88,12 @@ Todo ✓. Modelo de generación `qwen3.6:35b-a3b` (elegido con el bench, ver DEC
 Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 1 con `llm bench`). GPU verificada: `qwen3.6:27b` carga 15,7/15,7 GB en VRAM (100 %), `bge-m3` 100 %.
 
 ## Problemas conocidos / pendientes
+- **Adzuna**: falta que pongas `ADZUNA_APP_ID` y `ADZUNA_APP_KEY` en `.env`. Después se verificará con una petición real y se implementará (`sources/adzuna.py`, con fixture).
+- **Tarea programada sin instalar**: ejecuta `.\scripts\schedule.ps1 -Install` cuando quieras activarla.
+- Recruitee, Workable, Personio y SmartRecruiters funcionan, pero `companies.yaml` aún no tiene empresas con esos ATS: búscalas con `sources discover "<empresa>"`.
+- Pocas ofertas junior relevantes (4 + 6 unknown): las empresas actuales son sobre todo scale-ups que contratan perfiles senior. Ampliar `companies.yaml` es lo que más ayuda. Arbeitnow y RemoteOK aportan casi nada para España; se pueden desactivar en `enabled_sources` si meten ruido.
+- Las 902 `unknown` (6 relevantes) esperan al análisis con LLM de la Fase 4.
+- Remotive solo devolvió 15 ofertas en `software-dev`: su API gratuita está muy recortada.
 - **Smart App Control** está activo: bloquea ejecutables/DLL sin firma y sin reputación. Consecuencias y mitigaciones en `docs/DECISIONS.md`. `uv run jobhunter …` y `uv run pytest` **no funcionan**: usar `uv run python -m jobhunter …` y `uv run python -m pytest`.
 - `config/app.example.yaml` mantiene `generation_model: ""` a propósito (el tag hay que verificarlo en cada equipo). En este equipo, `config/app.yaml` = `qwen3.6:35b-a3b`.
 - Pendiente de ti: puntuar las muestras de redacción del informe `data/output/bench/bench-20261130-162704.md`.
