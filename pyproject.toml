@@ -36,6 +36,11 @@ packages = ["src/jobhunter"]
 # Smart App Control bloquea el lanzador sin firma de los Python gestionados por uv:
 # usar solo el Python oficial firmado de python.org (ver docs/DECISIONS.md).
 python-preference = "only-system"
+# SAC también bloquea las extensiones Cython de SQLAlchemy: se compila en Python puro.
+no-binary-package = ["sqlalchemy"]
+
+[tool.uv.extra-build-variables]
+sqlalchemy = { DISABLE_SQLALCHEMY_CEXT = "1" }
 
 [tool.ruff]
 line-length = 100
@@ -44,6 +49,11 @@ extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+# La carpeta local alembic/ (migraciones) no es el paquete alembic.
+known-third-party = ["alembic"]
+known-first-party = ["jobhunter"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
