@@ -1,0 +1,14 @@
+# Datos personales y secretos (nunca a git)
+data/
+.env
+config/profile.yaml
+config/app.yaml
+config/companies.yaml
+config/voice.md
+
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

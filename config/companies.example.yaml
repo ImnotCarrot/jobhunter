@@ -1,0 +1,5 @@
+# Empresas con ATS público. Rellena con `jobhunter sources discover "<empresa>"`.
+# No inventes slugs: cada entrada debe estar verificada.
+companies: []
+# Ejemplo de formato:
+# - { name: "Empresa X", ats: greenhouse, slug: "empresax", verified: "2026-11-30" }

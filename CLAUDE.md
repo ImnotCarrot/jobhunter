@@ -1,0 +1,44 @@
+# JobHunter — asistente local de búsqueda de empleo
+
+App local (Windows 11, uso personal) que recopila ofertas junior de desarrollo de software y, con un LLM local (Ollama), adapta mi CV y genera una carta de presentación para cada oferta.
+
+## Prioridades (en este orden)
+1. Recolección fiable de ofertas nuevas: sin duplicados, sin bloqueos, solo fuentes legítimas.
+2. CV adaptado a cada oferta: PDF nuevo generado desde mi CV maestro (datos estructurados).
+3. Cover letter personalizada por oferta/empresa.
+4. Seguimiento de candidaturas.
+5. (Opcional, al final) autocandidatura asistida con aprobación humana.
+
+## Reglas innegociables
+- **Cero invención.** Todo lo que aparezca en un CV o carta debe poder rastrearse a `data/master_cv.yaml` o `config/profile.yaml`. El validador anti-alucinaciones es obligatorio y bloquea la exportación si falla.
+- **Nunca enviar una candidatura sin aprobación explícita mía, una por una.** Sin envío masivo. No resolver captchas ni crear cuentas.
+- **Fuentes legítimas.** APIs oficiales, JSON/XML públicos de ATS, RSS y entrada manual. NO scrapear LinkedIn, Indeed ni Glassdoor ni ningún sitio cuyos términos o robots.txt lo prohíban. Respetar robots.txt, rate limits y enviar un User-Agent identificable.
+- **Local-first.** Mis datos personales no salen de mi máquina. Prohibido llamar a LLMs en la nube salvo `allow_cloud_llm: true` en la config (por defecto `false`).
+- **Secretos** en `.env` (nunca en git). `data/` y `.env` en `.gitignore`. Los logs no contienen datos personales (CV, email, teléfono).
+- **Windows 11 nativo.** Usar `pathlib`, abrir ficheros con `encoding="utf-8"`, scripts en PowerShell (`scripts/*.ps1`), sin dependencias de bash.
+- **Idempotencia.** Ejecutar la recolección dos veces seguidas no crea duplicados ni rompe nada.
+
+## Stack
+Python 3.12 · uv · FastAPI + Jinja2 + HTMX · SQLite (SQLAlchemy 2 + Alembic) · Typer (CLI) · httpx · Pydantic v2 · Ollama (LLM y embeddings, API local) · Playwright (HTML→PDF) · pytest + ruff.
+
+## Comandos
+- `uv sync` — instalar dependencias
+- `uv run jobhunter doctor` — comprueba entorno (Ollama, GPU, modelo, Playwright, BD)
+- `uv run pytest` / `uv run ruff check .` — tests y lint (deben pasar antes de cada commit)
+- `.\scripts\run.ps1` — arrancar la app web en 127.0.0.1
+
+## Forma de trabajar
+- Una fase por sesión (ver `prompts/`). Empieza en modo plan, confirma el plan, implementa.
+- Commits pequeños y frecuentes (conventional commits). Tests con cada funcionalidad; las llamadas al LLM deben poder mockearse.
+- Antes de usar la API de una fuente de ofertas, **verifica con una petición real que el endpoint sigue vivo** y registra el resultado en `docs/JOB_SOURCES.md`. No te fíes de tu memoria para URLs ni nombres de modelos.
+- No añadas dependencias sin justificarlas en `docs/DECISIONS.md`.
+- Al terminar cada fase actualiza `docs/STATUS.md` y `docs/DECISIONS.md`.
+- Idioma: código, identificadores y commits en inglés; UI y documentación en español; los documentos generados (CV, carta) en el idioma de la oferta.
+
+## Documentación del proyecto
+@docs/ARCHITECTURE.md
+@docs/JOB_SOURCES.md
+@docs/CV_TAILORING.md
+@docs/COVER_LETTER.md
+@docs/LLM_LOCAL.md
+@docs/STATUS.md

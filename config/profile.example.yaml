@@ -1,0 +1,42 @@
+# Copia este archivo a config/profile.yaml y rellénalo. NO se sube a git.
+candidate:
+  full_name: ""
+  email: ""
+  phone: ""
+  location: ""            # ciudad, provincia
+  links:
+    github: ""
+    linkedin: ""
+    portfolio: ""
+  languages:
+    - { lang: es, level: native }
+    - { lang: en, level: B2 }   # ajusta a la realidad
+
+search:
+  roles_include:            # palabras que deben aparecer en el título
+    - desarrollador
+    - developer
+    - software engineer
+    - backend
+    - full stack
+    - fullstack
+    - programador
+  roles_exclude_title:
+    - senior
+    - sr
+    - lead
+    - staff
+    - principal
+    - head of
+    - manager
+    - arquitecto
+  seniority_target: [junior, trainee, graduate, entry]
+  max_years_required: 1     # descarta ofertas que piden más años
+  work_modes_ok: [remote, hybrid, onsite]
+  locations:
+    remote_countries: [ES]  # remoto válido si es para España
+    onsite_cities: []       # ciudades/provincias donde puedo ir en persona o híbrido
+  languages_ok: [es, en]
+  min_salary_eur_year: null
+  stack_preferred: []       # p. ej. Java, Kotlin, Python, SQL...
+  stack_avoid: []
