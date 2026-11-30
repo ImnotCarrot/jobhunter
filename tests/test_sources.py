@@ -115,6 +115,22 @@ def test_arbeitnow_parse():
     assert [j.remote_hint for j in jobs] == [True, True, None]
 
 
+def test_arbeitnow_promo_footer_does_not_change_hash():
+    data = _json("arbeitnow.json")
+    j = data["data"][0]
+    base = j["description"].split("<p>Find")[0]
+    variants = [
+        base + '<p>Find <a href="https://www.arbeitnow.com">Jobs in Germany</a> on Arbeitnow</p>',
+        base + '<p>Find more <a href="https://www.arbeitnow.com/english-speaking-jobs">English '
+        "Speaking Jobs in Germany</a> on Arbeitnow</p>",
+    ]
+    hashes = set()
+    for v in variants:
+        j["description"] = v
+        hashes.add(normalize(boards.parse_arbeitnow(data)[0]).content_hash)
+    assert len(hashes) == 1
+
+
 def test_remoteok_skips_legal_notice():
     jobs = boards.parse_remoteok(_json("remoteok.json"))
     _check(jobs, "remoteok", 2)
