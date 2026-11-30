@@ -9,6 +9,7 @@ Uso personal: guardamos siempre la URL original de la oferta y la fuente.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 
 from jobhunter.sources.base import FetchContext, RawJob, ScopeResult, describe_error
@@ -79,6 +80,23 @@ class ArbeitnowSource(_Board):
         return jobs, False
 
 
+# Arbeitnow añade al final un enlace promocional que cambia en cada respuesta
+# ("Find more <a …>English Speaking Jobs in Germany</a>"): sin quitarlo, cada ejecución
+# vería la oferta como modificada.
+_ARBEITNOW_PROMO = re.compile(
+    r"Find(?:\s+more)?\s*<a\s+href=\"https?://(?:www\.)?arbeitnow\.[a-z.]+[^\"]*\"[^>]*>[^<]*</a>"
+    r"[^<]*",
+    re.I,
+)
+
+
+def _strip_arbeitnow_promo(html: str | None) -> str | None:
+    if not html:
+        return html
+    out = _ARBEITNOW_PROMO.sub("", html)
+    return re.sub(r"<p>\s*</p>", "", out).rstrip()
+
+
 def parse_arbeitnow(data: dict) -> list[RawJob]:
     return [
         RawJob(
@@ -90,7 +108,7 @@ def parse_arbeitnow(data: dict) -> list[RawJob]:
             scope="all",
             location=j.get("location") or None,
             remote_hint=True if j.get("remote") else None,
-            description_html=j.get("description"),
+            description_html=_strip_arbeitnow_promo(j.get("description")),
             posted_at=j.get("created_at"),
             extra={"tags": j.get("tags") or [], "job_types": j.get("job_types") or []},
         )
