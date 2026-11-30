@@ -142,6 +142,8 @@ class Basics(_Strict):
     phone: Text = ""
     location: Text = ""
     links: Links = Field(default_factory=Links)
+    # Datos de cabecera sin campo propio (carné de conducir, disponibilidad…)
+    extras: list[Text] = Field(default_factory=list)
 
 
 class SummaryVariant(_WithId):
@@ -168,11 +170,34 @@ class Education(_WithId, _Period):
     details: list[Text] = Field(default_factory=list)
 
 
+class Period(_Period):
+    pass
+
+
 class Experience(_WithId, _Period):
     company: Text = ""
     role: Text = ""
     location: Text = ""
+    # Puesto con periodos discontinuos (p. ej. campañas). start/end = primero/último.
+    periods: list[Period] = Field(default_factory=list)
     bullets: list[Bullet] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _periods_consistent(self) -> Experience:
+        if not self.periods:
+            return self
+        for a, b in zip(self.periods, self.periods[1:], strict=False):
+            ea, sb = date_key(a.end, end=True), date_key(b.start)
+            if ea is None or sb is None or ea >= sb:
+                raise ValueError("periods debe estar ordenado y sin solapes")
+        first, last = self.periods[0].start, self.periods[-1].end
+        if not self.start:
+            self.start = first
+        if not self.end:
+            self.end = last
+        if (self.start, self.end) != (first, last):
+            raise ValueError("start/end deben coincidir con el primer y el último periodo")
+        return self
 
 
 class Project(_WithId, _Period):
