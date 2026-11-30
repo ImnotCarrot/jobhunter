@@ -9,6 +9,12 @@ llm:
   temperature_extract: 0.2
   temperature_write: 0.6
   keep_alive: "10m"
+  timeout_s: 300           # máx. por llamada (segundos)
+  connect_timeout_s: 5
+  max_retries: 2            # reintentos de salida estructurada con feedback
+  embed_batch_size: 32
+  think:                    # modo "thinking" por tarea (ausente = desactivado)
+    extract_requirements: false
 
 collection:
   enabled_sources: [manual]   # se irán activando según se verifiquen

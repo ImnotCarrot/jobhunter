@@ -100,6 +100,12 @@ class LLMConfig(_Strict):
     temperature_extract: float = Field(0.2, ge=0, le=2)
     temperature_write: float = Field(0.6, ge=0, le=2)
     keep_alive: str = "10m"
+    timeout_s: float = Field(300, gt=0)
+    connect_timeout_s: float = Field(5, gt=0)
+    max_retries: int = Field(2, ge=0, le=5)
+    embed_batch_size: int = Field(32, ge=1, le=1024)
+    # Modo "thinking" por tarea (p. ej. extract_requirements: false). Ausente = desactivado.
+    think: dict[str, bool] = Field(default_factory=dict)
 
     @field_validator("host")
     @classmethod
@@ -147,6 +153,24 @@ class AppConfig(_Strict):
     collection: CollectionConfig = Field(default_factory=CollectionConfig)
     matching: MatchingConfig = Field(default_factory=MatchingConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
+
+    @model_validator(mode="after")
+    def _local_llm_only(self) -> AppConfig:
+        if not self.allow_cloud_llm and not is_local_host(self.llm.host):
+            raise ValueError(
+                f"llm.host ({self.llm.host}) no es local y allow_cloud_llm es false; "
+                "usa http://localhost:11434 o activa allow_cloud_llm conscientemente"
+            )
+        return self
+
+
+LOCAL_HOSTNAMES = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+
+
+def is_local_host(url: str) -> bool:
+    from urllib.parse import urlsplit
+
+    return (urlsplit(url).hostname or "").lower() in LOCAL_HOSTNAMES
 
 
 # --------------------------------------------------------------------------- profile.yaml

@@ -72,3 +72,25 @@ def test_db_url_from_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert get_paths(tmp_path).db_url == "sqlite:///:memory:"
     monkeypatch.delenv("JOBHUNTER_DB_URL")
     assert get_paths(tmp_path).db_url.endswith("data/jobhunter.db")
+
+
+def test_llm_defaults_and_think(config_dir: Path) -> None:
+    app = load_app_config(config_dir / "app.yaml")
+    assert app.llm.max_retries == 2
+    assert app.llm.timeout_s == 300
+    assert app.llm.think == {"extract_requirements": False}
+
+
+def test_remote_llm_host_requires_cloud_flag(config_dir: Path) -> None:
+    (config_dir / "app.yaml").write_text(
+        'llm:\n  host: "https://api.example.com"\n', encoding="utf-8"
+    )
+    with pytest.raises(ConfigError, match="no es local"):
+        load_app_config(config_dir / "app.yaml")
+    (config_dir / "app.yaml").write_text(
+        'allow_cloud_llm: true\nllm:\n  host: "https://api.example.com"\n', encoding="utf-8"
+    )
+    assert load_app_config(config_dir / "app.yaml").allow_cloud_llm is True
+    (config_dir / "app.yaml").write_text('llm:\n  host: "http://127.0.0.1:11434"\n',
+                                         encoding="utf-8")
+    assert load_app_config(config_dir / "app.yaml").llm.host == "http://127.0.0.1:11434"
