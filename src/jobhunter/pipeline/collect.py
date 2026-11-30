@@ -28,7 +28,12 @@ from jobhunter.pipeline.dedup import (
     norm_company,
 )
 from jobhunter.pipeline.junior_filter import classify
-from jobhunter.pipeline.normalize import NormalizedJob, content_hash, normalize
+from jobhunter.pipeline.normalize import (
+    NormalizedJob,
+    content_hash,
+    from_stored,
+    normalize,
+)
 from jobhunter.pipeline.relevance import assess
 from jobhunter.sources.base import FetchContext, JobSource, RawJob, describe_error
 from jobhunter.sources.http import HttpClient
@@ -60,6 +65,13 @@ class UpsertOutcome:
     job: Job
     kind: str  # new | duplicate | updated | unchanged
     reactivated: bool = False
+
+
+def _meta(n: NormalizedJob) -> dict[str, Any] | None:
+    meta = {k: v for k, v in n.extra.items() if v not in (None, "", [], {})}
+    if n.country_code:
+        meta["country_code"] = n.country_code
+    return meta or None
 
 
 class DuplicateIndex:
@@ -166,7 +178,7 @@ class Collector:
             dup = self._find_duplicate(s, n, cu, dk)
             if dup:
                 job.duplicate_of_id = dup[0]
-                job.relevance_reason = f"{job.relevance_reason} · duplicada: {dup[1]}"
+                log.debug("duplicate", source=n.source, external_id=n.external_id, why=dup[1])
             s.add(job)
             s.flush()
             if not dup:
@@ -185,11 +197,29 @@ class Collector:
             n.description_text = job.description_text
             n.description_html = job.description_html
             n.content_hash = content_hash(n.title, n.company, n.location, n.description_text)
-        if n.content_hash != job.content_hash:
+        changed = n.content_hash != job.content_hash
+        if changed:
             self._apply(job, n, cu, dk)
-            self._classify(job, n)
-            return UpsertOutcome(job, "updated", reactivated)
-        return UpsertOutcome(job, "unchanged", reactivated)
+        else:
+            job.source_meta = _meta(n)
+        # Reclasificar siempre (barato): recoge cambios de reglas o del perfil.
+        self._classify(job, n)
+        return UpsertOutcome(job, "updated" if changed else "unchanged", reactivated)
+
+    def reclassify_all(self) -> Counter[str]:
+        """Recalcula seniority y relevancia de todas las ofertas con el perfil actual."""
+        changes: Counter[str] = Counter()
+        with self.sf() as s:
+            for job in s.scalars(select(Job)):
+                before = (job.seniority, job.is_relevant)
+                self._classify(job, from_stored(job))
+                changes["total"] += 1
+                if job.seniority != before[0]:
+                    changes["seniority"] += 1
+                if job.is_relevant != before[1]:
+                    changes["relevance"] += 1
+            s.commit()
+        return changes
 
     @staticmethod
     def _apply(job: Job, n: NormalizedJob, cu: str | None, dk: str) -> None:
@@ -205,6 +235,7 @@ class Collector:
         job.content_hash = n.content_hash
         job.dedup_key = dk
         job.scope = n.scope
+        job.source_meta = _meta(n)
 
     # ------------------------------------------------------------------ desaparecidas
     def _deactivate(self, s: Session, jobs: Iterable[Job]) -> int:

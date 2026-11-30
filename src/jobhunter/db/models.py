@@ -122,6 +122,9 @@ class Job(Base):
     duplicate_of_id: Mapped[int | None] = mapped_column(
         ForeignKey("jobs.id", ondelete="SET NULL"), index=True
     )
+    # Datos extra de la fuente (pista de seniority del ATS, país, tags, salario…):
+    # permiten reclasificar sin volver a descargar.
+    source_meta: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     embeddings: Mapped[list[JobEmbedding]] = relationship(
         back_populates="job", cascade="all, delete-orphan"

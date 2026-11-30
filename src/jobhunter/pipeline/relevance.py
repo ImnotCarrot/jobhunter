@@ -16,7 +16,7 @@ DEV_TITLE_WORDS = (
     "programmer", "software", "backend", "back-end", "back end", "frontend", "front-end",
     "front end", "full stack", "full-stack", "fullstack", "web", "mobile", "android", "ios",
     "devops", "sre", "site reliability", "qa", "quality assurance", "tester", "testing",
-    "test automation", "automation engineer", "data engineer", "data analyst",
+    "test automation", "automation engineer", "data engineer",
     "data scientist", "machine learning", "ml engineer", "ai engineer", "cloud engineer",
     "platform engineer", "infrastructure engineer", "python", "java", "javascript",
     "typescript", "react", "angular", "vue", "node", ".net", "c#", "php", "golang",
@@ -25,9 +25,21 @@ DEV_TITLE_WORDS = (
     "softwareentwickler", "integration engineer", "game developer", "embedded",
 )  # fmt: skip
 
+# Títulos que contienen una palabra del vocabulario pero no son de desarrollo.
+NON_DEV_TITLES = re.compile(
+    r"business develop|sales develop|\bsdr\b|\bbdr\b|account (?:executive|manager)|"
+    r"developer relations manager|desarrollo de negocio|desarrollador[a]? de negocio|"
+    r"web (?:designer|editor|content)|marketing", re.I
+)
+
+# Remoto abierto a Europa/todo el mundo ("anywhere in France" no lo es).
 REMOTE_OK_MARKERS = re.compile(
-    r"\b(europe|european|eu|emea|cet|cest|worldwide|anywhere|global|international|"
-    r"europa|remote)\b", re.I
+    r"\b(europe|european|eu|emea|cet|cest|worldwide|global|international|europa)\b|"
+    r"\banywhere\b(?!\s+in\b)", re.I
+)
+_REMOTE_WORDS = re.compile(
+    r"\b(remote|remoto|remota|fully|full|100\s*%|work from home|wfh|teletrabajo|only|"
+    r"based|first)\b|[-–,;/|()]", re.I
 )  # fmt: skip
 
 
@@ -47,6 +59,8 @@ class Relevance:
 
 
 def role_match(title: str, search: Search) -> str | None:
+    if NON_DEV_TITLES.search(title):
+        return None
     t = _fold(title)
     for w in [*search.roles_include, *DEV_TITLE_WORDS]:
         if w and _contains_word(t, w):
@@ -65,15 +79,13 @@ def location_ok(job: NormalizedJob, search: Search) -> tuple[bool, str]:
             return False, "remoto no está en work_modes_ok"
         if not loc:
             return True, "remoto sin restricción de ubicación"
-        if "ES" in countries and job.in_spain:
+        if job.in_spain and ("ES" in countries or not countries):
             return True, "remoto desde España"
-        if REMOTE_OK_MARKERS.search(loc) and not re.search(
-            r"\b(us|usa|u\.s\.|united states|canada|uk only|latam|americas?|apac|asia)\b"
-            r"(?! ?/? ?(europe|emea))", loc, re.I
-        ):
+        if REMOTE_OK_MARKERS.search(loc):
             return True, f"remoto compatible («{loc}»)"
-        if job.in_spain:
-            return True, "remoto con ubicación en España"
+        # "Remote", "Remote - Fully" … sin país: sin restricción conocida.
+        if not _REMOTE_WORDS.sub(" ", loc).strip():
+            return True, f"remoto sin país («{loc}»)"
         return False, f"remoto restringido a «{loc}»"
 
     if not loc:

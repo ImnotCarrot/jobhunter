@@ -193,6 +193,29 @@ class NormalizedJob:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+def from_stored(job: Any) -> NormalizedJob:
+    """NormalizedJob a partir de una fila `jobs` (para reclasificar sin descargar)."""
+    meta = dict(job.source_meta or {})
+    cc = meta.get("country_code")
+    return NormalizedJob(
+        source=job.source,
+        external_id=job.external_id,
+        url=job.url,
+        title=job.title,
+        company=job.company,
+        scope=job.scope,
+        location=job.location,
+        remote_type=job.remote_type,
+        in_spain=is_spain(job.location, cc),
+        description_text=job.description_text or "",
+        description_html=job.description_html,
+        posted_at=job.posted_at,
+        content_hash=job.content_hash or "",
+        country_code=cc,
+        extra=meta,
+    )
+
+
 def content_hash(title: str, company: str, location: str | None, text: str) -> str:
     return hashlib.sha256(
         "\x1f".join([title, company, location or "", text]).encode("utf-8")
