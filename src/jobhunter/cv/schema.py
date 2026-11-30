@@ -214,9 +214,21 @@ class Project(_WithId, _Period):
         return _normalize_techs(v, info)
 
 
+TRAINING_LEVELS = {"formación", "formacion", "training"}
+
+
 class SkillItem(_Strict):
     name: str
     level: Text | None = None
+
+    @property
+    def is_training(self) -> bool:
+        """Conocida por formación, sin uso en un proyecto/experiencia concreto.
+
+        No se le exige respaldo en bullets, y la adaptación no debe presentarla como
+        experiencia práctica.
+        """
+        return (self.level or "").strip().lower() in TRAINING_LEVELS
 
     @field_validator("name")
     @classmethod
@@ -326,6 +338,10 @@ class MasterCV(_Strict):
 
     def skill_names(self) -> list[str]:
         return [item.name for g in self.skills for item in g.items]
+
+    def skills_needing_evidence(self) -> list[str]:
+        """Skills que deberían aparecer en algún bullet/proyecto (no las de 'formación')."""
+        return [item.name for g in self.skills for item in g.items if not item.is_training]
 
 
 def is_technical(exp: Experience) -> bool:
