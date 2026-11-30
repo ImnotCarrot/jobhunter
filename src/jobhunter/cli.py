@@ -501,6 +501,22 @@ def jobs_add(
     console.print(f"  perfil: {escape(j.relevance_reason or '')}")
 
 
+@jobs_app.command("reclassify")
+def jobs_reclassify() -> None:
+    """Recalcula seniority y relevancia de todas las ofertas (tras cambiar profile.yaml)."""
+    from jobhunter.pipeline.collect import Collector
+    from jobhunter.services.jobs import load_search
+
+    app_cfg = _load_app_or_exit()
+    sf = _db_or_exit()
+    with console.status("Reclasificando…"):
+        ch = Collector(sf, app_cfg, load_search()).reclassify_all()
+    console.print(
+        f"[green]✓[/] {ch['total']} ofertas: {ch['seniority']} cambian de seniority, "
+        f"{ch['relevance']} de relevancia."
+    )
+
+
 @runs_app.command("list")
 def runs_list(limit: int = typer.Option(20, "--limit", "-n", min=1, max=500)) -> None:
     """Últimas ejecuciones por fuente, con sus números y errores."""

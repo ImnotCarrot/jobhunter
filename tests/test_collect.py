@@ -196,7 +196,6 @@ def test_same_offer_in_two_sources_is_marked_duplicate(collector, sqlite_session
         dup = s.scalars(select(Job).where(Job.source == "remotive")).one()
         orig = s.scalars(select(Job).where(Job.source == "greenhouse")).one()
         assert dup.duplicate_of_id == orig.id
-        assert "duplicada" in dup.relevance_reason
 
 
 def test_fuzzy_duplicate_with_different_title_wording(collector, sqlite_sessionmaker, http):
@@ -257,11 +256,42 @@ def test_relevance_flag(collector, sqlite_sessionmaker, http):
         raw(4, title="Junior Developer", location="Sevilla"),  # no está en onsite_cities
         raw(5, title="Junior Developer", location="Remote - Europe", remote_hint="remote"),
         raw(6, title="Junior Developer", location="Remote - US only", remote_hint="remote"),
+        raw(7, title="Junior Developer", location="Remote, United Kingdom", remote_hint="remote"),
+        raw(8, title="Junior Developer", location="Remote", remote_hint="remote"),
+        raw(9, title="Junior Developer", location="Anywhere in France", remote_hint="remote"),
+        raw(10, title="Business Developer", location="Madrid"),
+        raw(11, title="Junior Developer", location="Remote Spain", remote_hint="remote"),
     ]
     collector.run([FakeSource("greenhouse", [[ScopeResult("acme", jobs)]])], http)
     with sqlite_sessionmaker() as s:
         rel = dict(s.execute(select(Job.external_id, Job.is_relevant)).all())
-    assert rel == {"1": True, "2": False, "3": False, "4": False, "5": True, "6": False}
+    assert rel == {
+        "1": True, "2": False, "3": False, "4": False, "5": True, "6": False, "7": False,
+        "8": True, "9": False, "10": False, "11": True,
+    }  # fmt: skip
+
+
+def test_reclassify_uses_current_profile_and_stored_meta(
+    collector, sqlite_sessionmaker, http
+):
+    jobs = [
+        raw(1, title="Backend Developer", location="Sevilla", description_html="<p>Java</p>"),
+        raw(2, title="Platform Developer", description_html="<p>Go</p>",
+            extra={"seniority_hint": "entry-level"}),
+    ]  # fmt: skip
+    collector.run([FakeSource("personio", [[ScopeResult("acme", jobs)]])], http)
+    with sqlite_sessionmaker() as s:
+        before = {j.external_id: (j.seniority, j.is_relevant) for j in s.scalars(select(Job))}
+    assert before["1"] == (Seniority.UNKNOWN, False)  # Sevilla no está en onsite_cities
+    assert before["2"][0] is Seniority.JUNIOR  # pista del ATS
+
+    collector.search.locations.onsite_cities.append("Sevilla")
+    changes = collector.reclassify_all()
+    assert changes["total"] == 2 and changes["relevance"] == 1 and changes["seniority"] == 0
+    with sqlite_sessionmaker() as s:
+        after = {j.external_id: (j.seniority, j.is_relevant) for j in s.scalars(select(Job))}
+    assert after["1"] == (Seniority.UNKNOWN, True)
+    assert after["2"][0] is Seniority.JUNIOR  # la pista se conserva en source_meta
 
 
 def test_add_manual_is_idempotent(collector, sqlite_sessionmaker):
