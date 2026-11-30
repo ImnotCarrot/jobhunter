@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from typing import Annotated
 
 import typer
 from rich.console import Console
@@ -17,6 +18,15 @@ llm_app = typer.Typer(help="LLM local (Ollama): modelos y benchmark.", no_args_i
 app.add_typer(llm_app, name="llm")
 cv_app = typer.Typer(help="CV maestro: importar, validar, facts, entrevista.", no_args_is_help=True)
 app.add_typer(cv_app, name="cv")
+jobs_app = typer.Typer(help="Ofertas: recolectar, listar, ver, añadir.", no_args_is_help=True)
+app.add_typer(jobs_app, name="jobs")
+runs_app = typer.Typer(help="Historial de ejecuciones de recolección.", no_args_is_help=True)
+app.add_typer(runs_app, name="runs")
+sources_app = typer.Typer(help="Fuentes de ofertas y descubrimiento de ATS.",
+                          no_args_is_help=True)  # fmt: skip
+app.add_typer(sources_app, name="sources")
+config_app = typer.Typer(help="Consultar la configuración.", no_args_is_help=True)
+app.add_typer(config_app, name="config")
 
 # Windows: asegurar UTF-8 para ✓/✗ aunque la consola use otra página de códigos.
 for stream in (sys.stdout, sys.stderr):
@@ -265,3 +275,366 @@ def cv_questions() -> None:
     labels = {1: "[red]crítica[/]", 2: "[yellow]útil[/]", 3: "[dim]opcional[/]"}
     for i, q in enumerate(build_questions(cv), 1):
         console.print(f"{i}. {labels[q.priority]} [dim]({q.target})[/] {q.text}")
+
+
+# --------------------------------------------------------------------------- jobs / runs / sources
+
+
+def _db_or_exit():  # noqa: ANN202
+    """Sessionmaker de la BD configurada; exige que las migraciones estén al día."""
+    from jobhunter.db.migrate import current_revision, head_revision
+    from jobhunter.db.session import make_engine, make_sessionmaker
+
+    paths = get_paths()
+    if current_revision(paths.db_url) != head_revision(paths.root):
+        console.print("[red]✗[/] La BD no está al día. Ejecuta: jobhunter db upgrade")
+        raise typer.Exit(1)
+    return make_sessionmaker(make_engine(paths.db_url))
+
+
+def _local(dt) -> str:  # noqa: ANN001
+    from jobhunter.pipeline.collect import aware
+
+    return aware(dt).astimezone().strftime("%Y-%m-%d %H:%M") if dt else "—"
+
+
+def _split(values: list[str] | None) -> list[str]:
+    return [p.strip() for v in values or [] for p in v.split(",") if p.strip()]
+
+
+_FETCH_KEYS = ("fetched", "new", "updated", "duplicate", "junior", "unknown", "mid", "senior",
+               "relevant_new", "deactivated")  # fmt: skip
+_FETCH_COLS = ("traídas", "nuevas", "act.", "dupl.", "jun", "unk", "mid", "sen", "relev",
+               "inact")  # fmt: skip
+_STATUS_COLOR = {"ok": "green", "partial": "yellow", "failed": "red", "skipped": "dim"}
+
+
+@jobs_app.command("fetch")
+def jobs_fetch(
+    source: Annotated[
+        list[str] | None,
+        typer.Option("--source", "-s", help="Solo estas fuentes (repetible o con comas)."),
+    ] = None,
+) -> None:
+    """Descarga ofertas nuevas de las fuentes activas y las clasifica."""
+    from rich.table import Table
+
+    from jobhunter.config import ConfigError
+    from jobhunter.services.jobs import fetch_jobs
+
+    app_cfg = _load_app_or_exit()
+    sf = _db_or_exit()
+    try:
+        with console.status("Recolectando ofertas…"):
+            results = fetch_jobs(sf, app_cfg, _split(source) or None)
+    except (ValueError, ConfigError) as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(1) from None
+
+    from rich import box
+
+    t = Table(title="Recolección", box=box.SIMPLE_HEAD, padding=(0, 0), pad_edge=False)
+    t.add_column("fuente", no_wrap=True)
+    t.add_column("estado", no_wrap=True)
+    for c in _FETCH_COLS:
+        t.add_column(c, justify="right", no_wrap=True)
+    tot = dict.fromkeys(_FETCH_KEYS, 0)
+    for r in results:
+        for k in _FETCH_KEYS:
+            tot[k] += r.stats.get(k, 0)
+        color = _STATUS_COLOR.get(r.status, "white")
+        cells = [str(r.stats.get(k, 0)) for k in _FETCH_KEYS]
+        t.add_row(r.source, f"[{color}]{r.status}[/]", *cells)
+    t.add_row("[bold]total[/]", "", *[f"[bold]{tot[k]}[/]" for k in _FETCH_KEYS])
+    console.print(t)
+    for r in results:
+        if r.note:
+            console.print(f"[dim]– {r.source}: {r.note}[/]")
+        for e in r.errors[:5]:
+            scope = f" [{e['scope']}]" if e.get("scope") else ""
+            console.print(f"[yellow]⚠[/] {r.source}{scope}: {e['error']}", markup=False)
+        if len(r.errors) > 5:
+            console.print(
+                f"[yellow]⚠[/] {r.source}: … y {len(r.errors) - 5} error(es) más "
+                "(ver `jobhunter runs list`)"
+            )
+    if results and all(r.status == "failed" for r in results):
+        raise typer.Exit(1)
+
+
+@jobs_app.command("list")
+def jobs_list(
+    new: bool = typer.Option(False, "--new", help="Solo las vistas por primera vez en --since."),
+    since: str = typer.Option(
+        None, "--since", help="Ventana para --new: 24h, 3d, 1w… (por defecto 24h)."
+    ),
+    seniority: Annotated[
+        list[str] | None,
+        typer.Option("--seniority", help="junior,mid,senior,unknown (separadas por comas)."),
+    ] = None,
+    source: Annotated[
+        list[str] | None, typer.Option("--source", "-s", help="Filtrar por fuente.")
+    ] = None,
+    all_: bool = typer.Option(False, "--all", help="Incluir las no relevantes para mi perfil."),
+    inactive: bool = typer.Option(False, "--inactive", help="Incluir ofertas inactivas."),
+    duplicates: bool = typer.Option(False, "--duplicates", help="Incluir duplicadas."),
+    limit: int = typer.Option(50, "--limit", "-n", min=1, max=2000),
+) -> None:
+    """Lista ofertas (por defecto: activas, relevantes y sin duplicados)."""
+    from rich.markup import escape
+    from rich.table import Table
+
+    from jobhunter.db.models import Seniority
+    from jobhunter.services.jobs import JobFilters, list_jobs, new_since
+
+    try:
+        levels = [Seniority(v.lower()) for v in _split(seniority)] or None
+        since_dt = new_since(since) if (new or since) else None
+    except ValueError as exc:
+        console.print(f"[red]✗[/] {exc} (seniority válidas: junior, mid, senior, unknown)")
+        raise typer.Exit(1) from None
+    sf = _db_or_exit()
+    f = JobFilters(
+        new_since=since_dt, seniority=levels, sources=_split(source) or None,
+        include_irrelevant=all_, include_inactive=inactive, include_duplicates=duplicates,
+        limit=limit,
+    )  # fmt: skip
+    with sf() as s:
+        jobs = list_jobs(s, f)
+        if not jobs:
+            console.print("No hay ofertas con esos filtros.")
+            return
+        t = Table()
+        for c in ("id", "nivel", "título", "empresa", "ubicación", "modo", "fuente", "visto"):
+            t.add_column(c, overflow="fold")
+        colors = {"junior": "green", "unknown": "cyan", "mid": "yellow", "senior": "red"}
+        for j in jobs:
+            flags = "" if j.is_active else " [dim](inactiva)[/]"
+            t.add_row(
+                str(j.id), f"[{colors[j.seniority.value]}]{j.seniority.value}[/]",
+                escape(j.title) + flags, escape(j.company), escape(j.location or "—"),
+                j.remote_type.value, j.source, _local(j.first_seen_at),
+            )  # fmt: skip
+        console.print(t)
+        console.print(f"[dim]{len(jobs)} oferta(s). Detalle: jobhunter jobs show <id>[/]")
+
+
+@jobs_app.command("show")
+def jobs_show(job_id: int = typer.Argument(..., help="Id de la oferta.")) -> None:
+    """Ficha completa de una oferta."""
+    from rich.markup import escape
+
+    from jobhunter.db.models import Job
+    from jobhunter.services.jobs import duplicates_of
+
+    sf = _db_or_exit()
+    with sf() as s:
+        j = s.get(Job, job_id)
+        if j is None:
+            console.print(f"[red]✗[/] No existe la oferta {job_id}.")
+            raise typer.Exit(1)
+        state = "activa" if j.is_active else "inactiva"
+        rel = "relevante" if j.is_relevant else "no relevante"
+        scope = f" ({j.scope})" if j.scope else ""
+        console.print(f"[bold]#{j.id} {escape(j.title)}[/] — {escape(j.company)}")
+        loc = escape(j.location or "ubicación desconocida")
+        console.print(f"  {loc} · {j.remote_type.value} · {state}")
+        reason = escape(j.seniority_reason or "")
+        console.print(f"  Seniority: [bold]{j.seniority.value}[/] — {reason}")
+        console.print(f"  Perfil: {rel} — {escape(j.relevance_reason or '')}")
+        console.print(f"  Fuente: {j.source}{escape(scope)} · id externo {escape(j.external_id)}")
+        console.print(
+            f"  Publicada: {_local(j.posted_at)} · vista por 1.ª vez {_local(j.first_seen_at)}"
+            f" · última {_local(j.last_seen_at)}"
+        )
+        console.print(f"  URL: {j.url}", markup=False)
+        if j.duplicate_of_id:
+            console.print(f"  [yellow]Duplicada de #{j.duplicate_of_id}[/]")
+        for d in duplicates_of(s, j.id):
+            console.print(f"  También en: {d.source} (#{d.id}) {d.url}", markup=False)
+        console.print()
+        console.print(j.description_text or "(sin descripción)", markup=False)
+
+
+@jobs_app.command("add")
+def jobs_add(
+    url: str = typer.Option(None, "--url", help="URL pública de la oferta."),
+    text: str = typer.Option(None, "--text", help="Texto de la oferta ('-' = leer de stdin)."),
+    title: str = typer.Option(None, "--title", help="Título (si no se detecta bien)."),
+    company: str = typer.Option(None, "--company", help="Empresa (si no se detecta)."),
+) -> None:
+    """Añade una oferta a mano (fuente Manual) y la pasa por el mismo pipeline."""
+    from rich.markup import escape
+
+    from jobhunter.pipeline.collect import Collector
+    from jobhunter.services.jobs import load_search
+    from jobhunter.sources.base import SourceError
+    from jobhunter.sources.http import build_http_client
+    from jobhunter.sources.manual import ManualNeedsText, from_text, from_url
+
+    if not url and text is None:
+        console.print("[red]✗[/] Indica --url o --text (o --text - para pegarlo por stdin).")
+        raise typer.Exit(2)
+    app_cfg = _load_app_or_exit()
+    sf = _db_or_exit()
+    try:
+        if text is not None:
+            body = sys.stdin.read() if text == "-" else text
+            raw = from_text(body, url=url, title=title, company=company)
+        else:
+            with build_http_client(app_cfg.collection) as http:
+                raw = from_url(http, url, title=title, company=company)
+    except ManualNeedsText as exc:
+        console.print(f"[yellow]⚠[/] {exc}")
+        raise typer.Exit(3) from None
+    except SourceError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(1) from None
+    out = Collector(sf, app_cfg, load_search()).add_manual(raw)
+    j = out.job
+    verb = {
+        "new": "Añadida", "duplicate": "Añadida (duplicada)", "updated": "Actualizada",
+        "unchanged": "Ya existía",
+    }[out.kind]  # fmt: skip
+    console.print(f"[green]✓[/] {verb}: #{j.id} {escape(j.title)} — {escape(j.company)}")
+    console.print(f"  seniority {j.seniority.value}: {escape(j.seniority_reason or '')}")
+    console.print(f"  perfil: {escape(j.relevance_reason or '')}")
+
+
+@runs_app.command("list")
+def runs_list(limit: int = typer.Option(20, "--limit", "-n", min=1, max=500)) -> None:
+    """Últimas ejecuciones por fuente, con sus números y errores."""
+    from rich.markup import escape
+    from rich.table import Table
+
+    from jobhunter.services.jobs import list_runs
+
+    sf = _db_or_exit()
+    with sf() as s:
+        runs = list_runs(s, limit)
+    if not runs:
+        console.print("Todavía no hay ejecuciones. Prueba: jobhunter jobs fetch")
+        return
+    from rich import box
+
+    t = Table(box=box.SIMPLE_HEAD, padding=(0, 0), pad_edge=False)
+    for c in ("id", "fuente", "inicio", "s", "estado", "traídas", "nuevas", "act", "jun", "unk"):
+        t.add_column(c, no_wrap=True, justify="left" if c in ("fuente", "estado") else "right")
+    notes: list[str] = []
+    for r in runs:
+        st = r.stats or {}
+        dur = "—"
+        if r.finished_at and r.started_at:
+            dur = f"{(r.finished_at - r.started_at).total_seconds():.0f}"
+        errs = r.errors or []
+        if errs:
+            first = f"{errs[0].get('scope') or ''} {errs[0].get('error', '')}".strip()
+            more = f" (+{len(errs) - 1})" if len(errs) > 1 else ""
+            notes.append(f"#{r.id} {r.source}: {escape(first[:150])}{more}")
+        t.add_row(
+            str(r.id), r.source, _local(r.started_at)[5:], dur, r.status or "—", str(r.fetched),
+            str(r.new), str(r.updated), str(st.get("junior", 0)), str(st.get("unknown", 0)),
+        )  # fmt: skip
+    console.print(t)
+    for n in notes:
+        console.print(f"[yellow]⚠[/] {n}")
+
+
+@sources_app.command("list")
+def sources_list() -> None:
+    """Fuentes disponibles, si están activas en app.yaml y su última ejecución."""
+    from jobhunter.services.jobs import source_summary
+    from jobhunter.sources.companies import load_companies
+    from jobhunter.sources.registry import ATS_SOURCES, KNOWN_SOURCES
+
+    app_cfg = _load_app_or_exit()
+    enabled = set(app_cfg.collection.enabled_sources)
+    companies = load_companies()
+    sf = _db_or_exit()
+    with sf() as s:
+        summary = source_summary(s)
+    for name in sorted(KNOWN_SOURCES):
+        mark = "[green]●[/]" if name in enabled else "[dim]○[/]"
+        info = summary.get(name, {})
+        extra = ""
+        if name in ATS_SOURCES:
+            extra = f" · {sum(c.ats == name for c in companies)} empresa(s)"
+        last = info.get("last_run")
+        last_txt = f" · última: {_local(last.started_at)} ({last.status})" if last else ""
+        console.print(f"{mark} {name}{extra} · {info.get('active', 0)} activas{last_txt}")
+
+
+@sources_app.command("discover")
+def sources_discover(
+    company: str = typer.Argument(..., help="Nombre de la empresa."),
+    ats: Annotated[list[str] | None, typer.Option("--ats", help="Limitar a estos ATS.")] = None,
+    slug: Annotated[
+        list[str] | None, typer.Option("--slug", help="Probar solo estos slugs.")
+    ] = None,
+) -> None:
+    """Prueba variantes de slug en cada ATS y muestra cuáles devuelven ofertas."""
+    from datetime import date
+
+    from rich.markup import escape
+
+    from jobhunter.sources.discover import discover, slug_variants
+    from jobhunter.sources.http import build_http_client
+    from jobhunter.sources.registry import ATS_SOURCES
+
+    atss = _split(ats) or None
+    bad = [a for a in atss or [] if a not in ATS_SOURCES]
+    if bad:
+        console.print(
+            f"[red]✗[/] ATS desconocido: {', '.join(bad)}. Opciones: {', '.join(ATS_SOURCES)}"
+        )
+        raise typer.Exit(2)
+    app_cfg = _load_app_or_exit()
+    slugs = _split(slug) or slug_variants(company)
+    n_ats = len(atss or ATS_SOURCES)
+    console.print(f"Probando {len(slugs)} slug(s) × {n_ats} ATS: {', '.join(slugs)}")
+    with build_http_client(app_cfg.collection) as http, console.status("…") as st:
+        rep = discover(http, company, ats=atss, slugs=slugs, progress=st.update)
+    if not rep.hits:
+        console.print(
+            f"[yellow]Sin resultados[/] para «{escape(company)}» en {rep.tried} pruebas. "
+            "Usa la fuente Manual o prueba --slug con otra variante."
+        )
+    today = date.today().isoformat()
+    for h in rep.hits:
+        who = f" · la API dice «{escape(h.api_company_name)}»" if h.api_company_name else ""
+        more = "" if h.complete else "+"
+        console.print(
+            f"[green]✓[/] [bold]{h.ats}[/] slug [bold]{h.slug}[/]: {h.count}{more} ofertas "
+            f"({h.spain_or_remote} en España/remoto){who}"
+        )
+        for title in h.sample_titles:
+            console.print(f"    · {escape(title)}")
+        line = f'- {{ name: "{company}", ats: {h.ats}, slug: "{h.slug}", verified: "{today}" }}'
+        console.print(f"    {line}", markup=False, style="dim")
+    for a, sl in rep.empty:
+        console.print(f"[dim]○ {a}/{sl}: la cuenta existe pero no tiene ofertas publicadas[/]")
+    for a, sl, err in rep.errors:
+        console.print(f"[yellow]⚠[/] {a}/{sl}: {escape(err)}")
+    if rep.hits:
+        console.print(
+            "\nComprueba que las ofertas son de esa empresa y copia la línea a "
+            "config/companies.yaml. No se ha escrito nada."
+        )
+
+
+@config_app.command("get")
+def config_get(
+    key: str = typer.Argument(..., help="Ruta con puntos, p. ej. collection.schedule_hours"),
+) -> None:
+    """Imprime un valor de config/app.yaml (para scripts)."""
+    app_cfg = _load_app_or_exit()
+    value: object = app_cfg
+    for part in key.split("."):
+        if isinstance(value, dict) and part in value:
+            value = value[part]
+        elif not part.startswith("_") and part in getattr(type(value), "model_fields", {}):
+            value = getattr(value, part)
+        else:
+            console.print(f"[red]✗[/] Clave desconocida: {key}")
+            raise typer.Exit(1)
+    print(value)

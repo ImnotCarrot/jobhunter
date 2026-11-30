@@ -1,0 +1,110 @@
+"""Servicios de ofertas compartidos por la CLI y la web: recolectar, listar, ver."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import Select, func, select
+from sqlalchemy.orm import Session, aliased, sessionmaker
+
+from jobhunter.config import AppConfig, ConfigError, Search, load_profile
+from jobhunter.db.base import utcnow
+from jobhunter.db.models import Job, Run, Seniority
+from jobhunter.pipeline.collect import Collector, SourceRunResult
+from jobhunter.sources.companies import load_companies
+from jobhunter.sources.http import build_http_client
+from jobhunter.sources.registry import NON_FETCH_SOURCES, build_sources
+
+
+def load_search() -> Search:
+    """Preferencias de búsqueda; si profile.yaml falta o no es válido, valores por defecto."""
+    try:
+        return load_profile().search
+    except ConfigError:
+        return Search()
+
+
+def fetch_jobs(
+    sf: sessionmaker[Session], app_cfg: AppConfig, only: list[str] | None = None
+) -> list[SourceRunResult]:
+    enabled = [s for s in app_cfg.collection.enabled_sources if s not in NON_FETCH_SOURCES]
+    names = only or enabled
+    sources = build_sources(names, load_companies())
+    collector = Collector(sf, app_cfg, load_search())
+    with build_http_client(app_cfg.collection, sf) as http:
+        return collector.run(sources, http)
+
+
+_SINCE = re.compile(r"^\s*(\d+)\s*([mhdw])\s*$", re.I)
+
+
+def parse_since(value: str) -> timedelta:
+    m = _SINCE.match(value or "")
+    if not m:
+        raise ValueError("formato de --since: número + m/h/d/w (p. ej. 24h, 7d)")
+    n, unit = int(m.group(1)), m.group(2).lower()
+    return {"m": timedelta(minutes=n), "h": timedelta(hours=n),
+            "d": timedelta(days=n), "w": timedelta(weeks=n)}[unit]  # fmt: skip
+
+
+@dataclass
+class JobFilters:
+    new_since: datetime | None = None
+    seniority: list[Seniority] | None = None
+    sources: list[str] | None = None
+    include_irrelevant: bool = False
+    include_inactive: bool = False
+    include_duplicates: bool = False
+    limit: int = 50
+
+
+def jobs_query(f: JobFilters) -> Select:
+    q = select(Job)
+    if not f.include_inactive:
+        q = q.where(Job.is_active.is_(True))
+    if not f.include_irrelevant:
+        q = q.where(Job.is_relevant.is_(True))
+    if not f.include_duplicates:
+        q = q.where(Job.duplicate_of_id.is_(None))
+    if f.new_since is not None:
+        q = q.where(Job.first_seen_at >= f.new_since)
+    if f.seniority:
+        q = q.where(Job.seniority.in_(f.seniority))
+    if f.sources:
+        q = q.where(Job.source.in_(f.sources))
+    return q.order_by(Job.first_seen_at.desc(), Job.posted_at.desc(), Job.id.desc()).limit(
+        f.limit
+    )
+
+
+def list_jobs(s: Session, f: JobFilters) -> list[Job]:
+    return list(s.scalars(jobs_query(f)))
+
+
+def duplicates_of(s: Session, job_id: int) -> list[Job]:
+    return list(s.scalars(select(Job).where(Job.duplicate_of_id == job_id)))
+
+
+def list_runs(s: Session, limit: int = 20) -> list[Run]:
+    return list(s.scalars(select(Run).order_by(Run.id.desc()).limit(limit)))
+
+
+def source_summary(s: Session) -> dict[str, dict[str, object]]:
+    """Por fuente: ofertas activas y última ejecución."""
+    out: dict[str, dict[str, object]] = {}
+    for src, n in s.execute(
+        select(Job.source, func.count()).where(Job.is_active.is_(True)).group_by(Job.source)
+    ):
+        out.setdefault(src, {})["active"] = n
+    r2 = aliased(Run)
+    latest = select(func.max(r2.id)).group_by(r2.source)
+    for run in s.scalars(select(Run).where(Run.id.in_(latest))):
+        out.setdefault(run.source, {})["last_run"] = run
+    return out
+
+
+def new_since(since: str | None) -> datetime:
+    """`--new` sin `--since` = últimas 24 h."""
+    return utcnow() - parse_since(since or "24h")
