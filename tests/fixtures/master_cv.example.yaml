@@ -1,0 +1,98 @@
+# CV maestro de EJEMPLO (persona ficticia). Sigue el esquema de docs/CV_TAILORING.md.
+# Se usa en tests y en `jobhunter llm bench`. No contiene datos reales.
+basics:
+  name: "Lucía Ferrer Gil"
+  label: "Desarrolladora de software junior"
+  email: "lucia.ferrer@example.com"
+  phone: "+34 600 000 000"
+  location: "Valencia, España"
+  links:
+    github: "https://github.com/example-lucia"
+    linkedin: ""
+    portfolio: "https://example.com/lucia"
+
+summary_variants:
+  - id: sum_backend
+    text: "Desarrolladora junior titulada en DAW, centrada en backend con Python y Django. Me gusta escribir código testeado y entender el negocio que hay detrás."
+    tags: [backend, python]
+  - id: sum_fullstack
+    text: "Desarrolladora web junior con experiencia en prácticas construyendo APIs en Django y pantallas en React."
+    tags: [fullstack, react]
+
+education:
+  - id: edu_daw
+    institution: "IES Politécnico Ficticio de Valencia"
+    degree: "CFGS Desarrollo de Aplicaciones Web (DAW)"
+    area: "Informática"
+    start: "2023-09"
+    end: "2025-06"
+    details:
+      - "Proyecto final: aplicación de reservas para un club de pádel (nota 9,5)."
+
+experience:
+  - id: exp_fct
+    company: "Hortaliza Digital S.L. (ficticia)"
+    role: "Desarrolladora web en prácticas (FCT)"
+    start: "2025-03"
+    end: "2025-06"
+    location: "Valencia"
+    bullets:
+      - id: exp_fct_b1
+        text: "Desarrollé 6 endpoints REST con Django REST Framework para el módulo de pedidos de una tienda online."
+        tech: [Python, Django, Django REST Framework]
+        tags: [backend, api]
+      - id: exp_fct_b2
+        text: "Escribí tests con pytest que elevaron la cobertura del módulo de pedidos del 40 % al 70 %."
+        tech: [pytest]
+        tags: [testing]
+      - id: exp_fct_b3
+        text: "Maqueté 4 pantallas del panel de administración en React a partir de diseños de Figma."
+        tech: [React, JavaScript, CSS]
+        tags: [frontend]
+
+projects:
+  - id: prj_padel
+    name: "PadelBook"
+    url: "https://github.com/example-lucia/padelbook"
+    description: "Aplicación web de reservas de pistas de pádel (proyecto final de DAW)."
+    bullets:
+      - id: prj_padel_b1
+        text: "Backend en Django con PostgreSQL y autenticación por sesión; desplegado con Docker Compose."
+        tech: [Django, PostgreSQL, Docker]
+      - id: prj_padel_b2
+        text: "Frontend en React con calendario de disponibilidad en tiempo real."
+        tech: [React, JavaScript]
+    tech: [Python, Django, PostgreSQL, React, Docker]
+    tags: [fullstack]
+  - id: prj_gastos
+    name: "Gastos Compartidos CLI"
+    url: "https://github.com/example-lucia/gastos-cli"
+    description: "Herramienta de línea de comandos para repartir gastos entre compañeros de piso."
+    bullets:
+      - id: prj_gastos_b1
+        text: "CLI en Python con Typer y SQLite, con 30 tests unitarios."
+        tech: [Python, SQLite, pytest]
+    tech: [Python, SQLite]
+    tags: [backend, cli]
+
+skills:
+  - id: sk_lang
+    category: "Lenguajes"
+    items: [{name: Python}, {name: JavaScript}, {name: SQL}, {name: HTML}, {name: CSS}]
+  - id: sk_fw
+    category: "Frameworks"
+    items: [{name: Django}, {name: Django REST Framework}, {name: React}]
+  - id: sk_tools
+    category: "Herramientas"
+    items: [{name: Git}, {name: Docker}, {name: PostgreSQL}, {name: pytest}, {name: Linux}]
+
+languages:
+  - {lang: "Español", level: "Nativo"}
+  - {lang: "Valenciano", level: "Nativo"}
+  - {lang: "Inglés", level: "B2"}
+
+certifications:
+  - id: cert_cambridge
+    name: "Cambridge B2 First"
+    issuer: "Cambridge English"
+    date: "2022-06"
