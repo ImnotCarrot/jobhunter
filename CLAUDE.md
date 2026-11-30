@@ -22,9 +22,13 @@ App local (Windows 11, uso personal) que recopila ofertas junior de desarrollo d
 Python 3.12 · uv · FastAPI + Jinja2 + HTMX · SQLite (SQLAlchemy 2 + Alembic) · Typer (CLI) · httpx · Pydantic v2 · Ollama (LLM y embeddings, API local) · Playwright (HTML→PDF) · pytest + ruff.
 
 ## Comandos
+> Smart App Control (Windows) bloquea los lanzadores `.exe` que genera uv (`jobhunter.exe`, `pytest.exe`, `alembic.exe`…). Usa siempre `uv run python -m <módulo>`. Ver `docs/DECISIONS.md`.
+
+- `.\scripts\setup.ps1` — instalación completa (uv sync, Chromium, migraciones, doctor)
 - `uv sync` — instalar dependencias
-- `uv run jobhunter doctor` — comprueba entorno (Ollama, GPU, modelo, Playwright, BD)
-- `uv run pytest` / `uv run ruff check .` — tests y lint (deben pasar antes de cada commit)
+- `uv run python -m jobhunter doctor` (o `.\scripts\jh.ps1 doctor`) — comprueba entorno (Ollama, GPU, modelo, Playwright, BD)
+- `uv run python -m jobhunter db upgrade` — aplicar migraciones
+- `uv run python -m pytest` / `uv run ruff check .` — tests y lint (deben pasar antes de cada commit)
 - `.\scripts\run.ps1` — arrancar la app web en 127.0.0.1
 
 ## Forma de trabajar
