@@ -73,7 +73,7 @@ httpx con timeouts, reintentos con backoff exponencial, `User-Agent` identificab
 4. Si una oferta desaparece de su fuente en N ejecuciones → `is_active = false` (no borrar).
 
 ## Filtro junior (`pipeline/junior_filter.py`)
-Primero reglas, el LLM solo en casos ambiguos (Fase 4; en la Fase 3 las ambiguas quedan como `unknown`).
+Primero reglas, el LLM solo en casos ambiguos: las `unknown` que pasan el filtro duro se analizan en `jobs analyze` (Fase 4) y su seniority del LLM se usa como "seniority efectiva" en el ranking, sin sobrescribir la de las reglas.
 Orden implementado: título (senior/lead/staff… → senior; mid/II/III → mid; junior/intern/becario… → junior; título mixto → decide el texto o `unknown`) → años exigidos en el texto (se ignoran "valorable", "is a plus" y cifras > 15, que suelen ser de la empresa) → frases de entrada ("recién titulado", "sin experiencia", "new grad"…) → pista del ATS (Personio `seniority`, SmartRecruiters `experienceLevel`, Recruitee `experience_code`) → `unknown`.
 - Positivo: junior, jr, trainee, graduate, entry level, becario/a, prácticas, "recién titulado", "sin experiencia", "0-2 años", "1 año".
 - Negativo en título: senior, sr, lead, staff, principal, head of, manager, arquitecto.

@@ -34,8 +34,8 @@ jobhunter/
 ```
 
 ## Modelo de datos (SQLite)
-- `jobs`: id, source, external_id, url, canonical_url, title, company, location, remote_type, description_text, description_html, posted_at, first_seen_at, last_seen_at, is_active, content_hash, dedup_key, seniority (enum), seniority_reason, is_relevant, relevance_reason, missing_runs, scope, duplicate_of_id, source_meta (JSON), requirements (JSON), score, score_breakdown (JSON), user_feedback (like/dislike/null)
-- `job_embeddings`: job_id, model, vector (BLOB)
+- `jobs`: id, source, external_id, url, canonical_url, title, company, location, remote_type, description_text, description_html, posted_at, first_seen_at, last_seen_at, is_active, content_hash, dedup_key, seniority (enum), seniority_reason, is_relevant, relevance_reason, missing_runs, scope, duplicate_of_id, source_meta (JSON), requirements (JSON), analysis_meta (JSON: modelo, versión de prompt, hash del contenido analizado), analyzed_at, score, score_breakdown (JSON), scored_at, user_feedback (like/dislike/null), feedback_at
+- `job_embeddings`: job_id, model, vector (BLOB float32), text_hash, created_at
 - `applications`: id, job_id, state (`new, interesting, preparing, ready, applied, interview, offer, rejected, discarded`), notes, applied_at, updated_at
 - `documents`: id, job_id, kind (`cv|letter`), version, path_pdf, snapshot (JSON), model, prompt_version, validator_report (JSON), created_at
 - `runs`: id, source, started_at, finished_at, fetched, new, updated, status (ok/partial/failed/skipped), stats (JSON), errors (JSON)
@@ -51,6 +51,8 @@ fuentes → normalize → dedup → junior_filter → [analyze (LLM)] → match 
                                                     tracking (estados)
 ```
 Principio de coste: lo barato primero (reglas, embeddings), el LLM solo para analizar las ofertas que pasan el filtro y para redactar documentos que yo pido.
+
+Ranking (Fase 4): `pipeline/match.py` es puro (filtros duros → componentes 0..1 con texto → media ponderada de los disponibles → multiplicadores); `pipeline/analyze.py` y `services/ranking.py` hacen la E/S (BD, LLM, embeddings).
 
 ## Principios de diseño
 - **Una sola cola de trabajos LLM** (un worker): la GPU es un recurso único.
