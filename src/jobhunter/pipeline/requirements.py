@@ -41,6 +41,17 @@ class JobRequirements(BaseModel):
     salary_currency: str | None = Field(None, description="EUR, USD…; null si no hay salario")
     offer_language: Literal["es", "en", "other"]
     key_responsibilities: list[str] = Field(default_factory=list, max_length=5)
+    ats_keywords: list[str] = Field(
+        default_factory=list,
+        max_length=15,
+        description="Palabras clave que un ATS buscaría en el CV, tal como aparecen en la oferta",
+    )
+    noise: Literal["none", "generic", "spam"] = Field(
+        "none",
+        description="'generic' si la oferta es vaga (sin requisitos ni tareas concretas); "
+        "'spam' si no parece un empleo real (pago por aplicar, captación, MLM…)",
+    )
+    noise_reason: str | None = Field(None, description="Motivo breve si noise no es 'none'")
 
 
 def build_extract_messages(job_text: str) -> tuple[str, str, str]:
