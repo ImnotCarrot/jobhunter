@@ -23,6 +23,7 @@ SENSITIVE_KEYS = frozenset(
         "email", "phone", "full_name", "candidate", "profile", "address",
         "cv", "master_cv", "resume", "letter", "cover_letter", "voice",
         "linkedin", "github", "portfolio",
+        "prompt", "messages", "response", "content", "system", "user_prompt",
         "password", "token", "api_key", "app_key", "secret", "authorization",
     }
 )  # fmt: skip
