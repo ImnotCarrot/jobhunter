@@ -29,8 +29,21 @@ collection:
   http_max_retries: 3
 
 matching:
-  top_n_for_llm_analysis: 50
-  weights: { skills: 0.40, embedding: 0.25, seniority: 0.15, location: 0.10, language: 0.05, salary: 0.05 }
+  top_n_for_llm_analysis: 50         # máx. ofertas analizadas con el LLM por `jobs analyze`
+  # Pesos de la puntuación (deben sumar 1). Los componentes sin datos (p. ej. salario no
+  # publicado) no cuentan: se reparte su peso entre los demás.
+  weights: { skills: 0.35, embedding: 0.20, seniority: 0.25, location: 0.10, language: 0.05, salary: 0.05 }
+  hard_exclude_seniority: [senior]   # filtro duro por seniority (reglas; LLM si las reglas dicen unknown)
+  must_have_share: 0.75              # dentro de skills: must-have 75 %, nice-to-have 25 %
+  training_credit: 0.5               # skill que solo tienes de formación cuenta la mitad
+  related_credit: 0.5                # skill parecida (PostgreSQL ↔ MySQL) cuenta la mitad
+  embedding_floor: 0.40              # similitud coseno CV↔oferta: <= floor → 0
+  embedding_ceil: 0.60               #                               >= ceil → 1
+  noise_generic_factor: 0.85         # multiplicador si el LLM ve la oferta genérica
+  noise_spam_factor: 0.5             # … o spam
+  stack_avoid_factor: 0.6            # … si un must-have está en search.stack_avoid
+  analysis_max_chars: 12000          # texto máximo de la oferta enviado al LLM
+  embedding_max_chars: 6000          # texto máximo de la oferta para el embedding
 
 output:
   cv_mode_default: light      # light | full

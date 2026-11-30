@@ -144,9 +144,9 @@ class CollectionConfig(_Strict):
 
 
 class MatchingWeights(_Strict):
-    skills: float = Field(0.40, ge=0)
-    embedding: float = Field(0.25, ge=0)
-    seniority: float = Field(0.15, ge=0)
+    skills: float = Field(0.35, ge=0)
+    embedding: float = Field(0.20, ge=0)
+    seniority: float = Field(0.25, ge=0)
     location: float = Field(0.10, ge=0)
     language: float = Field(0.05, ge=0)
     salary: float = Field(0.05, ge=0)
@@ -162,6 +162,32 @@ class MatchingWeights(_Strict):
 class MatchingConfig(_Strict):
     top_n_for_llm_analysis: int = Field(50, ge=1)
     weights: MatchingWeights = Field(default_factory=MatchingWeights)
+    # Filtro duro: seniority (efectiva: reglas, o LLM si las reglas dicen unknown) excluida.
+    hard_exclude_seniority: list[Literal["junior", "mid", "senior", "unknown"]] = Field(
+        default_factory=lambda: ["senior"]
+    )
+    # Skills: peso de los must-have frente a los nice-to-have dentro del componente.
+    must_have_share: float = Field(0.75, ge=0, le=1)
+    # Crédito de una skill que solo tengo de formación (level: formación) o parecida
+    # (p. ej. me piden PostgreSQL y tengo MySQL).
+    training_credit: float = Field(0.5, ge=0, le=1)
+    related_credit: float = Field(0.5, ge=0, le=1)
+    # Similitud coseno (bge-m3) → 0..1: por debajo de floor = 0, por encima de ceil = 1.
+    embedding_floor: float = Field(0.40, ge=-1, le=1)
+    embedding_ceil: float = Field(0.60, ge=-1, le=1)
+    # Multiplicadores sobre la puntuación final.
+    noise_generic_factor: float = Field(0.85, ge=0, le=1)
+    noise_spam_factor: float = Field(0.5, ge=0, le=1)
+    stack_avoid_factor: float = Field(0.6, ge=0, le=1)
+    # Caracteres máximos de la descripción que se envían al LLM / al modelo de embeddings.
+    analysis_max_chars: int = Field(12000, ge=1000)
+    embedding_max_chars: int = Field(6000, ge=500)
+
+    @model_validator(mode="after")
+    def _floor_below_ceil(self) -> MatchingConfig:
+        if self.embedding_floor >= self.embedding_ceil:
+            raise ValueError("embedding_floor debe ser menor que embedding_ceil")
+        return self
 
 
 class OutputConfig(_Strict):
