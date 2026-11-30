@@ -45,7 +45,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - `jobhunter cv facts` → `data/facts.json` (tecnologías con alias y evidencia, empresas, centros, títulos, proyectos, fechas, cifras con origen, idiomas, certificaciones, ids).
 - `jobhunter cv questions` + helpers `add_bullet` / `add_project` / `add_entry` / `remove_review_mark` (conservan comentarios y validan antes de escribir).
 - Dependencia nueva: `ruamel.yaml` (ver DECISIONS).
-- 145 tests (CV de ejemplo ficticio y PDF ficticio generado al vuelo; ninguno necesita Ollama).
+- 140 tests en total (CV de ejemplo ficticio y PDF ficticio generado al vuelo; ninguno necesita Ollama).
 
 ## Estado real del CV maestro (2026-11-30)
 - Importado de mi PDF con `qwen3.6:35b-a3b` y revisado conmigo: verificación cruzada PDF↔YAML, sin nada inventado.
