@@ -1,0 +1,24 @@
+# Copia a config/app.yaml
+allow_cloud_llm: false
+
+llm:
+  host: "http://localhost:11434"
+  generation_model: ""      # rellenar tras `jobhunter llm bench` (verificar tag exacto con `ollama list`)
+  embedding_model: "bge-m3"
+  num_ctx: 8192
+  temperature_extract: 0.2
+  temperature_write: 0.6
+  keep_alive: "10m"
+
+collection:
+  enabled_sources: [manual]   # se irán activando según se verifiquen
+  schedule: "every 6 hours"
+  deactivate_after_missing_runs: 3
+
+matching:
+  top_n_for_llm_analysis: 50
+  weights: { skills: 0.40, embedding: 0.25, seniority: 0.15, location: 0.10, language: 0.05, salary: 0.05 }
+
+output:
+  cv_mode_default: light      # light | full
+  cv_max_pages: 1
