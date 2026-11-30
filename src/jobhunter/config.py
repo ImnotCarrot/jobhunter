@@ -1,0 +1,277 @@
+"""Carga y validación de la configuración (config/app.yaml, config/profile.yaml, .env).
+
+Los mensajes de error están pensados para el usuario final: dicen qué fichero, qué campo
+y cómo arreglarlo. Nunca incluyen valores de profile.yaml (datos personales).
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# --------------------------------------------------------------------------- rutas
+
+
+def _detect_root() -> Path:
+    """Raíz del proyecto: JOBHUNTER_HOME, o la carpeta que contiene pyproject.toml."""
+    env_home = os.environ.get("JOBHUNTER_HOME")
+    if env_home:
+        return Path(env_home).expanduser().resolve()
+    # Instalación editable: src/jobhunter/config.py -> raíz = parents[2]
+    candidate = Path(__file__).resolve().parents[2]
+    if (candidate / "pyproject.toml").is_file():
+        return candidate
+    for parent in [Path.cwd(), *Path.cwd().parents]:
+        if (parent / "pyproject.toml").is_file():
+            return parent
+    return Path.cwd()
+
+
+class EnvSettings(BaseSettings):
+    """Variables de entorno / .env (prefijo JOBHUNTER_)."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="JOBHUNTER_", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    home: Path | None = None
+    db_url: str | None = None
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+
+@dataclass(frozen=True)
+class Paths:
+    root: Path
+    config_dir: Path
+    data_dir: Path
+    log_dir: Path
+    db_url: str
+
+    @property
+    def app_yaml(self) -> Path:
+        return self.config_dir / "app.yaml"
+
+    @property
+    def profile_yaml(self) -> Path:
+        return self.config_dir / "profile.yaml"
+
+
+def load_env(root: Path | None = None) -> EnvSettings:
+    root = root or _detect_root()
+    return EnvSettings(_env_file=root / ".env")  # type: ignore[call-arg]
+
+
+def get_paths(root: Path | None = None) -> Paths:
+    root = root or _detect_root()
+    env = load_env(root)
+    if env.home:
+        root = env.home.resolve()
+    data_dir = root / "data"
+    db_url = env.db_url or f"sqlite:///{(data_dir / 'jobhunter.db').as_posix()}"
+    return Paths(
+        root=root,
+        config_dir=root / "config",
+        data_dir=data_dir,
+        log_dir=data_dir / "logs",
+        db_url=db_url,
+    )
+
+
+# --------------------------------------------------------------------------- app.yaml
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class LLMConfig(_Strict):
+    host: str = "http://localhost:11434"
+    generation_model: str = ""
+    embedding_model: str = "bge-m3"
+    num_ctx: int = Field(8192, ge=512, le=262144)
+    temperature_extract: float = Field(0.2, ge=0, le=2)
+    temperature_write: float = Field(0.6, ge=0, le=2)
+    keep_alive: str = "10m"
+
+    @field_validator("host")
+    @classmethod
+    def _host_is_url(cls, v: str) -> str:
+        if not v.startswith(("http://", "https://")):
+            raise ValueError("debe empezar por http:// o https://")
+        return v.rstrip("/")
+
+
+class CollectionConfig(_Strict):
+    enabled_sources: list[str] = Field(default_factory=lambda: ["manual"])
+    schedule: str = "every 6 hours"
+    deactivate_after_missing_runs: int = Field(3, ge=1)
+
+
+class MatchingWeights(_Strict):
+    skills: float = Field(0.40, ge=0)
+    embedding: float = Field(0.25, ge=0)
+    seniority: float = Field(0.15, ge=0)
+    location: float = Field(0.10, ge=0)
+    language: float = Field(0.05, ge=0)
+    salary: float = Field(0.05, ge=0)
+
+    @model_validator(mode="after")
+    def _sum_to_one(self) -> MatchingWeights:
+        total = sum(self.model_dump().values())
+        if not math.isclose(total, 1.0, abs_tol=1e-6):
+            raise ValueError(f"los pesos deben sumar 1.0 (suman {total:.3f})")
+        return self
+
+
+class MatchingConfig(_Strict):
+    top_n_for_llm_analysis: int = Field(50, ge=1)
+    weights: MatchingWeights = Field(default_factory=MatchingWeights)
+
+
+class OutputConfig(_Strict):
+    cv_mode_default: Literal["light", "full"] = "light"
+    cv_max_pages: int = Field(1, ge=1, le=2)
+
+
+class AppConfig(_Strict):
+    allow_cloud_llm: bool = False
+    llm: LLMConfig = Field(default_factory=LLMConfig)
+    collection: CollectionConfig = Field(default_factory=CollectionConfig)
+    matching: MatchingConfig = Field(default_factory=MatchingConfig)
+    output: OutputConfig = Field(default_factory=OutputConfig)
+
+
+# --------------------------------------------------------------------------- profile.yaml
+
+
+class Links(_Strict):
+    github: str = ""
+    linkedin: str = ""
+    portfolio: str = ""
+
+
+class LanguageLevel(_Strict):
+    lang: str
+    level: str
+
+
+class Candidate(_Strict):
+    full_name: str = ""
+    email: str = ""
+    phone: str = ""
+    location: str = ""
+    links: Links = Field(default_factory=Links)
+    languages: list[LanguageLevel] = Field(default_factory=list)
+
+
+class Locations(_Strict):
+    remote_countries: list[str] = Field(default_factory=list)
+    onsite_cities: list[str] = Field(default_factory=list)
+
+
+class Search(_Strict):
+    roles_include: list[str] = Field(default_factory=list)
+    roles_exclude_title: list[str] = Field(default_factory=list)
+    seniority_target: list[str] = Field(default_factory=lambda: ["junior"])
+    max_years_required: int = Field(1, ge=0)
+    work_modes_ok: list[Literal["remote", "hybrid", "onsite"]] = Field(
+        default_factory=lambda: ["remote", "hybrid", "onsite"]
+    )
+    locations: Locations = Field(default_factory=Locations)
+    languages_ok: list[str] = Field(default_factory=lambda: ["es"])
+    min_salary_eur_year: int | None = Field(None, ge=0)
+    stack_preferred: list[str] = Field(default_factory=list)
+    stack_avoid: list[str] = Field(default_factory=list)
+
+
+class ProfileConfig(_Strict):
+    candidate: Candidate = Field(default_factory=Candidate)
+    search: Search = Field(default_factory=Search)
+
+
+# --------------------------------------------------------------------------- carga
+
+
+class ConfigError(Exception):
+    """Error de configuración con mensaje legible y acción para arreglarlo."""
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    example = path.with_name(path.stem + ".example" + path.suffix)
+    if not path.is_file():
+        hint = (
+            f"copia {example.name} a {path.name} y rellénalo"
+            if example.is_file()
+            else "crea el fichero"
+        )
+        raise ConfigError(f"No existe {path}. Acción: {hint}.")
+    try:
+        with path.open(encoding="utf-8") as fh:
+            data = yaml.safe_load(fh)
+    except yaml.YAMLError as exc:
+        where = ""
+        mark = getattr(exc, "problem_mark", None)
+        if mark is not None:
+            where = f" (línea {mark.line + 1}, columna {mark.column + 1})"
+        problem = getattr(exc, "problem", None) or "sintaxis inválida"
+        raise ConfigError(f"{path.name}: YAML inválido{where}: {problem}.") from None
+    except UnicodeDecodeError:
+        raise ConfigError(f"{path.name}: no está en UTF-8. Guárdalo como UTF-8.") from None
+    if data is None:
+        raise ConfigError(f"{path.name} está vacío. Acción: copia {example.name} y rellénalo.")
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path.name}: el nivel superior debe ser un mapa clave: valor.")
+    return data
+
+
+_MSG_ES = {
+    "extra_forbidden": "campo desconocido (¿errata?)",
+    "missing": "campo obligatorio ausente",
+}
+
+
+def _format_validation_error(
+    filename: str, exc: ValidationError, *, show_values: bool
+) -> str:
+    lines = [f"{filename} no es válido:"]
+    for err in exc.errors():
+        loc = ".".join(str(p) for p in err["loc"]) or "(raíz)"
+        msg = _MSG_ES.get(err["type"], err["msg"].removeprefix("Value error, "))
+        if show_values and err["type"] not in ("missing", "extra_forbidden"):
+            msg += f" (valor: {err.get('input')!r})"
+        lines.append(f"  - {loc}: {msg}")
+    example = filename.replace(".", ".example.", 1)
+    lines.append(f"Acción: corrige esos campos (compara con {example}).")
+    return "\n".join(lines)
+
+
+def load_app_config(path: Path | None = None) -> AppConfig:
+    path = path or get_paths().app_yaml
+    data = _read_yaml(path)
+    try:
+        return AppConfig.model_validate(data)
+    except ValidationError as exc:
+        raise ConfigError(_format_validation_error(path.name, exc, show_values=True)) from None
+
+
+def load_profile(path: Path | None = None) -> ProfileConfig:
+    path = path or get_paths().profile_yaml
+    data = _read_yaml(path)
+    try:
+        return ProfileConfig.model_validate(data)
+    except ValidationError as exc:
+        # Sin valores: el perfil contiene datos personales.
+        raise ConfigError(_format_validation_error(path.name, exc, show_values=False)) from None
+
+
+@lru_cache(maxsize=1)
+def get_app_config() -> AppConfig:
+    return load_app_config()
