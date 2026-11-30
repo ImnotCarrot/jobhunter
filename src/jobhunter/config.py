@@ -115,10 +115,32 @@ class LLMConfig(_Strict):
         return v.rstrip("/")
 
 
+DEFAULT_USER_AGENT = "JobHunter/0.1 (personal job search assistant; local, low-volume)"
+
+
 class CollectionConfig(_Strict):
     enabled_sources: list[str] = Field(default_factory=lambda: ["manual"])
-    schedule: str = "every 6 hours"
+    # Cada cuántas horas ejecuta `jobs fetch` la tarea programada (scripts/schedule.ps1).
+    schedule_hours: int = Field(6, ge=1, le=24)
     deactivate_after_missing_runs: int = Field(3, ge=1)
+    # Fuentes paginadas/parciales: inactivar si no se ven en N días.
+    stale_after_days: int = Field(30, ge=1)
+    user_agent: str = DEFAULT_USER_AGENT
+    # Intervalo mínimo entre ejecuciones por fuente (p. ej. Remotive pide máx. 4/día).
+    min_interval_minutes: dict[str, int] = Field(default_factory=lambda: {"remotive": 360})
+    # Páginas máximas por fuente paginada.
+    max_pages: dict[str, int] = Field(default_factory=lambda: {"arbeitnow": 2, "adzuna": 2})
+    # Segundos mínimos entre peticiones al mismo dominio.
+    domain_delay_s: float = Field(1.0, ge=0)
+    http_timeout_s: float = Field(30, gt=0)
+    http_max_retries: int = Field(3, ge=0, le=6)
+
+    @field_validator("user_agent")
+    @classmethod
+    def _ua_identifiable(cls, v: str) -> str:
+        if "jobhunter" not in v.lower():
+            raise ValueError("el User-Agent debe identificar la app (contener 'JobHunter')")
+        return v
 
 
 class MatchingWeights(_Strict):

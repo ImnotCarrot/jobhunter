@@ -17,9 +17,16 @@ llm:
     extract_requirements: false
 
 collection:
-  enabled_sources: [manual]   # se irán activando según se verifiquen
-  schedule: "every 6 hours"
-  deactivate_after_missing_runs: 3
+  # Fuentes verificadas (ver docs/JOB_SOURCES.md). adzuna necesita ADZUNA_APP_ID/ADZUNA_APP_KEY en .env.
+  enabled_sources: [manual, greenhouse, lever, ashby, recruitee, workable, personio, smartrecruiters, remotive, arbeitnow, remoteok]
+  schedule_hours: 6                  # scripts/schedule.ps1 ejecuta `jobs fetch` cada N horas
+  deactivate_after_missing_runs: 3   # ATS/listados completos: inactivar tras N ejecuciones sin verla
+  stale_after_days: 30               # fuentes paginadas: inactivar si no se ve en N días
+  min_interval_minutes: { remotive: 360 }   # Remotive pide máx. 4 peticiones/día
+  max_pages: { arbeitnow: 2, adzuna: 2 }
+  domain_delay_s: 1.0                # pausa mínima entre peticiones al mismo dominio
+  http_timeout_s: 30
+  http_max_retries: 3
 
 matching:
   top_n_for_llm_analysis: 50
