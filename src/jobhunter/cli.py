@@ -452,8 +452,55 @@ def jobs_show(job_id: int = typer.Argument(..., help="Id de la oferta.")) -> Non
             console.print(f"  [yellow]Duplicada de #{j.duplicate_of_id}[/]")
         for d in duplicates_of(s, j.id):
             console.print(f"  También en: {d.source} (#{d.id}) {d.url}", markup=False)
+        if j.user_feedback:
+            console.print(f"  Tu valoración: [bold]{j.user_feedback.value}[/]")
+        _show_analysis(j)
         console.print()
         console.print(j.description_text or "(sin descripción)", markup=False)
+
+
+def _show_analysis(j) -> None:  # noqa: ANN001
+    from rich.markup import escape
+
+    from jobhunter.pipeline.analyze import load_requirements
+
+    req = load_requirements(j)
+    if req is not None:
+        meta = j.analysis_meta or {}
+        info = f"{meta.get('model', '?')}, prompt {meta.get('prompt_version', '?')}"
+        console.print(f"\n[bold]Análisis LLM[/] [dim]({info}, {_local(j.analyzed_at)})[/]")
+        rows = [
+            ("Must-have", ", ".join(req.must_have_skills) or "—"),
+            ("Nice-to-have", ", ".join(req.nice_to_have_skills) or "—"),
+            ("Años", "—" if req.min_years_experience is None else str(req.min_years_experience)),
+            ("Idiomas", ", ".join(f"{x.lang}{f' {x.level}' if x.level else ''}"
+                                  for x in req.spoken_languages) or "—"),
+            ("Modalidad", f"{req.remote_type} · {req.location or '—'}"),
+            ("Salario", "—" if req.salary_min is None and req.salary_max is None else
+             f"{req.salary_min or '?'}–{req.salary_max or '?'} {req.salary_currency or ''}"),
+            ("ATS", ", ".join(req.ats_keywords) or "—"),
+        ]  # fmt: skip
+        if req.noise != "none":
+            rows.append(("Ruido", f"[yellow]{req.noise}[/]: {escape(req.noise_reason or '')}"))
+        for k, v in rows:
+            console.print(f"  {k}: {v if k == 'Ruido' else escape(v)}")
+        for r in req.key_responsibilities:
+            console.print(f"  · {escape(r)}")
+    bd = j.score_breakdown
+    if not bd:
+        return
+    if bd.get("excluded"):
+        console.print(f"\n[bold]Puntuación[/]: [red]descartada[/] — "
+                      f"{escape('; '.join(bd['excluded']))}")  # fmt: skip
+        return
+    console.print(f"\n[bold]Puntuación: {bd.get('score')}[/] [dim]({_local(j.scored_at)}"
+                  f"{'' if bd.get('analyzed') else ', sin análisis LLM'})[/]")  # fmt: skip
+    for name, c in (bd.get("components") or {}).items():
+        val = "—" if c.get("value") is None else f"{100 * c['value']:.0f}"
+        console.print(f"  {name:<9} {val:>3} [dim](peso {c.get('weight', 0):.2f})[/] "
+                      f"{escape(c.get('text', ''))}")  # fmt: skip
+    for m in bd.get("multipliers") or []:
+        console.print(f"  [yellow]×{m['factor']:g}[/] {escape(m['reason'])}")
 
 
 @jobs_app.command("add")
@@ -515,6 +562,156 @@ def jobs_reclassify() -> None:
         f"[green]✓[/] {ch['total']} ofertas: {ch['seniority']} cambian de seniority, "
         f"{ch['relevance']} de relevancia."
     )
+
+
+def _ranking_ctx(app_cfg):  # noqa: ANN001, ANN202
+    from jobhunter.services.ranking import (
+        RankingError,
+        build_match_context,
+        load_profile_data,
+    )
+
+    try:
+        data = load_profile_data()
+    except RankingError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(1) from None
+    return data, build_match_context(app_cfg, data)
+
+
+@jobs_app.command("analyze")
+def jobs_analyze(
+    new: bool = typer.Option(False, "--new", help="Solo las vistas por primera vez en --since."),
+    since: str = typer.Option(None, "--since", help="Ventana para --new (por defecto 24h)."),
+    limit: int = typer.Option(
+        None, "--limit", "-n", min=1, help="Máx. ofertas (por defecto matching.top_n_for_llm_"
+        "analysis)."
+    ),  # fmt: skip
+    job_id: Annotated[
+        list[int] | None, typer.Option("--id", help="Analizar estas ofertas (repetible).")
+    ] = None,
+    force: bool = typer.Option(False, "--force", help="Reanalizar aunque ya estén al día."),
+) -> None:
+    """Extrae los requisitos de las ofertas que pasan el filtro duro con el LLM local."""
+    from rich.markup import escape
+
+    from jobhunter.llm.errors import LLMError
+    from jobhunter.llm.factory import get_llm_client
+    from jobhunter.pipeline.analyze import analyze_jobs
+    from jobhunter.services.jobs import new_since
+
+    app_cfg = _load_app_or_exit()
+    try:
+        since_dt = new_since(since) if (new or since) else None
+    except ValueError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(1) from None
+    sf = _db_or_exit()
+    _, ctx = _ranking_ctx(app_cfg)
+    client = get_llm_client(app_cfg, db_url=get_paths().db_url)
+    try:
+        with console.status("Seleccionando ofertas…") as st:
+            rep = analyze_jobs(
+                sf, client, ctx, limit=limit, since=since_dt, job_ids=job_id or None,
+                force=force,
+                progress=lambda i, n, j: st.update(
+                    f"Analizando {i}/{n} con {client.model}: {escape(j.title[:60])}"
+                ),
+            )  # fmt: skip
+    except LLMError as exc:
+        console.print(f"[red]✗[/] {exc}")
+        raise typer.Exit(1) from None
+    console.print(
+        f"[green]✓[/] Analizadas {rep.analyzed} ({rep.from_cache} desde caché) · candidatas "
+        f"{rep.candidates} · ya al día {rep.fresh} · fuera del top {rep.remaining} · "
+        f"descartadas tras el análisis {rep.excluded_after}"
+    )
+    for e in rep.errors:
+        console.print(f"[yellow]⚠[/] #{e['job_id']}: {escape(e['error'])}")
+    console.print(f"[dim]Modelo {rep.model} · prompt {rep.prompt_version}. "
+                  "Siguiente: jobhunter jobs rank[/]")  # fmt: skip
+    if rep.errors and not rep.analyzed:
+        raise typer.Exit(1)
+
+
+@jobs_app.command("rank")
+def jobs_rank(
+    top: int = typer.Option(20, "--top", "-n", min=1, max=500, help="Cuántas mostrar."),
+    embed: bool = typer.Option(True, "--embed/--no-embed", help="Similitud por embeddings."),
+    include_disliked: bool = typer.Option(
+        False, "--include-disliked", help="Mostrar también las marcadas con dislike."
+    ),
+) -> None:
+    """Puntúa las ofertas (0–100) y muestra el top con el motivo."""
+    from rich import box
+    from rich.markup import escape
+    from rich.table import Table
+
+    from jobhunter.llm.cache import LLMCache
+    from jobhunter.llm.factory import get_llm_client
+    from jobhunter.services.ranking import rank_jobs
+
+    app_cfg = _load_app_or_exit()
+    sf = _db_or_exit()
+    data, ctx = _ranking_ctx(app_cfg)
+    embedder = get_llm_client(app_cfg, use_db_cache=False) if embed else None
+    with console.status("Puntuando ofertas…"):
+        rep = rank_jobs(
+            sf, ctx, cv=data.cv, embedder=embedder, embed_model=app_cfg.llm.embedding_model,
+            cache=LLMCache(sf), top=top, include_disliked=include_disliked,
+        )  # fmt: skip
+    if not rep.rows:
+        console.print("No hay ofertas que pasen el filtro duro. Prueba `jobhunter jobs fetch` o "
+                      "revisa config/profile.yaml.")  # fmt: skip
+    else:
+        t = Table(box=box.SIMPLE_HEAD, padding=(0, 1), pad_edge=False)
+        t.add_column("#", justify="right", no_wrap=True)
+        t.add_column("pts", justify="right", no_wrap=True)
+        t.add_column("id", justify="right", no_wrap=True)
+        t.add_column("empresa", overflow="fold", max_width=16)
+        t.add_column("título", overflow="fold", max_width=44)
+        t.add_column("motivo", overflow="fold")
+        for i, r in enumerate(rep.rows, 1):
+            color = "green" if r.score >= 70 else "yellow" if r.score >= 50 else "red"
+            fb = {"like": " [green]+1[/]", "dislike": " [red]-1[/]"}.get(r.feedback or "", "")
+            t.add_row(str(i), f"[{color}]{r.score:.0f}[/]", str(r.job_id), escape(r.company),
+                      escape(r.title) + fb, escape(r.short))  # fmt: skip
+        console.print(t)
+    console.print(
+        f"[dim]{rep.scored} puntuadas · {rep.excluded} descartadas por el filtro duro"
+        + (f" · {rep.hidden_disliked} ocultas por dislike" if rep.hidden_disliked else "")
+        + ". Detalle: jobhunter jobs show <id>[/]"
+    )
+    if rep.unanalyzed:
+        console.print(f"[yellow]⚠[/] {rep.unanalyzed} sin análisis LLM (puntuación por reglas): "
+                      "jobhunter jobs analyze")  # fmt: skip
+    if rep.embed_note:
+        console.print(f"[yellow]⚠[/] {escape(rep.embed_note)}")
+
+
+@jobs_app.command("rate")
+def jobs_rate(
+    job_id: int = typer.Argument(..., help="Id de la oferta."),
+    value: str = typer.Argument(..., help="like | dislike | clear"),
+) -> None:
+    """Guarda tu valoración de una oferta (dislike la oculta del ranking)."""
+    from rich.markup import escape
+
+    from jobhunter.services.ranking import rate_job
+
+    value = value.strip().lower()
+    if value not in ("like", "dislike", "clear"):
+        console.print("[red]✗[/] Valor no válido: usa like, dislike o clear.")
+        raise typer.Exit(2)
+    sf = _db_or_exit()
+    try:
+        job = rate_job(sf, job_id, value)
+    except KeyError:
+        console.print(f"[red]✗[/] No existe la oferta {job_id}.")
+        raise typer.Exit(1) from None
+    label = {"like": "[green]like[/]", "dislike": "[red]dislike[/]", "clear": "sin valorar"}
+    console.print(f"[green]✓[/] #{job.id} {escape(job.title)} — {escape(job.company)}: "
+                  f"{label[value]}")  # fmt: skip
 
 
 @runs_app.command("list")
