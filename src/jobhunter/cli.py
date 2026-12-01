@@ -16,7 +16,9 @@ db_app = typer.Typer(help="Base de datos.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
 llm_app = typer.Typer(help="LLM local (Ollama): modelos y benchmark.", no_args_is_help=True)
 app.add_typer(llm_app, name="llm")
-cv_app = typer.Typer(help="CV maestro: importar, validar, facts, entrevista.", no_args_is_help=True)
+cv_app = typer.Typer(
+    help="CV: importar, validar, facts, entrevista y adaptar a una oferta.", no_args_is_help=True
+)
 app.add_typer(cv_app, name="cv")
 jobs_app = typer.Typer(help="Ofertas: recolectar, listar, ver, añadir.", no_args_is_help=True)
 app.add_typer(jobs_app, name="jobs")
@@ -275,6 +277,74 @@ def cv_questions() -> None:
     labels = {1: "[red]crítica[/]", 2: "[yellow]útil[/]", 3: "[dim]opcional[/]"}
     for i, q in enumerate(build_questions(cv), 1):
         console.print(f"{i}. {labels[q.priority]} [dim]({q.target})[/] {q.text}")
+
+
+@cv_app.command("tailor")
+def cv_tailor(
+    job_id: int = typer.Argument(..., help="Id de la oferta (ver `jobs rank`)."),
+    mode: str = typer.Option(None, "--mode", help="light | full (por defecto output."
+                             "cv_mode_default)."),  # fmt: skip
+    lang: str = typer.Option(None, "--lang", help="es | en (por defecto, el de la oferta)."),
+    no_llm: bool = typer.Option(False, "--no-llm", help="Solo reglas: sin selección, resumen "
+                                "ni traducción con el LLM."),  # fmt: skip
+) -> None:
+    """CV adaptado a una oferta: data/output/<id>/cv.pdf, cv.json, cv_diff.md, report.json."""
+    from rich.markup import escape
+
+    from jobhunter.cv.render import RenderError
+    from jobhunter.llm.errors import LLMError
+    from jobhunter.llm.factory import get_llm_client
+    from jobhunter.services.cv_tailor import TailorError, tailor_job
+
+    if mode not in (None, "light", "full"):
+        console.print("[red]✗[/] --mode debe ser light o full")
+        raise typer.Exit(2)
+    if lang not in (None, "es", "en"):
+        console.print("[red]✗[/] --lang debe ser es o en")
+        raise typer.Exit(2)
+    app_cfg = _load_app_or_exit()
+    sf = _db_or_exit()
+    llm = None if no_llm else get_llm_client(app_cfg, db_url=get_paths().db_url)
+    try:
+        with console.status("Preparando…") as st:
+            res = tailor_job(sf, job_id, app_cfg=app_cfg, llm=llm, mode=mode, lang=lang,
+                             progress=lambda m: st.update(m))  # fmt: skip
+    except (TailorError, RenderError, LLMError) as exc:
+        console.print(f"[red]✗[/] {escape(str(exc))}")
+        raise typer.Exit(1) from None
+
+    r = res.result
+    cv = r.cv
+    console.print(
+        f"Oferta #{job_id} · modo {cv.mode} · idioma {cv.lang} · selección "
+        f"{'LLM' if r.selection_source == 'llm' else 'reglas'} · {r.llm_calls} llamada(s) al LLM"
+    )
+    for n in res.notes:
+        console.print(f"[yellow]⚠[/] {escape(n)}")
+    for e in res.report.errors:
+        console.print(f"[red]✗[/] [{e.rule}] {escape(e.path)}: {escape(e.reason)}")
+    for w in res.report.warnings:
+        console.print(f"[yellow]⚠[/] [{w.rule}] {escape(w.path)}: {escape(w.reason)}")
+    for o in r.fallbacks:
+        why = "; ".join(v["reason"] for v in o.violations)[:160]
+        console.print(f"[yellow]⚠[/] {o.key}: se usa el texto original ({escape(why)})")
+    if not res.exported:
+        console.print(f"[red]✗ Validación fallida: no se exporta el PDF.[/] Detalle: "
+                      f"{res.files['report']}")  # fmt: skip
+        raise typer.Exit(1)
+    changed = sum(o.status in ("rewritten", "translated") for o in r.outcomes)
+    console.print(f"[green]✓ Validación anti-invención OK[/] · {changed} texto(s) adaptados · "
+                  f"{len(r.fallbacks)} vuelta(s) al original")  # fmt: skip
+    rr = res.render
+    assert rr is not None
+    fit = "[green]✓[/]" if rr.fits else "[yellow]⚠[/]"
+    extra = f", {len(rr.omitted)} elemento(s) recortados" if rr.omitted else ""
+    console.print(f"{fit} {rr.pages} página(s) · letra {rr.font_pt:g} pt{extra}")
+    console.print("[bold]Cobertura de la oferta[/]")
+    for line in res.coverage["summary"]:
+        console.print(f"  · {escape(line)}")
+    console.print(f"[green]✓[/] {res.out_dir} (versión {res.version}): cv.pdf, cv.json, "
+                  "cv_diff.md, report.json")  # fmt: skip
 
 
 # --------------------------------------------------------------------------- jobs / runs / sources
