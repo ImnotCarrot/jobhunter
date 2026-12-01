@@ -1,5 +1,5 @@
 ---
-version: 1
+version: 2
 ---
 <oferta>
 {{ offer }}
@@ -26,6 +26,8 @@ version: 1
 <carta>
 {{ draft }}
 </carta>
+
+La carta actual tiene {{ words }} palabras en `paragraphs` (objetivo: unas {{ target }}; mínimo {{ min_words }}, máximo {{ max_words }}).
 
 Problemas que debes corregir:
 {{ issues or "- (ninguno señalado: revisa solo longitud, nombres exactos y que todo tenga respaldo)" }}

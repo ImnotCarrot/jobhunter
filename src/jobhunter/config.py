@@ -222,6 +222,8 @@ class LetterConfig(_Strict):
     # Longitud del cuerpo de la carta (palabras, sin saludo ni despedida).
     min_words: int = Field(200, ge=50, le=600)
     max_words: int = Field(300, ge=80, le=800)
+    # Fuera del rango pero dentro de ±tolerancia (0.1 = 10 %): aviso en vez de error.
+    length_tolerance: float = Field(0.1, ge=0, le=0.5)
     temperature_draft: float = Field(0.6, ge=0, le=1.5)
     temperature_critique: float = Field(0.2, ge=0, le=1.5)
     temperature_revise: float = Field(0.5, ge=0, le=1.5)

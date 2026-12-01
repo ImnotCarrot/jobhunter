@@ -12,6 +12,7 @@ El LLM se inyecta (`LLMClient`): todo se prueba con `FakeLLMClient`.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -21,8 +22,8 @@ from pydantic import BaseModel, ConfigDict
 from jobhunter.cv.tailor import LANG_NAMES, JobInfo
 from jobhunter.cv.tailored import Lang, TailoredCV
 from jobhunter.cv.validate import ValidationReport
-from jobhunter.letter.model import LetterBody
-from jobhunter.letter.validate import LetterValidator, feedback_text
+from jobhunter.letter.model import LetterBody, count_words
+from jobhunter.letter.validate import LetterValidator, feedback_text, title_variants
 from jobhunter.llm.base import LLMClient
 from jobhunter.llm.errors import LLMError
 from jobhunter.log import get_logger
@@ -106,6 +107,7 @@ def prompt_versions() -> str:
 def _dummy_system() -> dict[str, Any]:
     return {
         "min_words": 200,
+        "target": 250,
         "max_words": 300,
         "job_title": "",
         "company": "",
@@ -129,7 +131,9 @@ def _dummy_user() -> dict[str, Any]:
         "validator": "",
         "issues": "",
         "min_words": 200,
+        "target": 250,
         "max_words": 300,
+        "words": 0,
     }
 
 
@@ -204,6 +208,39 @@ def letter_as_text(body: LetterBody) -> str:
     return body.full_text
 
 
+def _normalize(body: LetterBody, name: str, lang: str) -> LetterBody:
+    """Saludo, párrafos y despedida en su sitio; sin mi nombre en la despedida (lo pone la
+    plantilla)."""
+    sign = body.sign_off
+    if name.strip():
+        pat = r"[\s,]*".join(re.escape(w) for w in name.split())
+        sign = re.sub(pat, "", sign, flags=re.I).strip(" \t")
+        sign = re.sub(r"[\s,]+$", ",", sign) if sign else sign
+    paragraphs = list(body.paragraphs)
+    greeting = body.greeting
+    # Cierre dentro de la despedida («…podemos hablar cuando os venga bien. Un saludo,»): el
+    # texto pasa a ser el último párrafo y se queda solo la fórmula.
+    if count_words(sign) > 6:
+        parts = [x for x in re.split(r"(?<=[.!?])\s+", sign) if x.strip()]
+        last = parts[-1] if parts and count_words(parts[-1]) <= 5 else ""
+        rest = " ".join(parts[:-1] if last else parts).strip()
+        if rest:
+            paragraphs.append(rest)
+        sign = last
+    # Saludo con texto detrás («Hola, equipo: Os escribo…»): el texto va al primer párrafo.
+    m = re.match(r"(.{3,100}?:)\s+(\S.*)$", greeting) or re.match(
+        r"(.{3,60}?,)\s+(\S.*[.!?])$", greeting
+    )
+    if m and count_words(m.group(2)) > 6:
+        greeting = m.group(1)
+        paragraphs = [m.group(2), *paragraphs] if not paragraphs else [
+            f"{m.group(2)} {paragraphs[0]}", *paragraphs[1:]]  # fmt: skip
+    if not sign.strip(" ,."):
+        sign = "Un saludo," if lang == "es" else "Best regards,"
+    return body.model_copy(update={"sign_off": sign, "paragraphs": paragraphs,
+                                   "greeting": greeting})  # fmt: skip
+
+
 # --------------------------------------------------------------------------- generación
 
 
@@ -213,11 +250,13 @@ class _Gen:
     ) -> None:
         self.ctx, self.llm, self.validator, self.opts = ctx, llm, validator, opts
         self.calls = 0
+        self.name = ctx.tailored.basics.name
         job = ctx.job
         self.sys_vars = {
             "min_words": ctx.min_words,
             "max_words": ctx.max_words,
-            "job_title": job.title,
+            "target": (ctx.min_words + ctx.max_words) // 2,
+            "job_title": title_variants(job.title)[-1],
             "company": job.company,
             "language": ctx.lang,
             "banned": ctx.banned,
@@ -233,14 +272,16 @@ class _Gen:
             "missing": ", ".join(ctx.missing),
             "min_words": ctx.min_words,
             "max_words": ctx.max_words,
+            "target": (ctx.min_words + ctx.max_words) // 2,
         }
 
     def _call(self, schema: type[BaseModel], task: str, temperature: float, **extra: Any) -> Any:
-        system = render_prompt(f"{task}.system", **self.sys_vars, words=extra.pop("words", 0)).text
+        words = extra.pop("words", 0)
+        system = render_prompt(f"{task}.system", **self.sys_vars, words=words).text
         user = render_prompt(
             f"{task}.user",
             **self.user_vars,
-            **{"draft": "", "validator": "", "issues": "", **extra},
+            **{"draft": "", "validator": "", "issues": "", "words": words, **extra},
         ).text
         self.calls += 1
         return self.llm.generate_structured(
@@ -249,7 +290,9 @@ class _Gen:
 
     def draft(self) -> LetterBody:
         out = self._call(LetterBody, TASK_DRAFT, self.opts.temperature_draft)
-        return LetterBody.model_validate(out.model_dump()).clean()
+        return _normalize(
+            LetterBody.model_validate(out.model_dump()).clean(), self.name, self.ctx.lang
+        )
 
     def critique(self, body: LetterBody, rep: ValidationReport) -> list[CritiqueIssue]:
         out = self._call(
@@ -269,8 +312,11 @@ class _Gen:
             self.opts.temperature_revise,
             draft=letter_as_text(body),
             issues=issues,
+            words=body.word_count(),
         )
-        return LetterBody.model_validate(out.model_dump()).clean()
+        return _normalize(
+            LetterBody.model_validate(out.model_dump()).clean(), self.name, self.ctx.lang
+        )
 
 
 def _issues_text(issues: list[CritiqueIssue], rep: ValidationReport) -> str:
@@ -342,12 +388,25 @@ def generate_letter(
             break
         rev_rep = validator.check(revised)
         stages.append(_stage("revise" if attempt == 0 else "retry", revised, rev_rep))
-        if len(rev_rep.errors) <= len(best_rep.errors) or best is draft:
+        # La mejor versión: menos errores; a igualdad, la más reciente (aplica la crítica).
+        if len(rev_rep.errors) <= len(best_rep.errors):
             best, best_rep = revised, rev_rep
         if rev_rep.ok:
             break
+        if best_rep.ok:
+            notes.append("La revisión introducía errores: se mantiene la versión anterior, "
+                         "que sí pasa la validación.")  # fmt: skip
+            break
         current = revised
         issues = "Del verificador automático (obligatorio corregir):\n" + feedback_text(rev_rep)
+        short = ctx.min_words - revised.word_count()
+        if short > 0:
+            issues += (
+                f"\n- La carta se ha quedado corta: AÑADE al menos {short + 20} palabras "
+                "sin quitar nada que esté bien. Desarrolla los párrafos 2 y 3 con otros "
+                "hechos concretos de <cv_del_candidato> (más tareas de las prácticas o del "
+                "proyecto, la formación) y relaciónalos con tareas concretas de <oferta>."
+            )
 
     if not best_rep.ok:
         notes.append(

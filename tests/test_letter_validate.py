@@ -1,4 +1,4 @@
-﻿"""Validador de la carta (determinista): datos inventados sobre mí y sobre la empresa, nombres
+"""Validador de la carta (determinista): datos inventados sobre mí y sobre la empresa, nombres
 exactos, clichés, longitud y placeholders. CV ficticio de ejemplo (Lucía, Valencia)."""
 
 import pytest
@@ -240,3 +240,128 @@ def test_markdown_roundtrip_and_marks(make) -> None:
     md = to_markdown(marked, "cabecera", "PROBLEMAS:\n- x")
     back = from_markdown(md)
     assert back == body
+
+
+def test_first_person_sentence_about_company_is_only_a_warning(make) -> None:
+    # Visto en la ejecución real: habla de mí, aunque mencione «vuestro equipo».
+    mine = (
+        "Esta práctica con control de versiones y frameworks modernos me prepara para "
+        "aportar a vuestro equipo de backend, y quiero hacerlo desde el primer día."
+    )
+    rep = make().check(letter(P1, P2, P3 + " " + mine, P4))
+    assert not [v for v in rep.errors if v.text == mine], rep.as_dict()
+    # …pero «me parece» es la forma típica de un elogio: sigue siendo error
+    praise = "Vuestra apuesta por la sostenibilidad me parece admirable."
+    rep = make().check(letter(P1, P2, P3 + " " + praise, P4))
+    assert "company_claim" in {v.rule for v in rep.errors if v.text == praise}
+
+
+@pytest.mark.parametrize(
+    ("sentence", "rule"),
+    [
+        # Visto en la ejecución real: tecnologías de formación atribuidas a un proyecto.
+        ("En PadelBook usé Python, Django y pytest para el backend.", "entry_tech"),
+        (
+            "Usando React y Figma en PadelBook implementé la integridad de datos y la resolución "
+            "de conflictos.",
+            "novel_claim",
+        ),
+        (
+            "En las prácticas en Hortaliza Digital automaticé la facturación electrónica con "
+            "microservicios.",
+            "novel_claim",
+        ),
+    ],
+)
+def test_claims_about_my_projects(make, sentence, rule) -> None:
+    rep = make().check(letter(P1, P2, P3 + " " + sentence, P4))
+    assert rule in {v.rule for v in rep.errors if v.text == sentence}, rep.as_dict()
+
+
+def test_training_only_tech_must_be_presented_as_training(example_cv, aliases) -> None:
+    from conftest import load_example_cv
+
+    def mark(d):  # React pasa a ser solo de formación
+        for g in d["skills"]:
+            for i in g["items"]:
+                if i["name"] == "React":
+                    i["level"] = "formación"
+        d["experience"][0]["bullets"].pop()  # el bullet de React
+        d["projects"][0]["bullets"].pop()
+        d["projects"][0]["tech"].remove("React")
+        d["summary_variants"].pop()
+
+    cv, facts = load_example_cv(aliases, mark)
+    src = LetterSources(
+        company="Acme Logística",
+        title="Desarrollador Junior Python",
+        job_text=OFFER,
+        tailored=base_from_master(cv, 1, "es", "light"),
+    )
+    v = LetterValidator(cv, facts, aliases, src)
+    bad = "También trabajo con React para el frontend."
+    ok = "En el ciclo también estudié React."
+    assert "training" in {x.rule for x in v.check(letter(P1, P2, bad, P4)).errors}
+    assert "training" not in {x.rule for x in v.check(letter(P1, P2, ok, P4)).violations}
+
+
+def test_length_tolerance_is_a_warning(make) -> None:
+    body = letter(P1, P2, P3, P4)  # 212 palabras
+    v = make(min_words=220, max_words=300, length_tolerance=0.1)
+    rep = v.check(body)
+    assert rep.ok and "length" in rules(rep, "warning")
+    assert "length" in rules(make(min_words=240, max_words=300, length_tolerance=0.1).check(body))
+
+
+def test_education_status_claim(example_cv, aliases) -> None:
+    # Visto en la ejecución real: «I am finishing my DAM and expect to graduate in 2026».
+    from conftest import load_example_cv
+
+    def ends(value):
+        def mutate(d):
+            d["education"][0]["end"] = value
+
+        return mutate
+
+    sentence = "Estoy terminando el ciclo de DAW y me interesa empezar cuanto antes."
+    found = {}
+    for label, end in (("finished", "2025-06"), ("studying", "present")):
+        cv, facts = load_example_cv(aliases, ends(end))
+        src = LetterSources(
+            company="Acme Logística",
+            title="Desarrollador Junior Python",
+            job_text=OFFER,
+            tailored=base_from_master(cv, 1, "es", "light"),
+        )
+        rep = LetterValidator(cv, facts, aliases, src).check(
+            letter(P1, P2, P3 + " " + sentence, P4)
+        )
+        found[label] = {(v.rule, v.severity) for v in rep.violations if v.text == sentence}
+    assert ("education_status", "error") in found["finished"]
+    assert not any(r == "education_status" for r, _ in found["studying"])
+
+
+def test_training_tech_as_experience_next_to_learning_goal(example_cv, aliases) -> None:
+    # Visto en la ejecución real: «Although I have not used Node.js yet, my experience with
+    # Docker helps me…» (Docker solo de formación).
+    from conftest import load_example_cv
+
+    def mark(d):
+        for g in d["skills"]:
+            for i in g["items"]:
+                if i["name"] == "Docker":
+                    i["level"] = "formación"
+        d["projects"][0]["bullets"][0]["tech"].remove("Docker")
+        d["projects"][0]["bullets"][0]["text"] = "Backend en Django con PostgreSQL."
+        d["projects"][0]["tech"].remove("Docker")
+
+    cv, facts = load_example_cv(aliases, mark)
+    src = LetterSources(
+        company="Acme Logística",
+        title="Desarrollador Junior Python",
+        job_text=OFFER,
+        tailored=base_from_master(cv, 1, "es", "light"),
+    )
+    sentence = "Aunque aún no he usado Kubernetes, mi experiencia con Docker me ayuda."
+    rep = LetterValidator(cv, facts, aliases, src).check(letter(P1, P2, P3 + " " + sentence, P4))
+    assert "training" in {v.rule for v in rep.errors if v.text == sentence}

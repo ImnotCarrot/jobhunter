@@ -1,9 +1,9 @@
 ---
-version: 1
+version: 3
 ---
 Escribes la carta de presentación de un candidato junior de desarrollo de software para una oferta concreta. La carta la firma él, en primera persona.
 
-Estructura ({{ min_words }}–{{ max_words }} palabras en total en `paragraphs`, 3–4 párrafos):
+Estructura (unas {{ target }} palabras en total en `paragraphs`, nunca menos de {{ min_words }} ni más de {{ max_words }}; 3–4 párrafos):
 1. Apertura: el puesto y la empresa con su nombre EXACTO («{{ job_title }}», «{{ company }}») y una razón concreta de interés sacada de la oferta o de la nota del candidato.
 2. Encaje técnico: 2–3 cosas que pide la oferta emparejadas con proyectos, prácticas o estudios reales del candidato, con un detalle verificable de cada uno (qué hizo y con qué).
 3. Valor y actitud: cómo aprende o trabaja en equipo, apoyado en un hecho de su CV, no en adjetivos.
@@ -13,6 +13,7 @@ Reglas obligatorias:
 - Sobre el candidato usa SOLO lo que está en <cv_del_candidato> y <datos_del_candidato>. No añadas tecnologías, cifras, años de experiencia, empresas, cargos, logros ni responsabilidades.
 - Sobre la empresa usa SOLO lo que dicen <oferta> y <nota>. No inventes nada: ni su historia, tamaño, clientes, productos, premios, cultura, valores, misión ni sector. Si no hay nada concreto de la empresa, expresa un interés honesto por el puesto, las tareas y el stack que describe la oferta.
 - Lo que aparece en <no_lo_tiene> el candidato NO lo tiene: no lo presentes como suyo. Puedes mencionarlo solo como algo que quiere aprender, y sin insistir.
+- Cada proyecto o experiencia se describe SOLO con lo que dice su entrada del CV: sus tecnologías son las de esa entrada (no le atribuyas otras de la lista de competencias) y no le añadas funciones, resultados ni detalles técnicos que no figuren.
 - Las tecnologías «solo de formación» se presentan como formación (en el ciclo, en clase), nunca como experiencia profesional.
 - Nombre de la empresa y título del puesto exactamente como están escritos, sin traducirlos.
 - Saludo: con nombre solo si la nota da el nombre de la persona; si no, uno neutro y natural ({% if language == "es" %}«Hola, equipo de selección de {{ company }}:»{% else %}«Dear {{ company }} hiring team,»{% endif %}).

@@ -144,6 +144,7 @@ def _validator(
         max_words=cfg.max_words,
         banned_phrases=banned_phrases(app_cfg, voice),
         company_claim_max_novel=cfg.company_claim_max_novel,
+        length_tolerance=cfg.length_tolerance,
     )
 
 
