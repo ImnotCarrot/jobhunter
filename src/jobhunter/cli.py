@@ -703,6 +703,26 @@ def jobs_add(
     console.print(f"  perfil: {escape(res.relevance_reason)}")
 
 
+@jobs_app.command("import-mail")
+def jobs_import_mail() -> None:
+    """Importa mis alertas de empleo del buzón (IMAP, solo lectura) a la fuente Manual."""
+    from rich.markup import escape
+
+    from jobhunter.services.mail_alerts import MailAlertsError, import_alerts
+
+    app_cfg = _load_app_or_exit()
+    sf = _db_or_exit()
+    try:
+        with console.status("Leyendo el buzón…"):
+            res = import_alerts(sf, app_cfg, force=True)
+    except MailAlertsError as exc:
+        console.print(f"[red]✗[/] {escape(str(exc))}")
+        raise typer.Exit(1) from None
+    console.print(f"[green]✓[/] {res.summary()}.")
+    if res.new:
+        console.print("  Puntúalas con: jobs rank")
+
+
 @jobs_app.command("reclassify")
 def jobs_reclassify() -> None:
     """Recalcula seniority y relevancia de todas las ofertas (tras cambiar profile.yaml)."""

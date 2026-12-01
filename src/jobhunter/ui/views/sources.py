@@ -91,7 +91,11 @@ class SourcesView(QWidget):
         self.b_search.clicked.connect(self.search_now)
         self.b_manual = QPushButton("Añadir oferta &manual…")
         self.b_manual.clicked.connect(self.add_manual)
+        self.b_mail = QPushButton("Importar &alertas del correo")
+        self.b_mail.setAccessibleDescription("Lee en solo lectura tu carpeta de alertas de empleo (IMAP)")
+        self.b_mail.clicked.connect(self.import_mail)
         top.addWidget(self.b_search)
+        top.addWidget(self.b_mail)
         top.addWidget(self.b_manual)
         lay.addLayout(top)
 
@@ -173,13 +177,27 @@ class SourcesView(QWidget):
 
         def done(rep: Any) -> None:
             msg = f"Búsqueda terminada: {rep.new} nueva(s), {rep.analyzed} analizada(s), {rep.scored} puntuada(s)"
+            if rep.mail_new:
+                msg += f" · {rep.mail_new} del correo"
             if rep.failed:
                 msg += f" · fallaron: {', '.join(rep.failed)}"
+            if rep.notes:
+                msg += f" · {rep.notes[0][:120]}"
             self.ctx.bus.message.emit(msg, 10000)
             self.ctx.bus.jobsChanged.emit()
 
         self.ctx.run("Buscar ahora", lambda p: be.search_now(p), on_done=done)
         self.ctx.bus.message.emit("Búsqueda en cola…", 3000)
+
+    def import_mail(self) -> None:
+        be = self.ctx.backend
+
+        def done(res: Any) -> None:
+            self.ctx.bus.message.emit(f"Correo: {res.summary()}", 10000)
+            self.ctx.bus.jobsChanged.emit()
+
+        self.ctx.run("Alertas del correo", lambda p: be.import_mail(p), on_done=done)
+        self.ctx.bus.message.emit("Lectura del correo en cola…", 3000)
 
     def add_manual(self) -> None:
         dlg = ManualOfferDialog(self)

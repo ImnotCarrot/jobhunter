@@ -187,6 +187,17 @@ class Backend:
         return workflow.search_now(self.sf, self.app_cfg, llm=self.llm(),
                                    embedder=self.embedder(), progress=progress)  # fmt: skip
 
+    def import_mail(self, progress: Progress | None = None) -> Any:  # pesado (red, IMAP)
+        from jobhunter.services.mail_alerts import import_alerts
+
+        if progress:
+            progress("Leyendo alertas del correo…")
+        res = import_alerts(self.sf, self.app_cfg, force=True)
+        if progress:
+            progress("Puntuando…")
+        workflow.rerank(self.sf, self.app_cfg, embedder=None)
+        return res
+
     def add_manual(self, *, url: str = "", text: str = "", title: str = "", company: str = "",
                    progress: Progress | None = None) -> jobs.ManualAddResult:  # pesado (red)
         if progress:

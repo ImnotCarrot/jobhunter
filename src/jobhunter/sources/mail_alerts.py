@@ -1,0 +1,256 @@
+"""Alertas de empleo recibidas por email (IMAP, solo lectura).
+
+No es una fuente de descarga: el usuario ya recibe estas ofertas en su buzón. Se lee el
+correo con `SELECT readonly` y `BODY.PEEK` (no se marca nada como leído), se extraen
+título, empresa, enlace y ubicación del HTML del propio mensaje y **no se abre ningún
+enlace** (nada de scraping de LinkedIn, InfoJobs, etc.).
+
+Privacidad: nada de lo leído (asunto, remitente, cuerpo, usuario) llega a los logs.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import email
+import imaplib
+import re
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from email.message import Message
+from email.policy import default as default_policy
+from html.parser import HTMLParser
+
+from jobhunter.config import MailAlertsConfig
+from jobhunter.pipeline.dedup import canonical_url
+from jobhunter.sources.base import RawJob, SourceError
+
+# (sitio, regex sobre la URL, función URL → URL canónica)
+_LINKEDIN = re.compile(r"linkedin\.com/(?:comm/)?jobs/view/(?:[\w-]*?-)?(\d{6,})", re.I)
+_INFOJOBS = re.compile(r"infojobs\.net/[^?#\s]*?of-i[0-9a-f]{8,}", re.I)
+
+NOISE = re.compile(
+    r"^(ver (la )?oferta|view job|apply|aplicar|solicitud sencilla|easy apply|"
+    r"inscribirme|ver m[aá]s|see more|hace \d+|\d+ (day|hour|d[ií]a|hora)|"
+    r"nueva|new|promocionad[oa]|promoted|actively recruiting|"
+    r"se ha publicado|be an early applicant|s[eé] de los primeros)",
+    re.I,
+)
+
+
+@dataclass
+class AlertJob:
+    site: str
+    title: str
+    company: str
+    url: str
+    location: str | None = None
+
+
+def _site_url(href: str, extra: list[re.Pattern[str]]) -> tuple[str, str] | None:
+    if m := _LINKEDIN.search(href):
+        return "linkedin", f"https://www.linkedin.com/jobs/view/{m.group(1)}"
+    if m := _INFOJOBS.search(href):
+        return "infojobs", canonical_url("https://" + m.group(0).split("//")[-1]) or href
+    for pat in extra:
+        if pat.search(href):
+            return "other", canonical_url(href) or href
+    return None
+
+
+class _Tokens(HTMLParser):
+    """Secuencia de enlaces y trozos de texto visibles del HTML, en orden."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.events: list[tuple[str, str, str]] = []  # ("a", href, texto) | ("t", "", texto)
+        self._href: str | None = None
+        self._buf: list[str] = []
+        self._skip = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("script", "style"):
+            self._skip += 1
+        elif tag == "a":
+            self._flush_text()
+            self._href = dict(attrs).get("href") or ""
+        elif tag in ("br", "p", "div", "tr", "td", "li", "h1", "h2", "h3", "h4"):
+            self._flush_text()
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("script", "style"):
+            self._skip = max(0, self._skip - 1)
+        elif tag == "a" and self._href is not None:
+            text = " ".join("".join(self._buf).split())
+            self.events.append(("a", self._href, text))
+            self._href, self._buf = None, []
+        elif tag in ("p", "div", "tr", "td", "li", "h1", "h2", "h3", "h4"):
+            self._flush_text()
+
+    def handle_data(self, data: str) -> None:
+        if not self._skip:
+            self._buf.append(data)
+
+    def _flush_text(self) -> None:
+        if self._href is not None:
+            return  # dentro de un enlace: se acumula en su texto
+        text = " ".join("".join(self._buf).split())
+        self._buf = []
+        if text:
+            self.events.append(("t", "", text))
+
+
+def parse_html(html: str, extra_patterns: list[str] | None = None) -> list[AlertJob]:
+    """Ofertas de un email de alerta. El título es el texto del enlace de la oferta; los
+    dos primeros textos siguientes (sin ruido) son empresa y ubicación."""
+    extra = [re.compile(p, re.I) for p in extra_patterns or []]
+    tok = _Tokens()
+    tok.feed(html)
+    tok.close()
+    tok._flush_text()
+    ev = tok.events
+    out: list[AlertJob] = []
+    seen: set[str] = set()
+    for i, (kind, href, text) in enumerate(ev):
+        if kind != "a" or (hit := _site_url(href, extra)) is None:
+            continue
+        site, url = hit
+        if url in seen:
+            continue
+        title = text if text and not NOISE.match(text) else ""
+        followers: list[str] = []
+        for k2, h2, t2 in ev[i + 1:]:
+            other = _site_url(h2, extra) if k2 == "a" else None
+            if other is not None:
+                if not title and t2 and not NOISE.match(t2) and other[1] == url:
+                    title = t2  # enlace con imagen primero y el texto del título después
+                    continue
+                break
+            if t2 and not NOISE.match(t2):
+                followers.append(t2)
+            if len(followers) >= 2:
+                break
+        if not title:
+            continue
+        seen.add(url)
+        company, location = _company_location(followers)
+        out.append(AlertJob(site, title[:200], company, url, location))
+    return out
+
+
+def _company_location(parts: list[str]) -> tuple[str, str | None]:
+    if not parts:
+        return "(sin empresa)", None
+    first = parts[0]
+    for sep in (" · ", " | ", " - "):
+        if sep in first:
+            c, loc = first.split(sep, 1)
+            return c.strip() or "(sin empresa)", loc.strip() or None
+    return first[:120], (parts[1][:120] if len(parts) > 1 else None)
+
+
+def to_raw_job(job: AlertJob) -> RawJob:
+    """`RawJob` de la fuente Manual con una descripción mínima y determinista."""
+    loc = job.location or "ubicación no indicada"
+    text = (
+        f"{job.title}\n{job.company} — {loc}\n\n"
+        f"Oferta recibida en una alerta de email de {job.site}. El correo solo trae el "
+        f"resumen: abre el enlace para ver la descripción completa.\n{job.url}"
+    )
+    return RawJob(
+        source="manual",
+        external_id=_hash(job.url),
+        url=job.url,
+        title=job.title,
+        company=job.company,
+        location=job.location,
+        description_text=text,
+        extra={"via": "email-alert", "alert_site": job.site},
+    )
+
+
+def _hash(value: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
+
+
+# --------------------------------------------------------------------------- IMAP
+
+
+@dataclass
+class MailScan:
+    messages: int = 0
+    skipped: int = 0  # remitente no permitido o sin enlaces de oferta
+    jobs: list[AlertJob] = field(default_factory=list)
+
+
+def _html_of(msg: Message) -> str:
+    part = msg.get_body(preferencelist=("html",)) if hasattr(msg, "get_body") else None
+    if part is None:
+        return ""
+    try:
+        return part.get_content()
+    except (LookupError, UnicodeDecodeError):
+        return ""
+
+
+def scan_mailbox(
+    cfg: MailAlertsConfig,
+    user: str,
+    password: str,
+    *,
+    imap_factory: Callable[[str, int], imaplib.IMAP4] = imaplib.IMAP4_SSL,
+    today: date | None = None,
+) -> MailScan:
+    """Lee la carpeta en solo lectura. No modifica ni marca ningún mensaje."""
+    scan = MailScan()
+    since = ((today or date.today()) - timedelta(days=cfg.lookback_days)).strftime("%d-%b-%Y")
+    senders = [s.lower() for s in cfg.senders]
+    try:
+        conn = imap_factory(cfg.host, cfg.port)
+    except OSError as exc:
+        raise SourceError(f"No se pudo conectar al servidor IMAP ({type(exc).__name__}).") from None
+    try:
+        try:
+            conn.login(user, password)
+        except imaplib.IMAP4.error:
+            raise SourceError(
+                "El servidor IMAP rechazó el usuario o la contraseña. Usa una contraseña de "
+                "aplicación en JOBHUNTER_IMAP_PASSWORD."
+            ) from None
+        status, _ = conn.select(f'"{cfg.folder}"', readonly=True)
+        if status != "OK":
+            raise SourceError(f"No existe la carpeta/etiqueta «{cfg.folder}» en el buzón.")
+        status, data = conn.search(None, "SINCE", since)
+        if status != "OK":
+            raise SourceError("La búsqueda IMAP falló.")
+        ids = (data[0] or b"").split()[-cfg.max_messages:]
+        for mid in reversed(ids):  # más recientes primero
+            status, parts = conn.fetch(mid, "(BODY.PEEK[])")
+            raw = next((p[1] for p in parts or [] if isinstance(p, tuple)), None)
+            if status != "OK" or raw is None:
+                scan.skipped += 1
+                continue
+            msg = email.message_from_bytes(raw, policy=default_policy)
+            scan.messages += 1
+            sender = str(msg.get("From", "")).lower()
+            if senders and not any(s in sender for s in senders):
+                scan.skipped += 1
+                continue
+            jobs = parse_html(_html_of(msg), cfg.extra_link_patterns)
+            if not jobs:
+                scan.skipped += 1
+            scan.jobs.extend(jobs)
+    finally:
+        with contextlib.suppress(Exception):
+            conn.logout()
+    return scan
+
+
+def unique_jobs(jobs: list[AlertJob]) -> Iterator[AlertJob]:
+    seen: set[str] = set()
+    for j in jobs:
+        if j.url not in seen:
+            seen.add(j.url)
+            yield j

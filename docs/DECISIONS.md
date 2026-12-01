@@ -326,3 +326,12 @@ PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor local ni puertos, 
 - 36 tests nuevos (478 en total). Los de vistas usan servicios reales sobre SQLite en memoria; el LLM, la red, Chromium y el doctor se sustituyen sobre `Backend`. Los atajos de teclado solo se disparan con la ventana activa (`waitUntil(isActiveWindow)`; `qtbot.waitActive` es un gestor de contexto, sin `with` no espera).
 - Un test del flujo completo encontró un bug real (el botón «Marcar como lista» se reactivaba tras calcularse); corregido.
 - `ruff`: `E501` desactivado solo en `src/jobhunter/ui/**` y `tests/test_ui_*.py` (textos de interfaz en español); `ruff format` sigue sin aplicarse al repo.
+
+## 2026-12-01 · Fase 8.1 (alertas de empleo por IMAP)
+
+- **Solo lectura e idempotente**: `imaplib` (stdlib, sin dependencias nuevas), `SELECT readonly`, `BODY.PEEK[]` (no marca como leído) y ningún `STORE/COPY/EXPUNGE`. Reejecutar no duplica: `external_id` = hash del enlace canónico y el alta pasa por `Collector.upsert` (`add_manual_batch`, una sola fila en `runs` por importación).
+- **Sin scrapear**: el título, la empresa, el enlace y la ubicación salen del HTML del propio correo; **no se abre ningún enlace**. LinkedIn se canonicaliza a `/jobs/view/{id}` e InfoJobs a `…/of-i{hash}` (sin parámetros de seguimiento). Otras webs: `mail_alerts.extra_link_patterns` (regex).
+- **Limitación aceptada**: el correo solo trae un resumen, así que la descripción es un texto mínimo («Oferta recibida en una alerta de email…») y la oferta se puntúa por título/ubicación; para analizarla a fondo se pega el texto con `jobs add --text`.
+- **Credenciales** en `.env` (`JOBHUNTER_IMAP_USER`, `JOBHUNTER_IMAP_PASSWORD`, `SecretStr`; contraseña de aplicación). **Privacidad**: los logs solo llevan contadores; los errores IMAP se reescriben sin el texto del servidor (podría incluir el usuario).
+- **Integración**: `jobs import-mail` (CLI, ignora `enabled`), «Importar alertas del correo» en Fuentes y paso previo de `search_now` si `mail_alerts.enabled` (un fallo del buzón es una nota, no aborta la búsqueda).
+

@@ -68,3 +68,16 @@ letter:
 tracking:
   # Candidatura en `applied` sin novedades durante N días → aviso en la app.
   stale_applied_days: 10
+
+mail_alerts:
+  # Lee (solo lectura, sin marcar como leído) mis propias alertas de empleo por IMAP y las
+  # da de alta en la fuente Manual. No se abre ningún enlace ni se scrapea ninguna web.
+  # Credenciales en .env: JOBHUNTER_IMAP_USER y JOBHUNTER_IMAP_PASSWORD (contraseña de aplicación).
+  enabled: false
+  host: "imap.gmail.com"
+  port: 993
+  folder: "JobAlerts"             # carpeta o etiqueta donde llegan las alertas
+  senders: [linkedin.com, infojobs.net]   # solo remitentes que contengan estos textos
+  lookback_days: 14
+  max_messages: 100
+  # extra_link_patterns: ['tecnoempleo\.com/.*-rf-']   # regex de enlaces de oferta de otras webs
