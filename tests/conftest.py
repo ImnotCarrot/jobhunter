@@ -130,3 +130,46 @@ def sqlite_sessionmaker():
     Base.metadata.create_all(engine)
     yield make_sessionmaker(engine)
     engine.dispose()
+
+
+# --------------------------------------------------------------------------- CV (Fase 5)
+
+EXAMPLE_CV = ROOT / "tests" / "fixtures" / "master_cv.example.yaml"
+
+
+def chromium_available() -> bool:
+    """True si Playwright puede abrir Chromium (los tests de render se saltan si no)."""
+    try:
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as p:
+            p.chromium.launch(headless=True).close()
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+@pytest.fixture(scope="session")
+def aliases():
+    from jobhunter.cv.aliases import TechAliases
+
+    return TechAliases.load()
+
+
+def load_example_cv(aliases, mutate=None):
+    """CV maestro ficticio de ejemplo (opcionalmente modificado) + facts."""
+    import yaml
+
+    from jobhunter.cv.facts import build_facts
+    from jobhunter.cv.schema import parse_master_cv
+
+    data = yaml.safe_load(EXAMPLE_CV.read_text(encoding="utf-8"))
+    if mutate:
+        mutate(data)
+    cv = parse_master_cv(data, aliases)
+    return cv, build_facts(cv, aliases)
+
+
+@pytest.fixture
+def example_cv(aliases):
+    return load_example_cv(aliases)
