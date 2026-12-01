@@ -166,3 +166,66 @@ def source_summary(s: Session) -> dict[str, dict[str, object]]:
 def new_since(since: str | None) -> datetime:
     """`--new` sin `--since` = últimas 24 h."""
     return utcnow() - parse_since(since or "24h")
+
+
+# --------------------------------------------------------------------------- vistas para la UI
+
+
+@dataclass(frozen=True)
+class RunRow:
+    id: int
+    source: str
+    started_at: datetime | None
+    finished_at: datetime | None
+    status: str
+    fetched: int
+    new: int
+    updated: int
+    errors: list[str]
+
+    @classmethod
+    def from_run(cls, r: Run) -> RunRow:
+        errs = []
+        for e in r.errors or []:
+            if isinstance(e, dict):
+                scope = f"[{e['scope']}] " if e.get("scope") else ""
+                errs.append(f"{scope}{e.get('error', e)}")
+            else:
+                errs.append(str(e))
+        return cls(r.id, r.source, _utc(r.started_at), _utc(r.finished_at), r.status or "?",
+                   r.fetched or 0, r.new or 0, r.updated or 0, errs)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class SourceRow:
+    name: str
+    enabled: bool
+    active_jobs: int
+    last_run: RunRow | None
+
+
+def _utc(dt: datetime | None) -> datetime | None:
+    from datetime import UTC
+
+    return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
+
+
+def runs_overview(sf: sessionmaker[Session], limit: int = 50) -> list[RunRow]:
+    with sf() as s:
+        return [RunRow.from_run(r) for r in list_runs(s, limit)]
+
+
+def sources_overview(sf: sessionmaker[Session], app_cfg: AppConfig) -> list[SourceRow]:
+    """Fuentes activadas en la config + las que tienen datos, con su última ejecución."""
+    enabled = set(app_cfg.collection.enabled_sources)
+    with sf() as s:
+        summary = source_summary(s)
+        names = sorted(enabled | set(summary))
+        return [
+            SourceRow(
+                n, n in enabled, int(summary.get(n, {}).get("active", 0)),  # type: ignore[arg-type]
+                RunRow.from_run(summary[n]["last_run"])  # type: ignore[arg-type]
+                if "last_run" in summary.get(n, {}) else None,
+            )  # fmt: skip
+            for n in names
+        ]
