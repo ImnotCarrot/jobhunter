@@ -1,0 +1,231 @@
+"""Ajustes: diagnóstico (`doctor`), modelo activo y editor del perfil."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from PySide6.QtWidgets import (
+    QComboBox,
+    QGroupBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from jobhunter.config import ConfigError, ProfileConfig
+from jobhunter.ui.common import AppContext, debounce, error_box, heading
+from jobhunter.ui.widgets.profile_form import ProfileForm
+
+STATUS_TEXT = {"ok": "✓ Correcto", "warn": "⚠ Aviso", "fail": "✗ Error", "skip": "– Omitido"}
+
+
+class SettingsView(QWidget):
+    def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.ctx = ctx
+        lay = QVBoxLayout(self)
+        lay.addWidget(heading("Ajustes y diagnóstico"))
+        self.tabs = QTabWidget()
+        lay.addWidget(self.tabs, 1)
+        self.tabs.addTab(self._build_doctor(), "&Diagnóstico y modelo")
+        self.tabs.addTab(self._build_profile(), "&Perfil de búsqueda")
+
+    # ------------------------------------------------------------------ doctor + modelo
+    def _build_doctor(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        row = QHBoxLayout()
+        self.b_doctor = QPushButton("&Volver a comprobar")
+        self.b_doctor.clicked.connect(self.run_doctor)
+        self.doctor_status = QLabel("Sin comprobar todavía.")
+        row.addWidget(self.b_doctor)
+        row.addWidget(self.doctor_status, 1)
+        v.addLayout(row)
+        self.doctor = QTableWidget(0, 4)
+        self.doctor.setHorizontalHeaderLabels(["Comprobación", "Resultado", "Detalle", "Qué hacer"])
+        self.doctor.setAccessibleName("Resultado del diagnóstico")
+        self.doctor.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.doctor.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.doctor.setAlternatingRowColors(True)
+        self.doctor.setWordWrap(True)
+        self.doctor.verticalHeader().setVisible(False)
+        h = self.doctor.horizontalHeader()
+        h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        h.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        v.addWidget(self.doctor, 1)
+
+        box = QGroupBox("Modelo de generación activo")
+        bl = QHBoxLayout(box)
+        self.model_combo = QComboBox()
+        self.model_combo.setAccessibleName("Modelo de generación")
+        self.model_combo.setEditable(False)
+        self.model_combo.setMinimumWidth(260)
+        self.b_models = QPushButton("&Cargar modelos de Ollama")
+        self.b_models.clicked.connect(self.load_models)
+        self.b_use_model = QPushButton("&Usar este modelo")
+        self.b_use_model.clicked.connect(self.use_model)
+        self.model_label = QLabel()
+        bl.addWidget(self.model_combo)
+        bl.addWidget(self.b_models)
+        bl.addWidget(self.b_use_model)
+        bl.addWidget(self.model_label, 1)
+        v.addWidget(box)
+        self._show_current_model()
+        return w
+
+    def _show_current_model(self) -> None:
+        cur = self.ctx.backend.app_cfg.llm.generation_model or "(sin configurar)"
+        self.model_label.setText(f"Actual: {cur}")
+        if self.model_combo.findText(cur) < 0 and cur != "(sin configurar)":
+            self.model_combo.addItem(cur)
+        self.model_combo.setCurrentIndex(max(self.model_combo.findText(cur), 0))
+
+    def run_doctor(self) -> None:
+        be = self.ctx.backend
+        self.b_doctor.setEnabled(False)
+        self.doctor_status.setText("Comprobando…")
+
+        def done(results: list[Any]) -> None:
+            self.b_doctor.setEnabled(True)
+            self.doctor.setRowCount(len(results))
+            for i, r in enumerate(results):
+                vals = [r.name, STATUS_TEXT.get(r.status.value, r.status.value), r.detail, r.fix]
+                for j, val in enumerate(vals):
+                    self.doctor.setItem(i, j, QTableWidgetItem(val))
+            self.doctor.resizeRowsToContents()
+            fails = sum(r.status.value == "fail" for r in results)
+            warns = sum(r.status.value == "warn" for r in results)
+            self.doctor_status.setText(
+                f"✗ {fails} error(es), {warns} aviso(s)" if fails else f"✓ Todo correcto ({warns} aviso(s))")
+
+        def failed(err: str) -> None:
+            self.b_doctor.setEnabled(True)
+            self.doctor_status.setText(f"✗ No se pudo ejecutar el diagnóstico: {err}")
+
+        self.ctx.run("Diagnóstico", lambda p: be.run_doctor(p), on_done=done, on_error=failed)
+
+    def load_models(self) -> None:
+        be = self.ctx.backend
+        self.b_models.setEnabled(False)
+
+        def done(models: list[Any]) -> None:
+            self.b_models.setEnabled(True)
+            cur = be.app_cfg.llm.generation_model
+            self.model_combo.clear()
+            for m in models:
+                if m.generates:
+                    self.model_combo.addItem(f"{m.name}", m.name)
+            i = self.model_combo.findData(cur)
+            self.model_combo.setCurrentIndex(max(i, 0))
+            self.model_label.setText(f"{self.model_combo.count()} modelo(s) de generación instalado(s)")
+
+        def failed(err: str) -> None:
+            self.b_models.setEnabled(True)
+            self.model_label.setText(f"✗ {err}")
+
+        self.ctx.run("Modelos de Ollama", lambda p: be.list_models(p), on_done=done, on_error=failed)
+
+    def use_model(self) -> None:
+        name = self.model_combo.currentData() or self.model_combo.currentText()
+        try:
+            self.ctx.backend.set_generation_model(name)
+        except ConfigError as exc:
+            error_box(self, "Modelo", str(exc))
+            return
+        self._show_current_model()
+        self.ctx.bus.configChanged.emit()
+        self.ctx.bus.message.emit(f"Modelo activo: {name}", 5000)
+
+    # ------------------------------------------------------------------ perfil
+    def _build_profile(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.profile_tabs = QTabWidget()
+        self.form = ProfileForm(ProfileConfig)
+        self.yaml = QPlainTextEdit()
+        self.yaml.setAccessibleName("YAML del perfil")
+        self.yaml_status = QLabel()
+        yw = QWidget()
+        yl = QVBoxLayout(yw)
+        yl.addWidget(self.yaml, 1)
+        yl.addWidget(self.yaml_status)
+        self.profile_tabs.addTab(self.form, "&Formulario")
+        self.profile_tabs.addTab(yw, "&YAML")
+        v.addWidget(self.profile_tabs, 1)
+        row = QHBoxLayout()
+        self.profile_msg = QLabel()
+        self.b_reload = QPushButton("&Descartar cambios")
+        self.b_reload.clicked.connect(self.load_profile)
+        self.b_save = QPushButton("&Guardar perfil")
+        self.b_save.clicked.connect(self.save_profile)
+        row.addWidget(self.profile_msg, 1)
+        row.addWidget(self.b_reload)
+        row.addWidget(self.b_save)
+        v.addLayout(row)
+        self._yaml_timer = debounce(self, 500, self._check_yaml)
+        self.yaml.textChanged.connect(self._yaml_timer.start)
+        self.profile_tabs.currentChanged.connect(self._sync_tabs)
+        self._last_tab = 0
+        return w
+
+    def load_profile(self) -> None:
+        be = self.ctx.backend
+        try:
+            self.form.set_data(be.load_profile().model_dump())
+        except ConfigError as exc:
+            self.profile_msg.setText(f"El perfil actual no es válido: {exc}")
+        self.yaml.setPlainText(be.profile_text())
+        self.profile_msg.setText("")
+        self._check_yaml()
+
+    def _check_yaml(self) -> None:
+        try:
+            self.ctx.backend.check_profile_text(self.yaml.toPlainText())
+            self.yaml_status.setText("✓ YAML válido")
+        except ConfigError as exc:
+            self.yaml_status.setText(f"✗ {exc}")
+
+    def _sync_tabs(self, idx: int) -> None:
+        """Al cambiar de pestaña se pasa lo editado: formulario → YAML (guardando) o YAML → formulario."""
+        prev, self._last_tab = self._last_tab, idx
+        if prev == idx:
+            return
+        be = self.ctx.backend
+        if prev == 1 and idx == 0:  # YAML → formulario
+            try:
+                cfg = be.check_profile_text(self.yaml.toPlainText())
+            except ConfigError:
+                self.profile_msg.setText("El YAML tiene errores: el formulario muestra el último perfil guardado.")
+                return
+            self.form.set_data(cfg.model_dump())
+
+    def save_profile(self) -> None:
+        be = self.ctx.backend
+        try:
+            if self.profile_tabs.currentIndex() == 0:
+                be.save_profile_data(self.form.get_data())
+            else:
+                be.save_profile_text(self.yaml.toPlainText())
+        except ConfigError as exc:
+            self.profile_msg.setText("✗ No se guardó (hay errores).")
+            error_box(self, "Perfil no válido", str(exc))
+            return
+        self.load_profile()
+        self.profile_msg.setText("✓ Perfil guardado. Ejecuta «Buscar ahora» para reclasificar.")
+        self.ctx.bus.configChanged.emit()
+        self.ctx.bus.message.emit("Perfil guardado", 4000)
+
+    def showEvent(self, event: Any) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not self.yaml.toPlainText():
+            self.load_profile()
+

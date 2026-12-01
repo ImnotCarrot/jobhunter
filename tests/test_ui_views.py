@@ -1,0 +1,504 @@
+"""Vistas Qt con servicios reales sobre BD en memoria; lo pesado (LLM, red, Chromium) mockeado."""
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+from conftest import make_pdf
+from PySide6.QtCore import Qt
+
+from jobhunter.cv.validate import ValidationReport, Violation
+from jobhunter.db.models import Application, ApplicationState, Document, DocumentKind
+from jobhunter.services.jobs import ManualAddResult, RunRow, SourceRow
+from jobhunter.ui.main_window import MainWindow
+from jobhunter.ui.views.applications import ApplicationsView
+from jobhunter.ui.views.documents import DocumentsView
+from jobhunter.ui.views.inbox import InboxView
+from jobhunter.ui.views.job_detail import JobDetailView
+from jobhunter.ui.views.settings import SettingsView
+from jobhunter.ui.views.sources import ManualOfferDialog, SourcesView
+
+
+def activate(env, w) -> None:
+    """Los atajos de teclado solo se disparan con la ventana activa."""
+    w.show()
+    w.activateWindow()
+    env.qtbot.waitUntil(w.isActiveWindow, timeout=3000)
+
+
+def wait_idle(env) -> None:
+    env.qtbot.waitUntil(lambda: not env.ctx.runner.busy, timeout=8000)
+
+
+def titles(view: InboxView) -> list[str]:
+    return [r.title for r in view.model.rows]
+
+
+def fake_docs(env, monkeypatch) -> list[str]:
+    """CV y carta falsos: escriben PDF reales y filas en `documents`."""
+    calls: list[str] = []
+
+    def add_doc(job_id: int, kind: DocumentKind, name: str) -> int:
+        pdf = env.data_dir / "output" / str(job_id) / name
+        make_pdf(pdf, name)
+        with env.sf() as s:
+            from sqlalchemy import func, select
+
+            v = s.scalar(select(func.max(Document.version)).where(
+                Document.job_id == job_id, Document.kind == kind)) or 0  # fmt: skip
+            s.add(Document(job_id=job_id, kind=kind, version=v + 1, path_pdf=str(pdf),
+                           validator_report={"ok": True, "errors": [], "warnings": []}))  # fmt: skip
+            s.commit()
+        return v + 1
+
+    def tailor_cv(job_id, *, mode, lang, instructions, progress=None):
+        calls.append(f"cv:{job_id}:{mode}:{lang}:{instructions}")
+        progress and progress("Generando el PDF…")
+        return SimpleNamespace(exported=True, version=add_doc(job_id, DocumentKind.CV, "cv.pdf"),
+                               report=ValidationReport())  # fmt: skip
+
+    def generate_letter(job_id, *, mode, lang, note, progress=None):
+        calls.append(f"letter:{job_id}:{note}")
+        return SimpleNamespace(exported=True,
+                               version=add_doc(job_id, DocumentKind.LETTER, "letter.pdf"),
+                               report=ValidationReport())  # fmt: skip
+
+    monkeypatch.setattr(env.backend, "tailor_cv", tailor_cv)
+    monkeypatch.setattr(env.backend, "generate_letter", generate_letter)
+    return calls
+
+
+# --------------------------------------------------------------------------- Bandeja
+
+
+def test_inbox_order_filters_and_counter(ui_env) -> None:
+    v = InboxView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.reload()
+    assert titles(v) == ["Junior Python Developer", "Backend Intern", "QA Trainee"]  # por score
+    assert "1 nueva(s) desde tu última sesión" in v.counter.text()
+    assert v.model.is_new(v.model.rows[0]) and not v.model.is_new(v.model.rows[1])
+
+    v.f_source.setCurrentIndex(v.f_source.findData("lever"))
+    assert titles(v) == ["Backend Intern"]
+    v.f_source.setCurrentIndex(0)
+    v.f_seniority.setCurrentIndex(v.f_seniority.findData("junior"))
+    v.f_date.setCurrentIndex(v.f_date.findData(7))  # combinados: junior + últimos 7 días
+    assert titles(v) == ["Junior Python Developer"]
+    v.f_date.setCurrentIndex(0)
+    v.f_seniority.setCurrentIndex(0)
+    v.f_remote.setCurrentIndex(v.f_remote.findData("onsite"))
+    assert titles(v) == ["QA Trainee"]
+    v.f_remote.setCurrentIndex(0)
+    v.f_company.setText("glob")
+    ui_env.qtbot.waitUntil(lambda: titles(v) == ["Backend Intern"], timeout=2000)
+
+
+def test_inbox_quick_actions_and_keyboard(ui_env) -> None:
+    v = InboxView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    activate(ui_env, v)
+    v.reload()
+    v.table.selectRow(0)
+    opened: list[int] = []
+    v.jobActivated.connect(opened.append)
+
+    v.b_interest.click()
+    assert [r.state for r in v.model.rows][0] == "interesting"
+    v.b_like.click()
+    assert v.model.rows[0].feedback == "like"
+
+    v.table.setFocus()
+    v.table.selectRow(1)
+    ui_env.qtbot.keyClick(v.table, Qt.Key.Key_D)  # atajo: descartar
+    assert "Backend Intern" not in titles(v)  # las descartadas salen de la bandeja
+    v.table.selectRow(0)
+    ui_env.qtbot.keyClick(v.table, Qt.Key.Key_K)  # atajo: dislike → oculta
+    assert "Junior Python Developer" not in titles(v)
+    v.table.selectRow(0)
+    ui_env.qtbot.keyClick(v.table, Qt.Key.Key_Return)
+    assert opened == [3]
+    with ui_env.sf() as s:
+        states = {a.job_id: a.state for a in s.query(Application)}
+    assert states == {1: ApplicationState.INTERESTING, 2: ApplicationState.DISCARDED}
+
+
+# --------------------------------------------------------------------------- Detalle
+
+
+def test_detail_shows_breakdown_notes_and_opens_link(ui_env, monkeypatch) -> None:
+    v = JobDetailView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.load(1)
+    assert "Junior Python Developer" in v.title.text()
+    assert "Buscamos junior" in v.desc.toPlainText()
+    score = v.score.toPlainText()
+    assert "Lo cubres" in score and "Python" in score and "Te falta" in score and "AWS" in score
+    assert "Cubres 2/3" in score
+
+    opened: list[str] = []
+    monkeypatch.setattr("jobhunter.ui.views.job_detail.open_url", lambda u: opened.append(u) or True)
+    v.b_link.click()
+    assert opened == ["https://example.com/1"]
+
+    v.notes.setPlainText("Hablar con Ana")
+    ui_env.qtbot.waitUntil(lambda: ui_env.backend.job_detail(1).notes == "Hablar con Ana",
+                           timeout=3000)  # guardado diferido
+    v.state.setCurrentIndex(v.state.findData("interesting"))
+    v.state.activated.emit(v.state.currentIndex())
+    assert ui_env.backend.job_detail(1).state == "interesting"
+
+
+# --------------------------------------------------------------------------- flujo completo
+
+
+def test_full_flow_new_job_cv_letter_review_ready(ui_env, monkeypatch) -> None:
+    calls = fake_docs(ui_env, monkeypatch)
+    w = MainWindow(ui_env.ctx)
+    ui_env.qtbot.addWidget(w)
+    activate(ui_env, w)
+    # 1. oferta nueva en la bandeja → ficha
+    w.inbox.table.selectRow(0)
+    ui_env.qtbot.keyClick(w.inbox.table, Qt.Key.Key_Return)
+    assert w.stack.currentWidget() is w.detail and w.detail.job_id == 1
+    assert not w.detail.b_ready.isEnabled()  # sin documentos no se puede marcar lista
+
+    # 2. generar CV (modo full, español, con indicación) en el worker
+    w.detail.mode.setCurrentIndex(w.detail.mode.findData("full"))
+    w.detail.lang.setCurrentIndex(w.detail.lang.findData("es"))
+    w.detail.hint.setText("más breve")
+    w.detail.b_cv.click()
+    assert ui_env.ctx.runner.busy  # no bloquea: la tarea va al worker
+    wait_idle(ui_env)
+    assert calls[0] == "cv:1:full:es:más breve"
+    assert ui_env.backend.job_detail(1).state == "preparing"
+    assert not w.detail.b_ready.isEnabled()  # aún falta la carta
+
+    # 3. generar carta
+    w.detail.b_letter.click()
+    wait_idle(ui_env)
+    assert calls[1] == "letter:1:más breve"
+    assert w.detail.b_ready.isEnabled()
+
+    # 4. revisar en Documentos (los PDF se cargan en el visor nativo)
+    w.detail.b_docs.click()
+    assert w.stack.currentWidget() is w.documents
+    assert w.documents.cv_pdf.page_count == 1 and w.documents.letter_pdf.page_count == 1
+    assert "informe" in w.documents.cv_report_box.summary.text().lower()  # el doble no escribe report.json
+
+    # 5. marcar como lista sin tocar la terminal
+    w.documents.b_ready.click()
+    assert ui_env.backend.job_detail(1).state == "ready"
+    w.nav.setCurrentRow(3)
+    assert [r.state for r in w.applications.model.rows] == ["ready"]
+
+
+# --------------------------------------------------------------------------- Documentos
+
+
+class FakeEditor:
+    def __init__(self) -> None:
+        self.checked: list[tuple[str, str]] = []
+
+    def texts(self):
+        return [("summary", "summary", "Resumen original"),
+                ("experience[e].bullets[b1]", "bullet", "Hice una API")]  # fmt: skip
+
+    def check(self, path, text):
+        self.checked.append((path, text))
+        if "Kubernetes" in text:
+            return [Violation("tech", path, text, "Kubernetes no está en tu CV", "error")]
+        return []
+
+
+def test_documents_live_revalidation_and_exports(ui_env, monkeypatch) -> None:
+    fake_docs(ui_env, monkeypatch)
+    be, ctx = ui_env.backend, ui_env.ctx
+    for kind, name in ((DocumentKind.CV, "cv.pdf"), (DocumentKind.LETTER, "letter.pdf")):
+        make_pdf(ui_env.data_dir / "output" / "1" / name)
+        with ui_env.sf() as s:
+            s.add(Document(job_id=1, kind=kind, version=1, path_pdf="x.pdf",
+                           validator_report={"ok": True}))  # fmt: skip
+            s.commit()
+    editor = FakeEditor()
+    saved: list[str] = []
+    exported: list[tuple[str, dict]] = []
+    monkeypatch.setattr(be, "open_cv_editor", lambda jid: editor)
+    monkeypatch.setattr(be, "letter_text", lambda jid: "Hola,\n\nUn párrafo.\n\nSaludos")
+    monkeypatch.setattr(be, "letter_checker", lambda jid: (
+        lambda text: ValidationReport([Violation("cliche", "letter", "apasionado", "cliché",
+                                                 "warning")] if "apasionado" in text else [])))  # fmt: skip
+    monkeypatch.setattr(be, "save_letter_text", lambda jid, t: saved.append(t))
+    monkeypatch.setattr(be, "export_manual_cv", lambda ed, edits, p=None: (
+        exported.append(("cv", edits))
+        or SimpleNamespace(version=2, report=ValidationReport())))  # fmt: skip
+    monkeypatch.setattr(be, "export_letter", lambda jid, p=None: SimpleNamespace(
+        version=2, report=ValidationReport()))
+
+    v = DocumentsView(ctx)
+    ui_env.qtbot.addWidget(v)
+    v.load(1)
+    assert v.cv_list.count() == 2
+
+    # edición del CV: aviso en vivo (no bloquea) y exportación con lo editado
+    v.cv_list.setCurrentRow(1)
+    v.cv_text.setPlainText("Hice una API con Kubernetes")
+    ui_env.qtbot.waitUntil(lambda: v.cv_live.topLevelItemCount() == 1, timeout=3000)
+    assert v.cv_live.severities() == ["warning"]  # en tu texto es aviso, no error
+    v.b_export_cv.click()
+    wait_idle(ui_env)
+    assert exported == [("cv", {"experience[e].bullets[b1]": "Hice una API con Kubernetes"})]
+
+    # carta: revalidación en vivo y exportación
+    v.letter_text.setPlainText("Hola,\n\nSoy apasionado.\n\nSaludos")
+    ui_env.qtbot.waitUntil(lambda: v.letter_live.topLevelItemCount() == 1, timeout=3000)
+    assert "1 aviso" in v.letter_words.text()
+    v.b_export_letter.click()
+    wait_idle(ui_env)
+    assert saved == ["Hola,\n\nSoy apasionado.\n\nSaludos"]
+
+
+def test_documents_regenerate_with_hint(ui_env, monkeypatch) -> None:
+    calls = fake_docs(ui_env, monkeypatch)
+    v = DocumentsView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.load(1)  # aún sin documentos: el visor muestra el aviso y la regeneración funciona
+    assert v.cv_pdf.page_count == 0
+    v.hint.setText("destaca PlayMatch")
+    v.b_regen_cv.click()
+    v.b_regen_letter.click()
+    wait_idle(ui_env)
+    assert calls == ["cv:1:light:None:destaca PlayMatch", "letter:1:destaca PlayMatch"]
+    v.load(1)
+    assert v.cv_pdf.page_count == 1
+
+
+# --------------------------------------------------------------------------- Candidaturas
+
+
+def test_applications_table_kanban_stale_and_move(ui_env, monkeypatch) -> None:
+    be = ui_env.backend
+    be.set_state(1, "applied")
+    be.set_state(2, "interview")
+    old = datetime.now(UTC) - timedelta(days=30)
+    with ui_env.sf() as s:  # la candidatura enviada lleva 30 días sin novedades
+        s.query(Application).filter_by(job_id=1).one().updated_at = old
+        s.commit()
+    errors: list[str] = []
+    monkeypatch.setattr("jobhunter.ui.views.applications.error_box",
+                        lambda parent, title, text: errors.append(text))
+
+    v = ApplicationsView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.show()
+    v.refresh()
+    by_job = {r.job_id: r for r in v.model.rows}
+    assert by_job[1].stale and not by_job[2].stale
+    assert v.alert.isVisible() and "1 candidatura" in v.alert.text()
+    stale_row = [r.job_id for r in v.model.rows].index(1)
+    bg = v.model.data(v.model.index(stale_row, 0), Qt.ItemDataRole.BackgroundRole)
+    assert bg is not None  # fila resaltada
+
+    v.b_toggle.setChecked(True)  # Kanban
+    assert v.columns["applied"].count() == 1 and v.columns["interview"].count() == 1
+    assert "sin novedades" in v.columns["applied"].item(0).text()
+
+    v._move(2, "offer")  # soltar una tarjeta en otra columna
+    assert be.job_detail(2).state == "offer" and v.columns["offer"].count() == 1
+    v._move(2, "ready")  # «lista» sin CV ni carta: se rechaza y se avisa
+    assert errors and "Falta" in errors[0] and be.job_detail(2).state == "offer"
+
+
+# --------------------------------------------------------------------------- Fuentes
+
+
+def test_sources_search_now_and_manual_dialog(ui_env, monkeypatch) -> None:
+    be, ctx = ui_env.backend, ui_env.ctx
+    now = datetime.now(UTC)
+    run = RunRow(1, "greenhouse", now, now, "partial", 10, 2, 0, ["[acme] timeout"])
+    monkeypatch.setattr(be, "sources_overview", lambda: [SourceRow("greenhouse", True, 5, run)])
+    monkeypatch.setattr(be, "runs", lambda limit=50: [run])
+    searched: list[int] = []
+    monkeypatch.setattr(be, "search_now", lambda progress=None: (
+        searched.append(1), progress and progress("Fuente 1/1: greenhouse…"),
+        SimpleNamespace(new=3, analyzed=2, scored=9, failed=["remoteok"]))[-1])
+    messages: list[str] = []
+    ctx.bus.message.connect(lambda text, ms: messages.append(text))
+    changed: list[int] = []
+    ctx.bus.jobsChanged.connect(lambda: changed.append(1))
+
+    v = SourcesView(ctx)
+    ui_env.qtbot.addWidget(v)
+    v.refresh()
+    assert v.sources.item(0, 0).text() == "greenhouse" and "parcial" in v.sources.item(0, 4).text()
+    v.runs.selectRow(0)
+    assert "timeout" in v.errors.toPlainText()
+
+    v.b_search.click()  # «Buscar ahora» corre en el worker
+    assert ctx.runner.busy
+    wait_idle(ui_env)
+    assert searched == [1] and changed
+    assert any("3 nueva(s)" in m and "remoteok" in m for m in messages)
+
+    # alta manual: la URL no se puede descargar → se vuelve a pedir pegando el texto
+    from jobhunter.sources.manual import ManualNeedsText
+
+    attempts: list[dict] = []
+
+    def add_manual(*, progress=None, **kw):
+        attempts.append(kw)
+        if not kw["text"]:
+            raise ManualNeedsText("Pega el texto de la oferta")
+        return ManualAddResult(9, "new", "Dev", "Acme", "junior", "", "")
+
+    monkeypatch.setattr(be, "add_manual", add_manual)
+
+    def fake_exec(self):
+        self.text.setPlainText("Texto pegado de la oferta")
+        return ManualOfferDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(ManualOfferDialog, "exec", fake_exec)
+    v._submit_manual({"url": "https://linkedin.com/x", "text": "", "title": "", "company": ""})
+    wait_idle(ui_env)
+    ui_env.qtbot.waitUntil(lambda: len(attempts) == 2, timeout=3000)
+    wait_idle(ui_env)
+    assert attempts[1]["text"] == "Texto pegado de la oferta"
+    assert any("Añadida: #9" in m for m in messages)
+
+
+def test_manual_dialog_requires_url_or_text(qtbot) -> None:
+    d = ManualOfferDialog()
+    qtbot.addWidget(d)
+    d.accept()
+    assert d.result() != d.DialogCode.Accepted and "Indica una URL" in d.hint.text()
+    d.text.setPlainText("oferta")
+    d.accept()
+    assert d.result() == d.DialogCode.Accepted
+
+
+# --------------------------------------------------------------------------- Ajustes
+
+
+def test_settings_doctor_model_and_profile(ui_env, monkeypatch) -> None:
+    from jobhunter.config import load_app_config, load_profile
+    from jobhunter.doctor import CheckResult, Status
+    from jobhunter.services.settings import ModelInfo
+
+    be, ctx = ui_env.backend, ui_env.ctx
+    results = [CheckResult("Ollama", Status.OK, "responde"),
+               CheckResult("GPU", Status.WARN, "parcial", "Actualiza el driver")]  # fmt: skip
+    monkeypatch.setattr(be, "run_doctor", lambda progress=None: results)
+    monkeypatch.setattr(be, "list_models", lambda progress=None: [
+        ModelInfo("qwen-test:7b", 4.0, ["completion"]), ModelInfo("embed:latest", 1.0, ["embedding"])])
+
+    v = SettingsView(ctx)
+    ui_env.qtbot.addWidget(v)
+    v.show()
+    v.b_doctor.click()
+    ui_env.qtbot.waitUntil(lambda: v.doctor.rowCount() == 2, timeout=5000)
+    assert v.doctor.item(1, 1).text().startswith("⚠") and v.doctor.item(1, 3).text() == "Actualiza el driver"
+    assert "1 aviso" in v.doctor_status.text()
+
+    v.b_models.click()
+    ui_env.qtbot.waitUntil(lambda: v.model_combo.count() == 1, timeout=5000)  # solo generación
+    v.use_model()
+    assert load_app_config(ui_env.paths.app_yaml).llm.generation_model == "qwen-test:7b"
+    assert be.app_cfg.llm.generation_model == "qwen-test:7b"
+
+    # perfil: formulario → guardar → fichero válido con el cambio
+    v.load_profile()
+    data = v.form.get_data()
+    assert "roles_include" in data["search"]
+    v.form.set_data({"search": {"roles_include": ["backend", "python"], "max_years_required": 2,
+                                "work_modes_ok": ["remote"]}})  # fmt: skip
+    v.profile_tabs.setCurrentIndex(0)
+    v.save_profile()
+    prof = load_profile(ui_env.paths.profile_yaml)
+    assert prof.search.roles_include == ["backend", "python"] and prof.search.max_years_required == 2
+    assert prof.search.work_modes_ok == ["remote"]
+
+    # YAML inválido: aviso en vivo y no se guarda
+    v.profile_tabs.setCurrentIndex(1)
+    v.yaml.setPlainText("search: [")
+    ui_env.qtbot.waitUntil(lambda: "YAML inválido" in v.yaml_status.text(), timeout=3000)
+    errors: list[str] = []
+    monkeypatch.setattr("jobhunter.ui.views.settings.error_box", lambda p, t, m: errors.append(m))
+    v.save_profile()
+    assert errors and load_profile(ui_env.paths.profile_yaml).search.max_years_required == 2
+
+
+# --------------------------------------------------------------------------- accesibilidad
+
+
+def test_keyboard_navigation_and_focus(ui_env) -> None:
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    w = MainWindow(ui_env.ctx)
+    ui_env.qtbot.addWidget(w)
+    activate(ui_env, w)
+    for i, page in enumerate((w.inbox, w.detail, w.documents, w.applications, w.sources,
+                              w.settings)):  # fmt: skip
+        ui_env.qtbot.keyClick(w, Qt.Key(Qt.Key.Key_1 + i), Qt.KeyboardModifier.ControlModifier)
+        assert w.stack.currentWidget() is page, f"Ctrl+{i + 1}"
+
+    # todos los botones y campos son alcanzables con Tab y tienen nombre accesible o texto
+    for btn in w.findChildren(QPushButton):
+        assert btn.focusPolicy() & Qt.FocusPolicy.TabFocus, btn.text()
+        assert btn.text() or btn.accessibleName()
+
+    ui_env.qtbot.keyClick(w, Qt.Key.Key_1, Qt.KeyboardModifier.ControlModifier)
+    w.inbox.f_source.setFocus()
+    seen = {QApplication.focusWidget()}
+    for _ in range(6):
+        ui_env.qtbot.keyClick(QApplication.focusWidget(), Qt.Key.Key_Tab)
+        seen.add(QApplication.focusWidget())
+    assert len(seen) >= 5  # Tab recorre filtros, tabla y botones
+
+    # F5 refresca y Ctrl+T abre el panel de tareas
+    ui_env.qtbot.keyClick(w, Qt.Key.Key_T, Qt.KeyboardModifier.ControlModifier)
+    assert w.dock.isVisible()
+
+
+def test_high_contrast_skips_stylesheet(qtbot, monkeypatch) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    from jobhunter.ui import app as ui_app
+
+    qapp = QApplication.instance()
+    monkeypatch.setattr(ui_app, "high_contrast", lambda: True)
+    qapp.setStyleSheet("")
+    ui_app.apply_style(qapp)
+    assert qapp.styleSheet() == ""
+    monkeypatch.setattr(ui_app, "high_contrast", lambda: False)
+    ui_app.apply_style(qapp)
+    assert "QPushButton:focus" in qapp.styleSheet()  # foco visible
+    qapp.setStyleSheet("")
+
+
+def test_profile_form_roundtrip(qtbot) -> None:
+    from jobhunter.config import ProfileConfig
+    from jobhunter.ui.widgets.profile_form import ProfileForm
+
+    f = ProfileForm(ProfileConfig)
+    qtbot.addWidget(f)
+    data = ProfileConfig().model_dump()
+    data["candidate"]["languages"] = [{"lang": "es", "level": "nativo"}]
+    data["search"]["min_salary_eur_year"] = 18000
+    f.set_data(data)
+    out = f.get_data()
+    assert out["candidate"]["languages"] == [{"lang": "es", "level": "nativo"}]
+    assert out["search"]["min_salary_eur_year"] == 18000
+    ProfileConfig.model_validate(out)  # lo que devuelve el formulario siempre valida
+
+
+def test_pdf_panel_loads_and_reloads(qtbot, tmp_path) -> None:
+    from jobhunter.ui.widgets.pdf_view import PdfPanel
+
+    p = PdfPanel("CV")
+    qtbot.addWidget(p)
+    assert not p.load(tmp_path / "nada.pdf") and p.page_count == 0
+    pdf = tmp_path / "cv.pdf"
+    make_pdf(pdf)
+    assert p.load(pdf) and p.page_count == 1
+    pdf.unlink()  # el visor no retiene el fichero (Windows): se puede borrar/regenerar
+    make_pdf(pdf, "otra")
+    assert p.load(pdf)

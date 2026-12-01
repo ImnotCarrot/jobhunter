@@ -51,6 +51,11 @@ extend-exclude = ["alembic/versions"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
+[tool.ruff.lint.per-file-ignores]
+# Textos de la interfaz en español: líneas largas aceptadas.
+"src/jobhunter/ui/**" = ["E501"]
+"tests/test_ui_*.py" = ["E501"]
+
 [tool.ruff.lint.isort]
 # La carpeta local alembic/ (migraciones) no es el paquete alembic.
 known-third-party = ["alembic"]

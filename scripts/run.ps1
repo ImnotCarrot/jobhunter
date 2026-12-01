@@ -1,15 +1,15 @@
-# Arranca la app web de JobHunter en http://127.0.0.1:8000 (solo local).
-# Uso: .\scripts\run.ps1 [-Port 8000]
-param([int]$Port = 8000)
+# Abre la aplicación de escritorio de JobHunter (Qt, Windows 11).
+# Uso: .\scripts\run.ps1
+# Smart App Control bloquea los .exe que genera uv: se lanza siempre con `python -m`.
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
-if (-not (Test-Path 'src/jobhunter/web/app.py')) {
-    Write-Host 'La interfaz web todavia no existe (llega en la Fase 7).' -ForegroundColor Yellow
+if (-not (Test-Path 'src/jobhunter/ui/app.py')) {
+    Write-Host 'No se encuentra la interfaz de escritorio (src/jobhunter/ui).' -ForegroundColor Yellow
     Write-Host 'Mientras tanto usa la CLI:  .\scripts\jh.ps1 --help'
     exit 1
 }
 
-uv run python -m uvicorn jobhunter.web.app:app --host 127.0.0.1 --port $Port
+uv run python -m jobhunter.ui
 exit $LASTEXITCODE
