@@ -502,3 +502,51 @@ def test_pdf_panel_loads_and_reloads(qtbot, tmp_path) -> None:
     pdf.unlink()  # el visor no retiene el fichero (Windows): se puede borrar/regenerar
     make_pdf(pdf, "otra")
     assert p.load(pdf)
+
+
+def test_new_counter_is_a_working_button_and_first_session_is_plain_text(ui_env) -> None:
+    v = InboxView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.show()
+    v.reload()
+    assert v.counter.isVisible() and v.counter.isEnabled() and not v.first_session.isVisible()
+    assert len(v.model.rows) == 3
+    v.counter.click()  # filtra por «desde la última sesión»
+    assert titles(v) == ["Junior Python Developer"]
+    v.counter.click()  # pulsar otra vez quita el filtro
+    assert len(v.model.rows) == 3
+
+    ui_env.ctx.last_session = None  # primera vez: no hay botón que no haga nada
+    v.reload()
+    assert v.first_session.isVisible() and not v.counter.isVisible()
+
+
+def test_progress_bar_only_visible_while_working(ui_env) -> None:
+    import threading
+
+    w = MainWindow(ui_env.ctx)
+    ui_env.qtbot.addWidget(w)
+    w.show()
+    assert not w.progress.isVisible()
+    gate = threading.Event()
+    ui_env.ctx.runner.submit("lenta", lambda p: gate.wait(5))
+    ui_env.qtbot.waitUntil(w.progress.isVisible, timeout=2000)
+    gate.set()
+    wait_idle(ui_env)
+    ui_env.qtbot.waitUntil(lambda: not w.progress.isVisible(), timeout=2000)
+
+
+def test_sources_tables_fill_quickly(ui_env, monkeypatch) -> None:
+    import time
+
+    now = datetime.now(UTC)
+    runs = [RunRow(i, "greenhouse", now, now, "ok", 10, 1, 0, []) for i in range(200)]
+    monkeypatch.setattr(ui_env.backend, "sources_overview", lambda: [])
+    monkeypatch.setattr(ui_env.backend, "runs", lambda limit=50: runs)
+    v = SourcesView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.show()
+    t = time.perf_counter()
+    v.refresh()
+    assert v.runs.rowCount() == 200
+    assert time.perf_counter() - t < 0.5  # antes: cada celda recalculaba los anchos

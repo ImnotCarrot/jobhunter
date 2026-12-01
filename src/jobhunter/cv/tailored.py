@@ -67,6 +67,13 @@ class TExperience(_M):
     technical: bool = True
     relevance: float = 0.0
     bullets: list[TText] = Field(default_factory=list)
+    # Cargo en el idioma del CV: texto traducido (y validado) cuando la oferta va en otro
+    # idioma que el maestro. `role` conserva siempre el cargo exacto del maestro.
+    role_text: TText | None = None
+
+    @property
+    def display_role(self) -> str:
+        return self.role_text.text if self.role_text else self.role
 
 
 class TProject(_M):
@@ -149,6 +156,8 @@ class TailoredCV(_M):
         for g in self.skills:
             out.append((f"skills[{g.id}].category", "category", g.category))
         for x in self.experience:
+            if x.role_text:
+                out.append((f"experience[{x.id}].role", "role", x.role_text))
             for b in x.bullets:
                 out.append((f"experience[{x.id}].bullets[{b.key}]", "bullet", b))
         for p in self.projects:
@@ -199,6 +208,7 @@ def base_from_master(cv: MasterCV, job_id: int, lang: Lang, mode: Mode) -> Tailo
     experience = [
         TExperience(
             id=x.id, company=x.company, role=x.role, location=x.location, start=x.start,
+            role_text=_t(f"role:{x.id}", x.role),
             end=x.end, periods=[TPeriod(start=p.start, end=p.end) for p in x.periods],
             technical=is_technical(x),
             bullets=[_t(bl.id, bl.text) for bl in x.bullets],

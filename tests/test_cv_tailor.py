@@ -155,6 +155,7 @@ def test_translation_to_english(env) -> None:
     english = {
         "exp_fct_b2": "Wrote pytest tests that raised orders module coverage from 40% to 70%.",
         "summary": "Junior developer with a DAW degree.",
+        "role:exp_fct": "Web developer intern (FCT work placement)",
     }
 
     def translate(key, text, system):
@@ -168,6 +169,10 @@ def test_translation_to_english(env) -> None:
     assert t.lang == "en" and t.source_lang == "es"
     by = {b.key: b for e in t.experience for b in e.bullets}
     assert by["exp_fct_b2"].status == "translated"
+    # el cargo también se traduce; el del maestro se conserva y se sigue validando
+    exp = t.experience[0]
+    assert exp.role == cv.experience[0].role and exp.role_text.status == "translated"
+    assert exp.display_role == english["role:exp_fct"]
     # el resumen se adapta en español y luego se traduce
     assert t.summary.text == english["summary"] and t.summary.status == "rewritten"
     summary_call = next(c for c in fake.calls if c.task == "cv_summary")
@@ -208,4 +213,21 @@ def test_without_llm_nothing_is_generated(env) -> None:
     assert res.llm_calls == 0 and res.selection_source == "rules"
     assert any("no se traduce" in n for n in res.notes)
     assert all(b.text == b.original for e in res.cv.experience for b in e.bullets)
+    assert v.check_tailored(res.cv).ok
+
+
+def test_role_stays_spanish_when_offer_is_spanish_and_falls_back_if_rejected(env) -> None:
+    cv, run = env
+    fake = FakeLLMClient(responses={"cv_select": selection(), "cv_summary": {"text": SUMMARY_OK}})
+    res, v = run(BACKEND, fake)  # idioma del maestro: no se traduce nada
+    assert res.cv.experience[0].display_role == cv.experience[0].role
+
+    def bad(key, text, system):  # el modelo infla el cargo al traducir: se rechaza
+        return "Senior web developer" if key == "role:exp_fct" else text
+
+    fake = FakeLLMClient(responses={"cv_select": selection(), "cv_summary": {"text": SUMMARY_OK},
+                                    "cv_bullets": respond_items(bad)})  # fmt: skip
+    res, v = run(BACKEND, fake, lang="en")
+    exp = res.cv.experience[0]
+    assert exp.role_text.status == "fallback" and exp.display_role == cv.experience[0].role
     assert v.check_tailored(res.cv).ok

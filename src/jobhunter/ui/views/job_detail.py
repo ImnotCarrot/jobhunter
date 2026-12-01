@@ -35,6 +35,7 @@ from jobhunter.ui.common import (
     open_url,
 )
 
+LANG_NAME = {"es": "español", "en": "inglés"}
 COMPONENT_NAME = {"skills": "Skills", "embedding": "Similitud con tu CV", "seniority": "Seniority",
                   "location": "Ubicación", "language": "Idioma", "salary": "Salario"}  # fmt: skip
 
@@ -115,9 +116,12 @@ class JobDetailView(QWidget):
         self.job_id: int | None = None
         self.detail: JobDetail | None = None
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 14, 20, 14)
+        lay.setSpacing(10)
 
         self.title = heading("Oferta")
         self.meta = QLabel()
+        self.meta.setObjectName("muted")
         self.meta.setWordWrap(True)
         self.meta.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self.title)
@@ -182,9 +186,12 @@ class JobDetailView(QWidget):
         self.hint = QLineEdit()
         self.hint.setPlaceholderText("Indicación / nota (opcional): «más breve», nombre del recruiter…")
         self.hint.setAccessibleName("Indicación o nota para el CV y la carta")
+        self.hint.setMinimumWidth(260)
         self.b_cv = QPushButton("Generar &CV")
         self.b_cv.clicked.connect(self.generate_cv)
         self.b_letter = QPushButton("Generar car&ta")
+        self.b_letter.setObjectName("primary")
+        self.b_cv.setObjectName("primary")
         self.b_letter.clicked.connect(self.generate_letter)
         self.b_docs = QPushButton("Ver docu&mentos")
         self.b_docs.clicked.connect(lambda: self.job_id and self.openDocuments.emit(self.job_id))
@@ -218,6 +225,7 @@ class JobDetailView(QWidget):
         parts = [d.location or "ubicación desconocida", REMOTE_NAME.get(d.remote_type, ""),
                  f"seniority {SENIORITY_NAME.get(d.seniority, d.seniority)}"
                  + (f" ({d.seniority_reason})" if d.seniority_reason else ""),
+                 f"oferta en {LANG_NAME.get(d.offer_language, d.offer_language)}",
                  f"fuente {d.source}", f"publicada {fmt_dt(d.posted_at, False)}",
                  f"vista {fmt_dt(d.first_seen_at, False)}"]  # fmt: skip
         if d.feedback:
@@ -228,6 +236,8 @@ class JobDetailView(QWidget):
         self.score.setHtml(breakdown_html(d.breakdown))
         self.notes.setPlainText(d.notes)
         self.state.setCurrentIndex(max(self.state.findData(d.state), 0))
+        self.lang.setItemText(
+            0, f"Idioma de la oferta ({LANG_NAME.get(d.offer_language, d.offer_language)})")
         self._loading = False
         self._set_enabled(True)
         self._refresh_docs()  # después: decide si «Marcar como lista» está disponible

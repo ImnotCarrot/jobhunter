@@ -31,6 +31,8 @@ class SettingsView(QWidget):
         super().__init__(parent)
         self.ctx = ctx
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 14, 20, 14)
+        lay.setSpacing(10)
         lay.addWidget(heading("Ajustes y diagnóstico"))
         self.tabs = QTabWidget()
         lay.addWidget(self.tabs, 1)
@@ -57,8 +59,8 @@ class SettingsView(QWidget):
         self.doctor.setWordWrap(True)
         self.doctor.verticalHeader().setVisible(False)
         h = self.doctor.horizontalHeader()
-        h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        h.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        h.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
         h.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         v.addWidget(self.doctor, 1)
@@ -96,12 +98,16 @@ class SettingsView(QWidget):
 
         def done(results: list[Any]) -> None:
             self.b_doctor.setEnabled(True)
+            self.doctor.setUpdatesEnabled(False)
             self.doctor.setRowCount(len(results))
             for i, r in enumerate(results):
                 vals = [r.name, STATUS_TEXT.get(r.status.value, r.status.value), r.detail, r.fix]
                 for j, val in enumerate(vals):
                     self.doctor.setItem(i, j, QTableWidgetItem(val))
+            self.doctor.resizeColumnToContents(0)
+            self.doctor.resizeColumnToContents(1)
             self.doctor.resizeRowsToContents()
+            self.doctor.setUpdatesEnabled(True)
             fails = sum(r.status.value == "fail" for r in results)
             warns = sum(r.status.value == "warn" for r in results)
             self.doctor_status.setText(
@@ -166,6 +172,7 @@ class SettingsView(QWidget):
         self.b_reload = QPushButton("&Descartar cambios")
         self.b_reload.clicked.connect(self.load_profile)
         self.b_save = QPushButton("&Guardar perfil")
+        self.b_save.setObjectName("primary")
         self.b_save.clicked.connect(self.save_profile)
         row.addWidget(self.profile_msg, 1)
         row.addWidget(self.b_reload)

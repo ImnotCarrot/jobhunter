@@ -3,39 +3,81 @@
 
 * { font-size: 10pt; }
 
-QLabel#h1 { font-size: 16pt; font-weight: 600; padding: 2px 0 6px 0; }
+/* ---- Títulos y textos ---- */
+QLabel#h1 { font-size: 17pt; font-weight: 600; padding: 0 0 2px 0; }
 QLabel#h2 { font-size: 11pt; font-weight: 600; padding: 2px 0; }
-QLabel#badge { padding: 3px 10px; border-radius: 10px; font-weight: 600;
-               background: palette(highlight); color: palette(highlighted-text); }
-QLabel#alert { padding: 6px 10px; border: 1px solid #b58900; border-radius: 4px;
+QLabel#muted { color: palette(placeholder-text); }
+QLabel#alert { padding: 8px 12px; border: 1px solid #b58900; border-radius: 6px;
                background: rgba(255, 193, 7, 60); }
-QLabel#empty { color: palette(mid); }
+QLabel#empty { color: palette(placeholder-text); }
+QLabel#appTitle { font-size: 14pt; font-weight: 700; padding: 14px 16px 10px 16px; }
 
-QListWidget#nav { border: none; background: palette(alternate-base); font-size: 11pt; }
-QListWidget#nav::item { padding: 10px 12px; }
+/* ---- Navegación lateral ---- */
+QWidget#navPanel { background: palette(alternate-base); }
+QListWidget#nav { border: none; background: transparent; outline: 0; font-size: 10.5pt; }
+QListWidget#nav::item { padding: 11px 16px; margin: 2px 8px; border-radius: 6px; }
+QListWidget#nav::item:hover { background: palette(midlight); }
 QListWidget#nav::item:selected { background: palette(highlight); color: palette(highlighted-text); }
 
-QPushButton { padding: 5px 12px; border: 1px solid palette(mid); border-radius: 4px;
-              background: palette(button); }
-QPushButton:hover { border-color: palette(highlight); }
-QPushButton:disabled { color: palette(mid); }
-QPushButton:checked { background: palette(highlight); color: palette(highlighted-text); }
+/* ---- Botones ---- */
+QPushButton { padding: 6px 14px; border: 1px solid palette(mid); border-radius: 6px;
+              background: palette(button); min-height: 18px; }
+QPushButton:hover { border-color: palette(highlight); background: palette(midlight); }
+QPushButton:pressed { background: palette(mid); }
+QPushButton:disabled { color: palette(placeholder-text); border-color: palette(midlight); }
+QPushButton:checked { background: palette(highlight); color: palette(highlighted-text);
+                      border-color: palette(highlight); }
+/* Acción principal de cada pantalla */
+QPushButton#primary { background: palette(highlight); color: palette(highlighted-text);
+                      border-color: palette(highlight); font-weight: 600; }
+QPushButton#primary:hover { background: palette(highlight); border-color: palette(text); }
+QPushButton#primary:disabled { background: palette(midlight); color: palette(placeholder-text);
+                               border-color: palette(midlight); }
+/* Contador de nuevas: botón de verdad (aplica el filtro «desde la última sesión») */
+QPushButton#badge { border: 1px solid palette(highlight); border-radius: 12px; padding: 4px 14px;
+                    color: palette(highlight); background: transparent; font-weight: 600; }
+QPushButton#badge:hover { background: palette(highlight); color: palette(highlighted-text); }
+QPushButton#badge:disabled { border-color: palette(mid); color: palette(placeholder-text); }
 
-/* Foco siempre visible (teclado) */
+/* ---- Foco siempre visible (teclado) ---- */
 QPushButton:focus, QComboBox:focus, QLineEdit:focus, QPlainTextEdit:focus, QTextBrowser:focus,
-QTableView:focus, QListWidget:focus, QTreeWidget:focus, QTabBar::tab:focus {
+QTableView:focus, QTableWidget:focus, QListWidget:focus, QTreeWidget:focus {
     border: 2px solid palette(highlight);
 }
-QPushButton:focus { padding: 4px 11px; }
+QPushButton:focus { padding: 5px 13px; }
+QTabBar::tab:focus { border-bottom: 2px solid palette(text); }
 
+/* ---- Campos ---- */
 QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox { border: 1px solid palette(mid);
-                                                     border-radius: 3px; padding: 3px; }
-QTableView, QListWidget, QTreeWidget { border: 1px solid palette(mid); }
-QHeaderView::section { padding: 4px 6px; border: none; border-bottom: 1px solid palette(mid);
+        border-radius: 6px; padding: 4px 6px; background: palette(base); }
+QComboBox { min-height: 20px; padding-right: 22px; }
+
+/* ---- Tablas y listas ---- */
+QTableView, QTableWidget, QListWidget, QTreeWidget { border: 1px solid palette(mid);
+        border-radius: 6px; background: palette(base); alternate-background-color: palette(alternate-base);
+        gridline-color: transparent; }
+QTableView::item, QTableWidget::item, QTreeWidget::item { padding: 4px 8px; border: none; }
+QListWidget::item { padding: 6px 8px; }
+QTableView::item:selected, QTableWidget::item:selected, QListWidget::item:selected,
+QTreeWidget::item:selected { background: palette(highlight); color: palette(highlighted-text); }
+QHeaderView::section { padding: 6px 8px; border: none; border-bottom: 1px solid palette(mid);
                        background: palette(alternate-base); font-weight: 600; }
-QGroupBox { border: 1px solid palette(mid); border-radius: 4px; margin-top: 10px; padding-top: 8px; }
-QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; font-weight: 600; }
-QTabBar::tab { padding: 6px 14px; }
-QTabBar::tab:selected { font-weight: 600; border-bottom: 2px solid palette(highlight); }
+
+/* ---- Contenedores ---- */
+QGroupBox { border: 1px solid palette(mid); border-radius: 8px; margin-top: 14px; padding: 14px 10px 8px 10px; }
+QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; font-weight: 600; }
+QTabWidget::pane { border: 1px solid palette(mid); border-radius: 6px; top: -1px; }
+QTabBar::tab { padding: 7px 16px; margin-right: 2px; border: 1px solid transparent;
+               border-top-left-radius: 6px; border-top-right-radius: 6px; }
+QTabBar::tab:selected { font-weight: 600; background: palette(base); border-color: palette(mid);
+                        border-bottom-color: palette(base); }
+QTabBar::tab:hover:!selected { background: palette(midlight); }
+QSplitter::handle { background: transparent; }
+QScrollArea { border: none; }
+
+/* ---- Barra de estado y tareas ---- */
+QStatusBar { border-top: 1px solid palette(mid); }
 QStatusBar QLabel { padding: 0 6px; }
-QProgressBar { border: 1px solid palette(mid); border-radius: 3px; height: 10px; }
+QProgressBar { border: none; border-radius: 4px; background: palette(midlight); max-height: 8px; }
+QProgressBar::chunk { background: palette(highlight); border-radius: 4px; }
+QDockWidget { font-weight: 600; }
