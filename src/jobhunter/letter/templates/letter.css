@@ -1,0 +1,36 @@
+/* Mismo estilo que el CV (cv/templates/cv.css): Carlito, navy/gris, A4, una columna. */
+:root {
+  --ink: #111111;
+  --navy: #1b2a3a;
+  --muted: #5f6b76;
+  --rule: #b5bcc3;
+  --fs: 11pt;
+}
+@page { size: A4; margin: 20mm 22mm 20mm 20mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: Carlito, Calibri, "Segoe UI", Arial, sans-serif;
+  font-size: var(--fs);
+  line-height: 1.4;
+  color: var(--ink);
+  background: #ffffff;
+}
+header { border-bottom: 1pt solid var(--navy); padding-bottom: 8pt; }
+h1 {
+  font-size: 23pt; font-weight: 700; text-transform: uppercase; color: var(--navy);
+  margin: 0; letter-spacing: 0.3pt; line-height: 1.1;
+}
+.headline { font-size: calc(var(--fs) * 0.95); color: var(--muted); margin: 2pt 0 0; }
+.contact { margin: 4pt 0 0; font-size: calc(var(--fs) * 0.86); }
+.sep { color: var(--rule); padding: 0 4pt; }
+.meta { margin-top: 16pt; }
+.date { color: var(--muted); }
+.recipient { margin-top: 10pt; }
+.recipient p { margin: 0; }
+.subject { margin-top: 12pt; font-weight: 700; color: var(--navy); }
+.body { margin-top: 14pt; }
+.body p { margin: 0 0 9pt; text-align: left; }
+.sign { margin-top: 14pt; }
+.sign p { margin: 0; }
+.name { font-weight: 700; margin-top: 4pt; }

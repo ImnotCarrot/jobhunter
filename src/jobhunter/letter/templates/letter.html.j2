@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ h.name }}</title>
+<style>
+{{ font_css | safe }}
+{{ css | safe }}
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ h.name }}</h1>
+  {% if h.headline %}<p class="headline">{{ h.headline }}</p>{% endif %}
+  <p class="contact">
+    {%- for item in h.contact -%}
+      {%- if not loop.first %}<span class="sep">|</span>{% endif -%}
+      {{ item }}
+    {%- endfor -%}
+  </p>
+</header>
+<div class="meta">
+  <p class="date">{{ h.date_line }}</p>
+  <div class="recipient">
+    {% for line in h.recipient %}<p>{{ line }}</p>
+    {% endfor %}
+  </div>
+  <p class="subject">{{ h.subject }}</p>
+</div>
+<div class="body">
+  <p>{{ body.greeting }}</p>
+  {% for p in body.paragraphs %}<p>{{ p }}</p>
+  {% endfor %}
+</div>
+<div class="sign">
+  <p>{{ body.sign_off }}</p>
+  <p class="name">{{ h.name }}</p>
+</div>
+</body>
+</html>
