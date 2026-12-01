@@ -193,6 +193,13 @@ class MatchingConfig(_Strict):
 class OutputConfig(_Strict):
     cv_mode_default: Literal["light", "full"] = "light"
     cv_max_pages: int = Field(1, ge=1, le=2)
+    # Si no cabe: se compacta la letra hasta este mínimo legible y después se recorta contenido.
+    cv_min_font_pt: float = Field(9.5, ge=8.5, le=10.3)
+    # Límites del validador: longitud máxima de un bullet y del resumen (caracteres).
+    cv_bullet_max_chars: int = Field(220, ge=80, le=600)
+    cv_summary_max_chars: int = Field(450, ge=150, le=1200)
+    # Temperatura para reformular/traducir el resumen y los bullets.
+    cv_rewrite_temperature: float = Field(0.3, ge=0, le=1.5)
 
 
 class AppConfig(_Strict):

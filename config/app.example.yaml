@@ -48,3 +48,7 @@ matching:
 output:
   cv_mode_default: light      # light | full
   cv_max_pages: 1
+  cv_min_font_pt: 9.5         # si no cabe: compactar hasta aquí y después recortar por relevancia
+  cv_bullet_max_chars: 220    # límites del validador anti-invención
+  cv_summary_max_chars: 450
+  cv_rewrite_temperature: 0.3 # reformular/traducir resumen y bullets

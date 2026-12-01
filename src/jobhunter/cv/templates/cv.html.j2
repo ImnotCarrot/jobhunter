@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="{{ cv.lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ cv.basics.name }}</title>
+<style>
+{{ font_css | safe }}
+{{ css | safe }}
+:root { --fs: {{ font_pt }}pt; --sp: {{ spacing }}; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ cv.basics.name }}</h1>
+  {% if cv.basics.label %}<p class="headline">{{ cv.basics.label.text }}</p>{% endif %}
+  <p class="contact">
+    {%- for item in contact -%}
+      {%- if not loop.first %}<span class="sep">|</span>{% endif -%}
+      {{ item }}
+    {%- endfor -%}
+  </p>
+</header>
+
+{% for section in cv.section_order %}
+{% if section == "summary" and cv.summary %}
+<section class="summary">
+  <h2>{{ L.summary }}</h2>
+  <p>{{ cv.summary.text }}</p>
+</section>
+{% elif section == "skills" and cv.skills %}
+<section class="skills">
+  <h2>{{ L.skills }}</h2>
+  <ul>
+  {% for g in cv.skills if g.items %}
+    <li><span class="cat">{{ g.category.text }}:</span>
+    {% for item in g.items -%}
+      {%- if item.highlighted %}<span class="hl">{{ item.name }}</span>{% else %}{{ item.name }}{% endif %}{% if not loop.last %}, {% endif %}
+    {%- endfor %}</li>
+  {% endfor %}
+  </ul>
+</section>
+{% elif section == "experience" and cv.experience %}
+<section class="experience">
+  <h2>{{ L.experience }}</h2>
+  {% for x in cv.experience %}
+  <div class="entry">
+    <p><span class="title">{{ x.role }}</span>{% if x.company %}<span class="sep">|</span><span class="org">{{ x.company }}</span>{% endif %}{% if x.location %}<span class="sep">|</span><span class="org">{{ x.location }}</span>{% endif %}</p>
+    {% if dates[x.id] %}<p class="dates">{{ dates[x.id] }}</p>{% endif %}
+    {% if x.bullets %}
+    <ul>
+      {% for b in x.bullets %}<li>{{ b.text }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% elif section == "projects" and cv.projects %}
+<section class="projects">
+  <h2>{{ L.projects }}</h2>
+  {% for p in cv.projects %}
+  <div class="entry">
+    <p><span class="title">{{ p.name }}</span>{% if p.url %}<span class="sep">|</span><span class="org">{{ p.url }}</span>{% endif %}</p>
+    {% if dates[p.id] %}<p class="dates">{{ dates[p.id] }}</p>{% endif %}
+    {% if p.description %}<p class="desc">{{ p.description.text }}</p>{% endif %}
+    {% if p.bullets %}
+    <ul>
+      {% for b in p.bullets %}<li>{{ b.text }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if p.tech %}<p class="techline">{{ L.tech }}: {{ p.tech | join(", ") }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% elif section == "education" and cv.education %}
+<section class="education">
+  <h2>{{ L.education }}</h2>
+  {% for e in cv.education %}
+  <div class="entry">
+    <p class="title">{{ e.degree }}{% if e.area %} — {{ e.area }}{% endif %}</p>
+    <p class="dates">{{ e.institution }}{% if e.location %}, {{ e.location }}{% endif %}{% if dates[e.id] %} | {{ dates[e.id] }}{% endif %}</p>
+    {% for d in e.details %}<p class="desc">{{ d.text }}</p>{% endfor %}
+  </div>
+  {% endfor %}
+</section>
+{% elif section == "languages" and cv.languages %}
+<section class="languages">
+  <h2>{{ L.languages }}</h2>
+  <ul>
+    {% for la in cv.languages %}<li>{{ la.lang.text }}{% if la.level.text %}: {{ la.level.text }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% elif section == "certifications" and cv.certifications %}
+<section class="certifications">
+  <h2>{{ L.certifications }}</h2>
+  <ul>
+    {% for c in cv.certifications %}<li><span class="title">{{ c.name }}</span>{% if c.issuer %} — {{ c.issuer }}{% endif %}{% if c.date %} ({{ dates[c.id] }}){% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endfor %}
+</body>
+</html>
