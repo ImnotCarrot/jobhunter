@@ -56,6 +56,7 @@ output:
 letter:
   min_words: 200              # longitud del cuerpo (sin saludo ni despedida)
   max_words: 300
+  length_tolerance: 0.1     # 180–199 o 301–330 palabras = aviso; más allá = error
   temperature_draft: 0.6      # borrador
   temperature_critique: 0.2   # autocrítica
   temperature_revise: 0.5     # revisión final

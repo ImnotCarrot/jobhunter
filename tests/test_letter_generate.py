@@ -1,5 +1,7 @@
 """letter/generate.py con FakeLLMClient: borrador → crítica → revisión, reintentos y fallos."""
 
+import re
+
 import pytest
 from test_letter_validate import GREETING, OFFER, P1, P2, P3, P4, SIGN
 
@@ -23,7 +25,7 @@ GOOD = {"greeting": GREETING, "paragraphs": [P1, P2, P3, P4], "sign_off": SIGN}
 INVENTED = "Acme Logística es líder del sector y fue fundada en 2010."
 BAD = {**GOOD, "paragraphs": [P1 + " " + INVENTED, P2, P3, P4]}
 NOTE = "Conocí al equipo en la feria de empleo de la UPV."
-VOICE = "## Tono\nDirecto y sobrio.\n## Cosas que nunca diría\n- \"sinergias\"\n"
+VOICE = '## Tono\nDirecto y sobrio.\n## Cosas que nunca diría\n- "sinergias"\n'
 
 
 @pytest.fixture
@@ -116,3 +118,17 @@ def test_draft_failure_raises(setup) -> None:
 
     with pytest.raises(LetterGenerationError, match="borrador"):
         setup({TASK_DRAFT: boom})
+
+
+def test_valid_draft_is_kept_when_revision_breaks_it(setup) -> None:
+    # Visto en la ejecución real: el borrador pasaba y la revisión lo estropeó.
+    res, fake = setup({TASK_DRAFT: GOOD, TASK_CRITIQUE: {"issues": []}, TASK_REVISE: BAD})
+    assert res.report.ok and res.body.paragraphs[0] == P1
+    assert sum(c.task == TASK_REVISE for c in fake.calls) == 1
+    assert any("se mantiene la versión anterior" in n for n in res.notes)
+
+
+def test_revise_prompt_gets_word_count(setup) -> None:
+    _, fake = setup({TASK_DRAFT: BAD, TASK_CRITIQUE: {"issues": []}, TASK_REVISE: GOOD})
+    rev = next(c for c in fake.calls if c.task == TASK_REVISE)
+    assert re.search(r"La carta actual tiene [0-9]+ palabras", rev.user) and "unas 250" in rev.user

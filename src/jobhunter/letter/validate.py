@@ -20,18 +20,18 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from rapidfuzz import fuzz
 
 from jobhunter.cv.aliases import TechAliases, norm_key
 from jobhunter.cv.facts import extract_numbers
-from jobhunter.cv.schema import MasterCV
+from jobhunter.cv.schema import PRESENT, MasterCV, date_key
 from jobhunter.cv.tailored import TailoredCV
 from jobhunter.cv.validate import (
     _BASE_WHITELIST,
     _CAP_WORD_RE,
-    _EXPERIENCE_WORDS,
     _NUMBER_WORDS,
     _PLACEHOLDER_RE,
     _QUANTIFIERS,
@@ -84,6 +84,20 @@ _CLAIM = re.compile(
     r"|domino|conozco|manejo|i have|i've|ive|i had|my experience|i worked|i built|i used"
     r"|i developed|i know|experience (?:with|in))\b"
 )
+# La frase habla (también) de mí: lo nuevo suele ser sobre mí, y eso lo cubren las reglas de
+# tecnologías, cifras y cargos.
+# Sujeto en primera persona («me parece…» no cuenta: es la forma típica de un elogio).
+_FIRST_PERSON = re.compile(
+    r"\b(?:i|i'm|i've|my|mine|myself|me to|me for|yo|mi|mis|conmigo|tengo|busco|quiero|puedo"
+    r"|creo|he|aprendi|trabaje|desarrolle|participe|hice|estudie|termine)\b"
+)
+# «Estoy terminando el ciclo», «expect to graduate in…»: formación en curso.
+_STUDYING = re.compile(
+    r"\b(?:finishing|completing|currently (?:studying|enrolled|pursuing)|expect(?:ed|ing)? to "
+    r"graduate|will graduate|graduating (?:in|this|next)|about to graduate|terminando|finalizando"
+    r"|cursando|acabando|me graduare|terminare|acabare|estoy estudiando|en curso|todavia estudio"
+    r"|aun estudio)\b"
+)
 # Intención de aprender / reconocer que no se tiene: lo de la oferta se puede nombrar así.
 _LEARNING = re.compile(
     r"aprend|formarme|aun no|todavia no|no he (?:trabajado|usado|utilizado)|sin experiencia"
@@ -116,6 +130,15 @@ _LETTER_GLUE = frozenset({
     "appeals", "caught", "attention", "would", "like", "love", "keen", "first", "day", "talk",
     "chat", "convenient", "suits", "fits", "match", "matches", "exactly", "precisely",
     "specifically", "focus", "focuses", "emphasis", "your", "what",
+    # narración de lo hecho (el qué y el con qué los comprueban las reglas de tecnologías)
+    "monte", "montar", "stack", "resulta", "resulto", "familiar", "permitio", "ayudo", "sirvio",
+    "obligo", "entender", "necesitaba", "necesita", "concreto", "concreta", "ejemplo", "real",
+    "reales", "practico", "practica", "propio", "propia", "final", "parecido", "similar",
+    "relevant", "example", "instance", "hands", "practical", "taught",
+    "allowed", "helped", "gave", "mine", "own", "directly", "closely",
+    "set", "ended", "end", "result", "results", "background", "includes", "include", "included",
+    "worked", "experience", "experiences", "gained", "learned", "applied", "trayectoria",
+    "incluye", "incluyo", "aprendido", "adquiri", "adquirido", "aplique",
     # palabras corrientes (verbos, adverbios) que no son hechos
     "todavia", "usado", "usar", "utilizar", "utilizado", "hecho", "hacer", "poder", "puedo",
     "quiero", "querer", "creo", "pienso", "saber", "ganas", "mucho", "mucha", "poco", "bastante",
@@ -185,6 +208,14 @@ def quoted_phrases(markdown: str, heading: str = "nunca dir") -> list[str]:
 
 
 @dataclass
+class _Entry:
+    label: str
+    names: list[str]
+    techs: set[str]
+    folded_names: list[str] = field(default_factory=list)
+
+
+@dataclass
 class LetterSources:
     """Todo lo que la carta puede citar."""
 
@@ -210,11 +241,13 @@ class LetterValidator:
         max_words: int = 300,
         banned_phrases: Iterable[str] = (),
         company_claim_max_novel: int = 2,
+        length_tolerance: float = 0.0,
     ) -> None:
         self.src = src
         self.aliases = aliases
         self.min_words, self.max_words = min_words, max_words
         self.max_novel = company_claim_max_novel
+        self.tolerance = length_tolerance
         self.base = CVValidator(
             cv,
             facts,
@@ -253,6 +286,47 @@ class LetterValidator:
             (p, pat) for p in dict.fromkeys(banned_phrases) if (pat := _phrase_pattern(p))
         ]
         self.cv = cv
+        # Lo que digo de mí se compara solo con mi CV (no con la oferta: copiar sus términos en
+        # mis proyectos sería inventar).
+        self.me_words = set(_content_words(self.me_folded))
+        self.me_prefixes = {w[:5] for w in self.me_words if len(w) >= 5}
+        self.entries = self._entries(cv)
+
+    def _education_status(self, today: date | None = None) -> str:
+        """studying (alguna en curso) | finished | ambiguous (termina este año, sin mes)."""
+        today = today or date.today()
+        now = (today.year, today.month, today.day)
+        status = "finished"
+        for e in self.cv.education:
+            if not e.end or e.end == PRESENT:
+                return "studying"
+            key = date_key(e.end, end=True)
+            if key is None or key >= now:
+                if "-" not in e.end and key is not None and key[0] == today.year:
+                    status = "ambiguous"
+                else:
+                    return "studying"
+        return status
+
+    def _entries(self, cv: MasterCV) -> list[_Entry]:
+        """Proyectos y experiencias que una frase puede nombrar, con sus tecnologías."""
+        out: list[_Entry] = []
+        for x in cv.experience:
+            names = [company_core(re.sub(r"\(.*?\)", "", x.company))]
+            role = fold(x.role)
+            if any(k in role for k in ("fct", "practica", "intern", "becari")):
+                names += ["FCT", "my internship", "mis prácticas", "mi FCT"]
+            texts = [b.text for b in x.bullets]
+            techs = {self.aliases.normalize(t) for b in x.bullets for t in b.tech}
+            out.append(_Entry(x.company, names, techs | self.base.detect_tech("\n".join(texts))))
+        for p in cv.projects:
+            texts = [p.name, p.description, *(b.text for b in p.bullets)]
+            techs = {self.aliases.normalize(t) for t in [*p.tech, *(t for b in p.bullets
+                                                                   for t in b.tech)]}  # fmt: skip
+            out.append(_Entry(p.name, [p.name], techs | self.base.detect_tech("\n".join(texts))))
+        for e in out:
+            e.folded_names = [f for n in e.names if (f := " ".join(fold(n).split()))]
+        return out
 
     # ------------------------------------------------------------------ API
 
@@ -317,11 +391,16 @@ class LetterValidator:
         claims = bool(_CLAIM.search(folded))
         learning = bool(_LEARNING.search(folded))
         # tecnologías
+        named = [e for e in self.entries if any(_in_folded(n, folded) for n in e.folded_names)]
+        as_training = bool(_TRAINING_WORDS.search(folded))
         for t in sorted(self.base.detect_tech(sent)):
             if t in self.base.all_tech:
-                as_experience = bool(_EXPERIENCE_WORDS.search(folded)) or claims
-                if t in self.base.training and not _TRAINING_WORDS.search(folded) and as_experience:
-                    add("training", f"«{t}» es solo de formación y se presenta como experiencia")
+                if t in self.base.training and not as_training:
+                    add("training", f"«{t}» es solo de formación: preséntala como tal "
+                                    "(en el ciclo, en clase), no como experiencia")  # fmt: skip
+                elif named and not as_training and not any(t in e.techs for e in named):
+                    where = ", ".join(e.label for e in named)
+                    add("entry_tech", f"«{t}» no figura en {where} en tu CV")
                 continue
             if t in self.offer_tech and (learning or not claims):
                 add(
@@ -342,6 +421,16 @@ class LetterValidator:
             if fold(tok) in _BASE_WHITELIST or fold(tok) in _LETTER_WHITELIST:
                 continue
             add("unknown_term", f"«{tok}» no aparece en tu CV, la oferta ni tu nota")
+        # formación en curso que según las fechas del CV ya terminó
+        if _STUDYING.search(folded):
+            status = self._education_status()
+            if status == "finished":
+                add("education_status", "dice que aún estudias, pero según tu CV tu formación "
+                                        "ya terminó")  # fmt: skip
+            elif status == "ambiguous":
+                add("education_status", "dice que aún estudias; tu CV no deja claro si ya "
+                                        "terminaste (pon el mes de fin en master_cv.yaml)",
+                    "warning")  # fmt: skip
         # requisitos de la oferta que no tengo
         tech_keys = {norm_key(t) for t in self.base.detect_tech(sent)}
         for term in self.base.offer_terms:
@@ -390,7 +479,13 @@ class LetterValidator:
             if pat in _ROLEISH_CLAIMS and not about_company:
                 continue
             m = re.search(pat + r"[a-z]*", folded)
-            if m and not re.search(pat, self.ext_folded):
+            # Por raíz: «values» vale si la oferta dice «What we value».
+            stem = re.escape(re.sub(r"[^a-z]", "", m.group(0))[:5]) if m else ""
+            if (
+                m
+                and not re.search(pat, self.ext_folded)
+                and not re.search(rf"(?<![a-z]){stem}", self.ext_folded)
+            ):
                 add(
                     "company_claim",
                     f"«{m.group(0)}»: dato o elogio sobre la empresa que no "
@@ -399,21 +494,35 @@ class LetterValidator:
         if about_company:
             novel = self._novel(folded)
             if len(novel) > self.max_novel:
+                sev = "warning" if _FIRST_PERSON.search(folded) else "error"
                 add(
                     "company_claim",
                     "frase sobre la empresa con contenido que no sale de la "
                     "oferta, tu nota ni tu CV: " + ", ".join(novel[:6]),
+                    sev,
                 )
+        elif named or _FIRST_PERSON.search(folded):
+            # Lo que cuento de mis proyectos/prácticas: contenido nuevo = hecho nuevo.
+            novel = self._novel(folded, self.me_words, self.me_prefixes)
+            if len(novel) > self.max_novel:
+                sev = "error" if named else "warning"
+                what = ", ".join(e.label for e in named) if named else "ti"
+                add("novel_claim", f"cuenta sobre {what} cosas que no están en tu CV: "
+                                   + ", ".join(novel[:6]), sev)  # fmt: skip
         return out
 
-    def _novel(self, folded: str) -> list[str]:
+    def _novel(
+        self, folded: str, ref_words: set[str] | None = None, ref_prefixes: set[str] | None = None
+    ) -> list[str]:
+        if ref_words is None:
+            ref_words, ref_prefixes = self.claim_ref_words, self.claim_ref_prefixes
         out: list[str] = []
         for w in _content_words(folded):
             if w in _STOP or w in out or w in self.company_words:
                 continue
             if w in _LETTER_GLUE or (len(w) >= 5 and w[:5] in _GLUE_PREFIXES):
                 continue
-            if _present(w, self.claim_ref_words, self.claim_ref_prefixes):
+            if _present(w, ref_words, ref_prefixes or set()):
                 continue
             out.append(w)
         return out
@@ -428,7 +537,16 @@ class LetterValidator:
 
         n = body.word_count()
         if n < self.min_words or n > self.max_words:
-            add("length", f"{n} palabras en el cuerpo (entre {self.min_words} y {self.max_words})")
+            lo = self.min_words * (1 - self.tolerance)
+            hi = self.max_words * (1 + self.tolerance)
+            sev: Severity = "warning" if lo <= n <= hi else "error"
+            gap = (
+                f"faltan al menos {self.min_words - n}"
+                if n < self.min_words
+                else f"sobran {n - self.max_words}"
+            )
+            add("length", f"{n} palabras en el cuerpo ({gap}; rango {self.min_words}–"
+                          f"{self.max_words})", sev=sev)  # fmt: skip
         if not 3 <= len(body.paragraphs) <= 4:
             add("length", f"{len(body.paragraphs)} párrafo(s) (se esperan 3–4)", sev="warning")
         # nombre exacto de la empresa
