@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from jobhunter.config import ConfigError, Paths, get_paths, load_app_config, load_env
@@ -36,10 +36,25 @@ def high_contrast() -> bool:
 def apply_style(app: QApplication) -> None:
     from PySide6.QtWidgets import QStyleFactory
 
-    styles = [k.lower() for k in QStyleFactory.keys()]  # noqa: SIM118  (lista de Qt)
-    if "windows11" in styles:
-        app.setStyle("windows11")
-    if not high_contrast() and QSS.is_file():
+    if high_contrast():
+        styles = [k.lower() for k in QStyleFactory.keys()]  # noqa: SIM118  (lista de Qt)
+        if "windows11" in styles:
+            app.setStyle("windows11")
+        return
+    # Fusion + paleta clara fija: la hoja de estilos se ve igual con el tema claro u oscuro de Windows.
+    app.setStyle("Fusion")
+    pal = QPalette()
+    for role, color in (
+        (QPalette.ColorRole.Window, "#f3f4f6"), (QPalette.ColorRole.WindowText, "#1f2937"),
+        (QPalette.ColorRole.Base, "#ffffff"), (QPalette.ColorRole.AlternateBase, "#fafafa"),
+        (QPalette.ColorRole.Text, "#1f2937"), (QPalette.ColorRole.Button, "#ffffff"),
+        (QPalette.ColorRole.ButtonText, "#374151"), (QPalette.ColorRole.Highlight, "#4f46e5"),
+        (QPalette.ColorRole.HighlightedText, "#ffffff"),
+        (QPalette.ColorRole.PlaceholderText, "#9ca3af"),
+    ):  # fmt: skip
+        pal.setColor(role, QColor(color))
+    app.setPalette(pal)
+    if QSS.is_file():
         app.setStyleSheet(QSS.read_text(encoding="utf-8"))
 
 
@@ -79,10 +94,13 @@ def build_context(paths: Paths, app_cfg=None, *, sf=None) -> AppContext:  # noqa
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Debe llamarse antes de crear la QApplication.
+    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+    )
     app = QApplication(argv if argv is not None else sys.argv)
     app.setApplicationName("JobHunter")
     app.setOrganizationName("JobHunter")
-    app.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     apply_style(app)
 
     paths = get_paths()

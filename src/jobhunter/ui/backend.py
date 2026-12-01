@@ -125,6 +125,28 @@ class Backend:
     def output_files(self, job_id: int) -> documents.OutputFiles:
         return documents.output_files(job_id, self.paths.data_dir)
 
+    def documented_jobs(self) -> list[tuple[int, str, bool, bool]]:
+        """Ofertas con CV o carta generados: (id, «título — empresa», hay_cv, hay_carta), recientes primero."""
+        out_dir = self.paths.data_dir / "output"
+        rows: list[tuple[float, int, str, bool, bool]] = []
+        if out_dir.is_dir():
+            for d in out_dir.iterdir():
+                if not (d.is_dir() and d.name.isdigit()):
+                    continue
+                cv, letter = (d / "cv.pdf"), (d / "letter.pdf")
+                if not (cv.is_file() or letter.is_file()):
+                    continue
+                mtime = max(f.stat().st_mtime for f in (cv, letter) if f.is_file())
+                jid = int(d.name)
+                try:
+                    det = self.job_detail(jid)
+                    label = f"{det.title} — {det.company}"
+                except Exception:  # noqa: BLE001  carpeta huérfana (oferta borrada)
+                    label = "(oferta no encontrada)"
+                rows.append((mtime, jid, label, cv.is_file(), letter.is_file()))
+        rows.sort(reverse=True)
+        return [(j, lbl, c, ltr) for _, j, lbl, c, ltr in rows]
+
     def reports(self, job_id: int) -> dict[str, dict[str, Any] | None]:
         return documents.load_reports(job_id, self.paths.data_dir)
 

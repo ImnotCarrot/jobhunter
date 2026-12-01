@@ -78,10 +78,11 @@ class MainWindow(QMainWindow):
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
         self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.nav.setAccessibleName("Navegación")
         for i, name in enumerate(PAGES, 1):
-            it = QListWidgetItem(f"{name}   (Ctrl+{i})")
+            it = QListWidgetItem(name)
             it.setToolTip(f"Ctrl+{i}")
             self.nav.addItem(it)
         self.stack = QStackedWidget()
