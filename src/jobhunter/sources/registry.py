@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import importlib.util
+from collections.abc import Callable, Mapping
 
 from jobhunter.sources.ashby import AshbySource
 from jobhunter.sources.base import JobSource
 from jobhunter.sources.boards import ArbeitnowSource, RemoteOKSource, RemotiveSource
+from jobhunter.sources.boards_extra import (
+    GetOnBoardSource,
+    JobicySource,
+    WeWorkRemotelySource,
+    WorkingNomadsSource,
+)
 from jobhunter.sources.companies import Company
 from jobhunter.sources.greenhouse import GreenhouseSource
 from jobhunter.sources.lever import LeverSource
@@ -37,8 +44,26 @@ SOURCE_FACTORIES: dict[str, Callable[[list[Company]], JobSource]] = {
     "remotive": lambda _c: RemotiveSource(),
     "arbeitnow": lambda _c: ArbeitnowSource(),
     "remoteok": lambda _c: RemoteOKSource(),
+    "getonbrd": lambda _c: GetOnBoardSource(),
+    "jobicy": lambda _c: JobicySource(),
+    "workingnomads": lambda _c: WorkingNomadsSource(),
+    "weworkremotely": lambda _c: WeWorkRemotelySource(),
     "adzuna": _adzuna,
 }
+
+# Variables de `.env` que exige cada fuente con clave.
+REQUIRED_KEYS: dict[str, tuple[str, ...]] = {"adzuna": ("ADZUNA_APP_ID", "ADZUNA_APP_KEY")}
+# Fuentes registradas cuyo módulo todavía no existe (se implementarán al verificar su API).
+_MODULES = {"adzuna": "jobhunter.sources.adzuna"}
+
+
+def source_note(name: str, env: Mapping[str, str | None]) -> str:
+    """Aviso para la pantalla de fuentes: qué falta para que funcione ('' = nada)."""
+    if (mod := _MODULES.get(name)) and importlib.util.find_spec(mod) is None:
+        return "pendiente de implementar (API sin verificar: hacen falta tus claves)"
+    missing = [k for k in REQUIRED_KEYS.get(name, ()) if not env.get(k)]
+    return f"falta clave: {', '.join(missing)}" if missing else ""
+
 
 # "manual" no se descarga: entra por `jobs add`.
 NON_FETCH_SOURCES = frozenset({"manual"})

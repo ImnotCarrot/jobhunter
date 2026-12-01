@@ -10,7 +10,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 5 — Adaptación del CV + validador + PDF (2026-12-01)
 - [x] Fase 6 — Cover letter (2026-12-01; pendiente tu feedback sobre 3 cartas)
 - [x] Fase 7 — Interfaz de escritorio (PySide6) y seguimiento (2026-12-01)
-- [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones — en curso: [x] 8.1 alertas IMAP · [x] 8.2 resumen diario · [ ] 8.3 fuentes/discover · [ ] 8.4 pesos aprendidos
+- [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones — en curso: [x] 8.1 alertas IMAP · [x] 8.2 resumen diario · [x] 8.3 fuentes/discover · [ ] 8.4 pesos aprendidos
 - [ ] Fase 9 — (Opcional) autocandidatura asistida
 
 ## Fase 0 — qué hay
@@ -206,4 +206,9 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 ## Fase 8.2 — resumen diario (2026-12-01)
 - `notifications: {daily_digest, time}` en `config/app.yaml` (desactivado por defecto), `services/digest.py`, `ui/notifier.py` (bandeja + `QTimer`), `python -m jobhunter.ui --digest`, `scripts/digest.ps1 -Install|-Now|-Status|-Remove`, `jobs digest`.
 - 7 tests (servicio con BD en memoria, regla «toca avisar», bandeja con `showMessage` sustituido). Comprobado el resumen contra la BD real (`jobs digest`); **el aviso visual no se ha visto en tu escritorio** (activa `daily_digest` y ejecuta `.\scripts\digest.ps1 -Now`).
+
+## Fase 8.3 — más fuentes y discover (2026-12-01)
+- 4 fuentes nuevas (Get on Board, Jobicy, Working Nomads, We Work Remotely), verificadas y documentadas en `docs/JOB_SOURCES.md`; `sources discover --site`, `sources add`, «Buscar empresa…» y columna «Nota» en *Fuentes y ejecuciones*.
+- **Pendiente de ti**: añadir las fuentes nuevas a `enabled_sources` en tu `config/app.yaml`; claves de Adzuna si las quieres (Jooble/InfoJobs descartadas).
+- Tests: parsers con fixtures reales, scopes aislados, discover con web simulada y robots, `add_company`, diálogo de resultados.
 

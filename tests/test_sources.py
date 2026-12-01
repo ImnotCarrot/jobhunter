@@ -213,3 +213,75 @@ def test_companies_yaml_validation(tmp_path):
     with pytest.raises(ConfigError, match="ats"):
         load_companies(p)
     assert load_companies(tmp_path / "missing.yaml") == []
+
+
+# --------------------------------------------------------------------------- Fase 8: más tableros
+
+
+def test_getonbrd_parse():
+    from jobhunter.sources import boards_extra as bx
+
+    jobs = bx.parse_getonbrd(_json("getonbrd.json"))
+    _check(jobs, "getonbrd", 3)
+    junior, semi, senior = jobs
+    assert junior.extra["seniority_hint"] == "entry-level" and junior.location == "Chile"
+    assert semi.extra["seniority_hint"] == "experienced"
+    assert senior.extra["seniority_hint"] == "senior"
+    assert normalize(junior).remote_type.value == "hybrid"
+    assert junior.company and junior.url.startswith("https://www.getonbrd.com/jobs/")
+    assert "<h3>" in junior.description_html
+
+
+def test_jobicy_parse_maps_levels_and_requires_success():
+    from jobhunter.sources import boards_extra as bx
+    from jobhunter.sources.base import SourceError
+
+    data = _json("jobicy.json")
+    jobs = bx.parse_jobicy(data)
+    _check(jobs, "jobicy", 3)
+    assert jobs[0].extra["seniority_hint"] == "entry-level"
+    assert all(normalize(j).remote_type.value == "remote" for j in jobs)
+    assert "  " not in (jobs[0].location or "")
+    with pytest.raises(SourceError):
+        bx.parse_jobicy({"success": False})
+
+
+def test_workingnomads_parse_filters_category():
+    from jobhunter.sources import boards_extra as bx
+
+    data = _json("workingnomads.json")
+    data.append({**data[0], "category_name": "Marketing", "url": "https://x/job/go/1/"})
+    in_dev = [j for j in data[:3] if j["category_name"] == "Development"]
+    jobs = bx.parse_workingnomads(data)
+    _check(jobs, "workingnomads", len(in_dev))  # el de otra categoría y el añadido se descartan
+    assert len(in_dev) < 3 and jobs[0].external_id.isdigit()
+
+
+def test_weworkremotely_parse_splits_company_and_title():
+    from jobhunter.sources import boards_extra as bx
+
+    jobs = bx.parse_wwr((FIX / "weworkremotely.xml").read_bytes())
+    assert len(jobs) == 3
+    j = jobs[0]
+    assert j.company == "Sezzle" and j.title.startswith("Senior Data Engineer")
+    assert j.location == "EMEA Only" and j.posted_at
+    assert "<p>" in normalize(j).description_text or normalize(j).description_text
+
+
+@respx.mock
+def test_extra_boards_fetch_isolates_scope_errors(http):
+    from jobhunter.sources import boards_extra as bx
+
+    respx.get(bx.JOBICY_API, params={"geo": "spain", "count": "100", "industry": "dev"}) \
+        .mock(return_value=httpx.Response(200, json=_json("jobicy.json")))
+    respx.get(bx.JOBICY_API, params={"geo": "anywhere", "count": "100", "industry": "dev"}) \
+        .mock(return_value=httpx.Response(500))
+    res = list(bx.JobicySource().fetch(FetchContext(http)))
+    assert [r.scope for r in res] == ["spain", "anywhere"]
+    assert res[0].ok and len(res[0].jobs) == 3
+    assert not res[1].ok
+
+
+def test_registry_knows_new_boards():
+    srcs = build_sources(["getonbrd", "jobicy", "workingnomads", "weworkremotely"], [])
+    assert [s.name for s in srcs] == ["getonbrd", "jobicy", "workingnomads", "weworkremotely"]

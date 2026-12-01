@@ -20,9 +20,15 @@ Todas verificadas el **2026-11-30** con una petición real (User-Agent `JobHunte
 | Remotive | tablero remoto | no | 200 JSON. Aviso legal en la respuesta: atribuir y enlazar a Remotive, **máx. ~4 peticiones/día**, retraso de 24 h, no redistribuir. Solo 15 ofertas en `software-dev` ese día | **implementada**, intervalo mínimo 6 h |
 | Arbeitnow | tablero/agregador | no | 200 JSON, 300 por página, `X-RateLimit-Limit: 50`. "API gratuita, no abusar". Casi todo Alemania. Añade un pie promocional aleatorio a cada descripción (se elimina) | **implementada**, 2 páginas, 2 s entre peticiones |
 | RemoteOK | tablero remoto | no | 200 JSON; el 1.er elemento es el aviso legal (enlazar y citar Remote OK). ~100 últimas ofertas, sobre todo EE. UU. | **implementada** |
-| Adzuna (ES) | agregador API | sí (gratuita) | El endpoint responde (400 sin claves) | **pendiente de claves** (`ADZUNA_APP_ID`/`ADZUNA_APP_KEY` en `.env`); se verificará el formato con una petición real antes de programarla |
-| Jooble | agregador API | sí | 403 sin clave (clave por formulario) | **descartada en esta fase** |
-| InfoJobs | API oficial | sí (app + OAuth) | 401: API viva, requiere registrar una app | **descartada en esta fase** (revisar en la Fase 8) |
+| Get on Board | tablero ES/LatAm, API v0 | no | 2026-12-01: 200 JSON (`/api/v0/categories/programming/jobs`, JSON:API con `expand=["company","seniority"]`, 100 por página). robots.txt: `*` permitido (veta a rastreadores de IA concretos; la app es un cliente personal y local, sin entrenamiento). Casi todo LatAm; trae `seniority` (Junior/Semi Senior/Senior) y modalidad | **implementada** (`getonbrd`, 2 páginas) |
+| Jobicy | tablero remoto, API | no | 2026-12-01: 200 JSON (`/api/jobs?geo=spain\|anywhere&industry=dev&count=100`; el endpoint v2 antiguo avisa de migración). Aviso legal: **citar a Jobicy con enlace directo** y que «aplicar» lleve a la URL original. `jobLevel` («Entry-Level, Junior») | **implementada** (`jobicy`, scopes spain y anywhere) |
+| Working Nomads | tablero remoto, JSON | no | 2026-12-01: 200 JSON (`/api/exposed_jobs/`, ~36 ofertas, se filtra `Development`). robots.txt sin restricciones. Sin nivel de seniority | **implementada** (`workingnomads`) |
+| We Work Remotely | tablero remoto, RSS | no | 2026-12-01: 200 RSS (`/categories/remote-programming-jobs.rss`, 25 ofertas). robots.txt permite todo salvo zonas privadas. Título «Empresa: Puesto» | **implementada** (`weworkremotely`) |
+| Himalayas | tablero remoto, API | no | 2026-12-01: 200 JSON, 119 330 ofertas de todas las áreas (sanidad, etc.) con paginación por cursor | **descartada**: sin filtro útil para desarrollo junior; mucho volumen y ruido |
+| Tecnoempleo | tablero ES | — | 2026-12-01: `/rss.php` → 404; no se ha encontrado API ni RSS público | **descartada** (usar alertas por email o Manual) |
+| Adzuna (ES) | agregador API | sí (gratuita) | 2026-12-01: sigue respondiendo 400 sin claves; no se puede verificar el formato sin ellas | **pendiente de claves** (`ADZUNA_APP_ID`/`ADZUNA_APP_KEY` en `.env`); se verificará el formato con una petición real antes de programarla |
+| Jooble | agregador API | sí | 2026-12-01: 403 (desafío Cloudflare) sin clave; la clave se pide por formulario | **descartada**: necesita clave que no tenemos |
+| InfoJobs | API oficial | sí (app + OAuth) | 2026-12-01: 401 «Client credentials not valid»: API viva, exige registrar una app (OAuth) | **no viable sin credenciales**; las alertas de InfoJobs entran por IMAP |
 
 Uso personal: se guarda siempre la URL original de la oferta y la fuente, y no se redistribuye nada.
 
@@ -37,6 +43,10 @@ Uso personal: se guarda siempre la URL original de la oferta y la fuente, y no s
 - Remotive: `https://remotive.com/api/remote-jobs?category=software-dev`
 - Arbeitnow: `https://www.arbeitnow.com/api/job-board-api?page=N`
 - RemoteOK: `https://remoteok.com/api`
+- Get on Board: `https://www.getonbrd.com/api/v0/categories/programming/jobs?per_page=100&page=N&expand=["company","seniority"]`
+- Jobicy: `https://jobicy.com/api/jobs?count=100&geo=spain|anywhere&industry=dev`
+- Working Nomads: `https://www.workingnomads.com/api/exposed_jobs/`
+- We Work Remotely: `https://weworkremotely.com/categories/remote-programming-jobs.rss`
 - Adzuna (pendiente): `https://api.adzuna.com/v1/api/jobs/es/search/{page}?app_id=…&app_key=…&what=…&where=…`
 
 ## Cómo se recolecta (Fase 3)
@@ -53,7 +63,7 @@ LinkedIn, Indeed, Glassdoor: sus términos prohíben la automatización y pueden
 Yo pego una URL o el texto de una oferta (CLI y web). La app la normaliza, la analiza y la trata igual que cualquier otra. Si la URL es de una página pública sin restricciones, intentar extraer el texto (respetando robots.txt); si no, pedirme que pegue el texto.
 
 ## Empresas con ATS (`config/companies.yaml`)
-Lista editable de empresas tecnológicas que me interesan, con su proveedor ATS y slug. **No inventes slugs.** Implementa `jobhunter sources discover "<empresa>"`, que prueba variantes del nombre contra cada ATS y me muestra cuáles responden con ofertas, para que yo confirme antes de guardarlas.
+Lista editable de empresas tecnológicas que me interesan, con su proveedor ATS y slug. **No inventes slugs.** `jobhunter sources discover "<empresa>" [--site https://empresa.com]` prueba variantes del nombre y, con `--site`, los enlaces a ATS de su web de empleo (robots.txt; no sigue ningún enlace), y `sources add` (o el botón «Buscar empresa…» de la app) lo guarda tras confirmar. Antes: prueba variantes del nombre contra cada ATS y me muestra cuáles responden con ofertas, para que yo confirme antes de guardarlas.
 
 ## Contrato de una fuente (`sources/base.py`)
 ```python

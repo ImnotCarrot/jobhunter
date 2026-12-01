@@ -191,6 +191,17 @@ class Backend:
         return workflow.search_now(self.sf, self.app_cfg, llm=self.llm(),
                                    embedder=self.embedder(), progress=progress)  # fmt: skip
 
+    def discover_company(self, company: str, site: str = "",
+                         progress: Progress | None = None) -> Any:  # pesado (red)
+        from jobhunter.services.companies import discover_company
+
+        return discover_company(self.app_cfg, company, site=site or None, progress=progress)
+
+    def add_company(self, name: str, ats: str, slug: str) -> Any:
+        from jobhunter.services.companies import add_company
+
+        return add_company(name, ats, slug)
+
     def import_mail(self, progress: Progress | None = None) -> Any:  # pesado (red, IMAP)
         from jobhunter.services.mail_alerts import import_alerts
 

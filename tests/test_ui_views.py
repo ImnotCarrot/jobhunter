@@ -559,3 +559,16 @@ def test_sources_tables_fill_quickly(ui_env, monkeypatch) -> None:
     v.refresh()
     assert v.runs.rowCount() == 200
     assert time.perf_counter() - t < 0.5  # antes: cada celda recalculaba los anchos
+
+
+def test_discover_results_dialog_selects_hit(qtbot) -> None:
+    from jobhunter.sources.discover import ProbeHit, ProbeReport
+    from jobhunter.ui.views.sources import DiscoverResultsDialog
+
+    rep = ProbeReport(hits=[ProbeHit("lever", "acme", 4, "Acme", 2, ["Dev Junior"])], tried=9)
+    dlg = DiscoverResultsDialog("Acme", rep)
+    qtbot.addWidget(dlg)
+    assert dlg.b_add.isEnabled() and dlg.selected().slug == "acme"
+    empty = DiscoverResultsDialog("Nada", ProbeReport(tried=9))
+    qtbot.addWidget(empty)
+    assert not empty.b_add.isEnabled() and "9 pruebas" in empty.info.text()

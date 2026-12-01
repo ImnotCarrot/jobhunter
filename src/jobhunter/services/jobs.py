@@ -16,7 +16,7 @@ from jobhunter.db.models import Job, Run, Seniority
 from jobhunter.pipeline.collect import Collector, SourceRunResult
 from jobhunter.sources.companies import load_companies
 from jobhunter.sources.http import build_http_client
-from jobhunter.sources.registry import NON_FETCH_SOURCES, build_sources
+from jobhunter.sources.registry import KNOWN_SOURCES, NON_FETCH_SOURCES, build_sources, source_note
 
 
 def load_search() -> Search:
@@ -202,6 +202,7 @@ class SourceRow:
     enabled: bool
     active_jobs: int
     last_run: RunRow | None
+    note: str = ""  # p. ej. «falta clave: ADZUNA_APP_ID»
 
 
 def _utc(dt: datetime | None) -> datetime | None:
@@ -210,22 +211,35 @@ def _utc(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
 
 
+def _env_values() -> dict[str, str | None]:
+    """`.env` del proyecto + variables de entorno (solo para saber si hay clave, sin leerla)."""
+    import os
+
+    from dotenv import dotenv_values
+
+    from jobhunter.config import get_paths
+
+    return {**dotenv_values(get_paths().root / ".env"), **os.environ}
+
+
 def runs_overview(sf: sessionmaker[Session], limit: int = 50) -> list[RunRow]:
     with sf() as s:
         return [RunRow.from_run(r) for r in list_runs(s, limit)]
 
 
 def sources_overview(sf: sessionmaker[Session], app_cfg: AppConfig) -> list[SourceRow]:
-    """Fuentes activadas en la config + las que tienen datos, con su última ejecución."""
+    """Todas las fuentes conocidas (activadas o no) más las que tienen datos."""
     enabled = set(app_cfg.collection.enabled_sources)
+    env = _env_values()
     with sf() as s:
         summary = source_summary(s)
-        names = sorted(enabled | set(summary))
+        names = sorted(enabled | set(summary) | KNOWN_SOURCES)
         return [
             SourceRow(
                 n, n in enabled, int(summary.get(n, {}).get("active", 0)),  # type: ignore[arg-type]
                 RunRow.from_run(summary[n]["last_run"])  # type: ignore[arg-type]
                 if "last_run" in summary.get(n, {}) else None,
+                source_note(n, env),
             )  # fmt: skip
             for n in names
         ]

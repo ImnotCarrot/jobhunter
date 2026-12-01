@@ -342,3 +342,12 @@ Decidido contigo: PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor 
 - **Una vez al día**: `digest/last` en `data/ui.ini` (compartido por ambas vías). Sin novedades no se avisa (salvo «Mostrar resumen ahora»). Contenido: nuevas relevantes desde el último resumen (máx. 3 días atrás, por defecto 24 h) por puntuación + candidaturas sin novedades; calculado por `services/digest.py` (sin red ni LLM).
 - Desactivado por defecto (`notifications.daily_digest: false`). `jobs digest` lo imprime en consola.
 
+## 2026-12-01 · Fase 8.3 (más fuentes y `sources discover`)
+
+- **Verificadas con petición real (2026-12-01)** e implementadas: Get on Board, Jobicy, Working Nomads, We Work Remotely (`sources/boards_extra.py`, fixtures reales recortadas, probadas también en vivo: 200/65/22/25 ofertas). Descartadas: Himalayas (119 k ofertas de todas las áreas), Tecnoempleo (sin RSS/API), Jooble e InfoJobs (necesitan clave/OAuth), Adzuna (sin claves no se puede verificar el formato: sigue pendiente y la pantalla lo indica).
+- **Get on Board y robots.txt**: veta a ClaudeBot/anthropic-ai y otros rastreadores de IA, pero permite `*`; esta app es un cliente local con User-Agent propio, sin entrenamiento. Es una zona gris: si prefieres no usarla, quítala de `enabled_sources`.
+- Las fuentes nuevas **no se activan solas** en tu `config/app.yaml` (hacen peticiones de red): están en `app.example.yaml`; actívalas añadiéndolas a `collection.enabled_sources`. Todas `complete_listing=False` (se inactivan por `stale_after_days`).
+- **Seniority**: Jobicy y Get on Board aportan `seniority_hint` (entry-level/experienced/senior) al filtro junior.
+- **Discover**: `--site` / campo «Web» busca enlaces a ATS en la web de empleo (5 rutas, respeta robots.txt, solo lee los `href`) y los prueba antes que las variantes de nombre; sufijos nuevos `es`/`spain`. `services/companies.add_company` escribe `companies.yaml` con ruamel (conserva comentarios, `.bak`, rechaza duplicados); `sources add` y el diálogo de la app piden confirmación.
+- **Pantalla Fuentes**: lista todas las fuentes conocidas (no solo las activas) con columna «Nota» (falta de clave o pendiente). Para saber si hay clave se lee `.env` con `python-dotenv`, que ya estaba instalado como dependencia de `pydantic-settings` (no se añade al `pyproject`).
+
