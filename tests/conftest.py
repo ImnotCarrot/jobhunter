@@ -1,6 +1,10 @@
+import os
 from pathlib import Path
 
 import pytest
+
+# Qt sin pantalla para pytest-qt (debe fijarse antes de crear ninguna QApplication).
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -173,3 +177,66 @@ def load_example_cv(aliases, mutate=None):
 @pytest.fixture
 def example_cv(aliases):
     return load_example_cv(aliases)
+
+
+# --------------------------------------------------------------------------- UI (Fase 7)
+
+
+@pytest.fixture
+def ui_env(qtbot, sqlite_sessionmaker, config_dir, tmp_path):
+    """Contexto de la interfaz sobre BD en memoria, config temporal y servicios reales.
+
+    Lo pesado (LLM, red, Chromium) se sustituye en cada test sobre `ctx.backend`.
+    """
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QSettings
+
+    from jobhunter.config import AppConfig, Paths
+    from jobhunter.db.models import Job, RemoteType, Seniority
+    from jobhunter.ui.backend import Backend
+    from jobhunter.ui.common import AppContext, Bus
+    from jobhunter.ui.worker import TaskRunner
+
+    data_dir = tmp_path / "data"
+    (data_dir / "output").mkdir(parents=True)
+    paths = Paths(root=tmp_path, config_dir=config_dir, data_dir=data_dir,
+                  log_dir=data_dir / "logs", db_url="sqlite://")  # fmt: skip
+    now = datetime.now(UTC)
+    with sqlite_sessionmaker() as s:
+        s.add_all([
+            Job(source="greenhouse", external_id="1", url="https://example.com/1",
+                title="Junior Python Developer", company="Acme", location="Madrid",
+                remote_type=RemoteType.REMOTE, seniority=Seniority.JUNIOR, score=80.0,
+                description_text="Buscamos junior con Python.", first_seen_at=now,
+                score_breakdown={"score": 80.0, "excluded": [], "summary": "Cubres 2/3",
+                                 "components": {"skills": {"value": 0.8, "weight": 0.35,
+                                                           "text": "Python cubierto"}},
+                                 "must_have": {"have": ["Python"], "missing": ["AWS"]},
+                                 "nice_to_have": {}}),
+            Job(source="lever", external_id="2", url="https://example.com/2",
+                title="Backend Intern", company="Globex", location="Remoto",
+                remote_type=RemoteType.HYBRID, seniority=Seniority.UNKNOWN, score=60.0,
+                description_text="Prácticas.", first_seen_at=now - timedelta(days=5)),
+            Job(source="greenhouse", external_id="3", url="https://example.com/3",
+                title="QA Trainee", company="Initech", remote_type=RemoteType.ONSITE,
+                seniority=Seniority.JUNIOR, score=None, first_seen_at=now - timedelta(days=40)),
+        ])  # fmt: skip
+        s.commit()
+    backend = Backend(sqlite_sessionmaker, AppConfig(), paths, llm_factory=lambda cfg: None)
+    settings = QSettings(str(tmp_path / "ui.ini"), QSettings.Format.IniFormat)
+    ctx = AppContext(backend, TaskRunner(), settings, Bus())
+    ctx.last_session = now - timedelta(days=1)
+    yield SimpleNamespace(ctx=ctx, backend=backend, sf=sqlite_sessionmaker, paths=paths,
+                          data_dir=data_dir, qtbot=qtbot)
+    ctx.runner.wait(5000)
+
+
+def make_pdf(path: Path, text: str = "hola") -> None:
+    import pymupdf
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with pymupdf.open() as doc:
+        doc.new_page().insert_text((72, 72), text)
+        doc.save(str(path))
