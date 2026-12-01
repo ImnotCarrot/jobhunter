@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -26,15 +27,72 @@ def load_search() -> Search:
         return Search()
 
 
+def enabled_fetch_sources(app_cfg: AppConfig) -> list[str]:
+    return [s for s in app_cfg.collection.enabled_sources if s not in NON_FETCH_SOURCES]
+
+
 def fetch_jobs(
-    sf: sessionmaker[Session], app_cfg: AppConfig, only: list[str] | None = None
+    sf: sessionmaker[Session],
+    app_cfg: AppConfig,
+    only: list[str] | None = None,
+    progress: Callable[[str], None] | None = None,
 ) -> list[SourceRunResult]:
-    enabled = [s for s in app_cfg.collection.enabled_sources if s not in NON_FETCH_SOURCES]
-    names = only or enabled
+    names = only or enabled_fetch_sources(app_cfg)
     sources = build_sources(names, load_companies())
     collector = Collector(sf, app_cfg, load_search())
     with build_http_client(app_cfg.collection, sf) as http:
-        return collector.run(sources, http)
+        if progress is None:
+            return collector.run(sources, http)
+        results: list[SourceRunResult] = []
+        for i, src in enumerate(sources, 1):
+            progress(f"Fuente {i}/{len(sources)}: {src.name}…")
+            results.extend(collector.run([src], http))
+        return results
+
+
+@dataclass
+class ManualAddResult:
+    job_id: int
+    kind: str  # new | duplicate | updated | unchanged
+    title: str
+    company: str
+    seniority: str
+    seniority_reason: str
+    relevance_reason: str
+
+    @property
+    def verb(self) -> str:
+        return {"new": "Añadida", "duplicate": "Añadida (duplicada)", "updated": "Actualizada",
+                "unchanged": "Ya existía"}[self.kind]  # fmt: skip
+
+
+def add_manual_job(
+    sf: sessionmaker[Session],
+    app_cfg: AppConfig,
+    *,
+    url: str | None = None,
+    text: str | None = None,
+    title: str | None = None,
+    company: str | None = None,
+) -> ManualAddResult:
+    """Oferta a mano (fuente Manual) por el mismo pipeline que el resto.
+
+    Lanza `ManualNeedsText` si la URL no se puede descargar (dominio vetado o robots.txt) y
+    `SourceError` si falla la descarga.
+    """
+    from jobhunter.sources.manual import from_text, from_url
+
+    if not url and not (text or "").strip():
+        raise ValueError("Indica una URL o pega el texto de la oferta.")
+    if text and text.strip():
+        raw = from_text(text, url=url or None, title=title or None, company=company or None)
+    else:
+        with build_http_client(app_cfg.collection) as http:
+            raw = from_url(http, url, title=title or None, company=company or None)
+    out = Collector(sf, app_cfg, load_search()).add_manual(raw)
+    j = out.job
+    return ManualAddResult(j.id, out.kind, j.title, j.company, j.seniority.value,
+                           j.seniority_reason or "", j.relevance_reason or "")  # fmt: skip
 
 
 _SINCE = re.compile(r"^\s*(\d+)\s*([mhdw])\s*$", re.I)

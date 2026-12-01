@@ -13,11 +13,12 @@ _STATUS = {
     "translated": "traducido",
     "fallback": "**original (la versión generada no pasó la validación)**",
     "original": "sin cambios",
+    "edited": "editado a mano",
 }
 
 
 def _text_change(t: TText) -> list[str]:
-    if t.status in ("rewritten", "translated") and t.changed:
+    if t.status in ("rewritten", "translated", "edited") and t.changed:
         return [f"  - antes: {t.original}", f"  + ahora: {t.text}"]
     if t.status == "fallback":
         return [f"  = {t.text}  ← {_STATUS['fallback']}"]
@@ -81,7 +82,7 @@ def build_diff(master: MasterCV, tcv: TailoredCV, meta: dict[str, Any] | None = 
                     head = f"- bullet `{b.key}`"
                     if moved:
                         head += f": posición {old} → {pos}"
-                    if b.status in ("rewritten", "translated"):
+                    if b.status in ("rewritten", "translated", "edited"):
                         head += f" ({_STATUS[b.status]})"
                     lines.append(head)
                     lines.extend(change)

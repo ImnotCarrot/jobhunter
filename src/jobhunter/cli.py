@@ -289,6 +289,8 @@ def cv_tailor(
     lang: str = typer.Option(None, "--lang", help="es | en (por defecto, el de la oferta)."),
     no_llm: bool = typer.Option(False, "--no-llm", help="Solo reglas: sin selección, resumen "
                                 "ni traducción con el LLM."),  # fmt: skip
+    note: str = typer.Option("", "--note", help="Indicación de enfoque («más corto», «destaca "
+                             "PlayMatch»…); no aporta hechos."),  # fmt: skip
 ) -> None:
     """CV adaptado a una oferta: data/output/<id>/cv.pdf, cv.json, cv_diff.md, report.json."""
     from rich.markup import escape
@@ -310,7 +312,7 @@ def cv_tailor(
     try:
         with console.status("Preparando…") as st:
             res = tailor_job(sf, job_id, app_cfg=app_cfg, llm=llm, mode=mode, lang=lang,
-                             progress=lambda m: st.update(m))  # fmt: skip
+                             instructions=note, progress=lambda m: st.update(m))  # fmt: skip
     except (TailorError, RenderError, LLMError) as exc:
         console.print(f"[red]✗[/] {escape(str(exc))}")
         raise typer.Exit(1) from None
@@ -677,39 +679,28 @@ def jobs_add(
     """Añade una oferta a mano (fuente Manual) y la pasa por el mismo pipeline."""
     from rich.markup import escape
 
-    from jobhunter.pipeline.collect import Collector
-    from jobhunter.services.jobs import load_search
+    from jobhunter.services.jobs import add_manual_job
     from jobhunter.sources.base import SourceError
-    from jobhunter.sources.http import build_http_client
-    from jobhunter.sources.manual import ManualNeedsText, from_text, from_url
+    from jobhunter.sources.manual import ManualNeedsText
 
     if not url and text is None:
         console.print("[red]✗[/] Indica --url o --text (o --text - para pegarlo por stdin).")
         raise typer.Exit(2)
     app_cfg = _load_app_or_exit()
     sf = _db_or_exit()
+    body = (sys.stdin.read() if text == "-" else text) if text is not None else None
     try:
-        if text is not None:
-            body = sys.stdin.read() if text == "-" else text
-            raw = from_text(body, url=url, title=title, company=company)
-        else:
-            with build_http_client(app_cfg.collection) as http:
-                raw = from_url(http, url, title=title, company=company)
+        res = add_manual_job(sf, app_cfg, url=url, text=body, title=title, company=company)
     except ManualNeedsText as exc:
         console.print(f"[yellow]⚠[/] {exc}")
         raise typer.Exit(3) from None
-    except SourceError as exc:
-        console.print(f"[red]✗[/] {exc}")
+    except (SourceError, ValueError) as exc:
+        console.print(f"[red]✗[/] {escape(str(exc))}")
         raise typer.Exit(1) from None
-    out = Collector(sf, app_cfg, load_search()).add_manual(raw)
-    j = out.job
-    verb = {
-        "new": "Añadida", "duplicate": "Añadida (duplicada)", "updated": "Actualizada",
-        "unchanged": "Ya existía",
-    }[out.kind]  # fmt: skip
-    console.print(f"[green]✓[/] {verb}: #{j.id} {escape(j.title)} — {escape(j.company)}")
-    console.print(f"  seniority {j.seniority.value}: {escape(j.seniority_reason or '')}")
-    console.print(f"  perfil: {escape(j.relevance_reason or '')}")
+    console.print(f"[green]✓[/] {res.verb}: #{res.job_id} {escape(res.title)} — "
+                  f"{escape(res.company)}")  # fmt: skip
+    console.print(f"  seniority {res.seniority}: {escape(res.seniority_reason)}")
+    console.print(f"  perfil: {escape(res.relevance_reason)}")
 
 
 @jobs_app.command("reclassify")
