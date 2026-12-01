@@ -374,20 +374,30 @@ class CVValidator:
     def check_tailored(self, tcv: TailoredCV) -> ValidationReport:
         rep = ValidationReport()
         rep.violations.extend(self._check_entities(tcv))
-        translated = tcv.lang != tcv.source_lang
         for path, kind, t in tcv.iter_texts():
-            if kind == "bullet":
-                if t.key not in self._bullets:
-                    continue  # ya reportado en entities
-                sc = self.bullet_scope(t.key, translated=translated)
-            elif kind == "description":
-                pid = t.key.removeprefix("desc:")
-                proj = next((p for p in self.cv.projects if p.id == pid), None)
-                sc = self.scope(kind, t.original, proj.tech if proj else (), translated=translated)
-            else:
-                sc = self.scope(kind, t.original, translated=translated)
-            rep.violations.extend(self.check_text(t.text, sc, path))
+            if kind == "bullet" and t.key not in self._bullets:
+                continue  # ya reportado en entities
+            rep.violations.extend(self.check_text(t.text, self._text_scope(tcv, kind, t), path))
         return rep
+
+    def _text_scope(self, tcv: TailoredCV, kind: str, t: TText) -> Scope:
+        translated = tcv.lang != tcv.source_lang
+        if kind == "bullet":
+            return self.bullet_scope(t.key, translated=translated)
+        if kind == "description":
+            pid = t.key.removeprefix("desc:")
+            proj = next((p for p in self.cv.projects if p.id == pid), None)
+            return self.scope(kind, t.original, proj.tech if proj else (), translated=translated)
+        return self.scope(kind, t.original, translated=translated)
+
+    def check_edit(self, tcv: TailoredCV, path: str, text: str) -> list[Violation]:
+        """Revalida un texto editado a mano (la ruta es la de `TailoredCV.iter_texts`)."""
+        for p, kind, t in tcv.iter_texts():
+            if p == path:
+                if kind == "bullet" and t.key not in self._bullets:
+                    return []
+                return self.check_text(text, self._text_scope(tcv, kind, t), path)
+        raise KeyError(path)
 
     def check_pages(self, pages: int, rep: ValidationReport) -> None:
         if pages > self.limits.max_pages:

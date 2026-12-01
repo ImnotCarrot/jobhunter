@@ -134,3 +134,31 @@ def test_letter_bad_args_and_unknown_job(lenv) -> None:
     assert r.exit_code == 1 and "No existe la oferta #99" in flat(r.output)
     r = runner.invoke(cli.app, ["letter", "export", "1"])
     assert r.exit_code == 1 and "letter generate 1" in flat(r.output)
+
+
+def test_letter_live_checker_and_save(lenv) -> None:
+    from jobhunter.config import AppConfig
+    from jobhunter.services.letter import (
+        LetterError,
+        letter_checker,
+        read_letter_md,
+        save_letter_md,
+    )
+
+    home, url, _ = lenv
+    sf = make_sessionmaker(make_engine(url))
+    data = home / "data"
+    assert read_letter_md(1, data_dir=data) is None
+    with pytest.raises(LetterError):
+        letter_checker(sf, 1, app_cfg=AppConfig())
+    assert runner.invoke(cli.app, ["letter", "generate", "1"]).exit_code == 0
+    md = read_letter_md(1, data_dir=data)
+    check = letter_checker(sf, 1, app_cfg=AppConfig())
+    assert check(md).ok
+    rep = check(md.replace(P1, P1 + " " + INVENTED))
+    assert any(v.rule == "company_claim" for v in rep.violations)
+    assert rep.ok  # en tu texto: avisos, no errores
+    save_letter_md(1, md + "\n", data_dir=data)
+    assert read_letter_md(1, data_dir=data).endswith("\n")
+    with pytest.raises(LetterError):
+        save_letter_md(1, "", data_dir=data)

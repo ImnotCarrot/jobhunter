@@ -58,8 +58,9 @@ _DUMMY: dict[str, dict[str, Any]] = {
 _DUMMY_USER: dict[str, dict[str, Any]] = {
     TASK_SELECT: {"job_context": "", "catalog": ""},
     TASK_SUMMARY: {"job_context": "", "facts_text": "", "summary": "", "feedback": "",
-                   "missing": ""},
-    TASK_BULLETS: {"mode": "rewrite", "job_context": "", "items": [], "missing": ""},
+                   "missing": "", "instructions": ""},
+    TASK_BULLETS: {"mode": "rewrite", "job_context": "", "items": [], "missing": "",
+                   "instructions": ""},
 }
 
 
@@ -84,6 +85,9 @@ class TailorOptions:
     temperature_select: float | None = None  # None = temperature_extract del cliente
     temperature_write: float = 0.3
     use_cache: bool = True
+    # Indicación libre del candidato («más corto», «destaca PlayMatch»…): orienta el enfoque
+    # del resumen y de los bullets reformulados; no aporta hechos (el validador no cambia).
+    instructions: str = ""
 
 
 @dataclass
@@ -414,6 +418,7 @@ class Tailor:
                 f"{TASK_SUMMARY}.user", job_context=job_context(job),
                 facts_text=facts_text(self.cv, self.facts), summary=tcv.summary.original,
                 feedback=feedback, missing=", ".join(self.missing),
+                instructions=self.opts.instructions.strip(),
             ).text  # fmt: skip
             try:
                 out = self._structured(_SummaryOut, system, user, TASK_SUMMARY,
@@ -498,6 +503,7 @@ class Tailor:
             user = render_prompt(
                 f"{TASK_BULLETS}.user", mode=mode, job_context=ctx_text,
                 missing=", ".join(self.missing) if mode == "rewrite" else "",
+                instructions=self.opts.instructions.strip() if mode == "rewrite" else "",
                 items=[{"key": k, "text": pending[k].source,
                         "max_chars": pending[k].max_chars,
                         "feedback": "; ".join(v.reason for v in pending[k].last)}

@@ -13,7 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from jobhunter.cv.schema import MasterCV
 
-TextStatus = Literal["original", "rewritten", "translated", "fallback"]
+# edited = editado a mano por el candidato (Fase 7).
+TextStatus = Literal["original", "rewritten", "translated", "fallback", "edited"]
 Mode = Literal["light", "full"]
 Lang = Literal["es", "en"]
 SECTIONS = ("summary", "skills", "experience", "projects", "education", "languages",

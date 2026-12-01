@@ -26,7 +26,7 @@ from jobhunter.cv.aliases import get_aliases
 from jobhunter.cv.render import open_renderer
 from jobhunter.cv.tailor import JobInfo, missing_offer_terms, offer_lang
 from jobhunter.cv.tailored import TailoredCV
-from jobhunter.cv.validate import ValidationReport
+from jobhunter.cv.validate import ValidationReport, Violation
 from jobhunter.db.base import utcnow
 from jobhunter.db.models import Document, DocumentKind, Job
 from jobhunter.letter.generate import (
@@ -444,6 +444,71 @@ def export_letter(
     out.exported = True
     _write_json(out.files["report"], report_data)
     return out
+
+
+# --------------------------------------------------------------------------- edición en la UI
+
+
+def _letter_paths(job_id: int, data_dir: Path | None) -> tuple[Path, Path]:
+    out_dir = (data_dir or get_paths().data_dir) / "output" / str(job_id)
+    return out_dir / "letter.md", out_dir / "letter.json"
+
+
+def read_letter_md(job_id: int, *, data_dir: Path | None = None) -> str | None:
+    md, _ = _letter_paths(job_id, data_dir)
+    return md.read_text(encoding="utf-8") if md.is_file() else None
+
+
+def save_letter_md(job_id: int, text: str, *, data_dir: Path | None = None) -> Path:
+    """Guarda el texto editado; valida que se pueda leer (saludo, párrafos, despedida)."""
+    try:
+        from_markdown(text).clean()
+    except ValueError as exc:
+        raise LetterError(f"letter.md: {exc}") from None
+    md, _ = _letter_paths(job_id, data_dir)
+    if not md.parent.is_dir():
+        raise LetterError(f"No hay carta para la oferta #{job_id}: genérala primero.")
+    md.write_text(text, encoding="utf-8")
+    return md
+
+
+def letter_checker(
+    sf: sessionmaker[Session],
+    job_id: int,
+    *,
+    app_cfg: AppConfig,
+    data_dir: Path | None = None,
+    config_dir: Path | None = None,
+) -> Callable[[str], ValidationReport]:
+    """Validador listo para revalidar en vivo el texto de letter.md (sin LLM, sin escribir).
+
+    Las violaciones se devuelven como avisos: en tu propio texto no bloquean la exportación.
+    """
+    paths = get_paths()
+    data_dir = data_dir or paths.data_dir
+    config_dir = config_dir or paths.config_dir
+    out_dir = data_dir / "output" / str(job_id)
+    _, meta_path = _letter_paths(job_id, data_dir)
+    if not meta_path.is_file():
+        raise LetterError(f"No hay carta para la oferta #{job_id}: genérala primero.")
+    env = _load_env(sf, job_id, app_cfg, data_dir)
+    tailored = _load_tailored(sf, job_id, out_dir)
+    if tailored is None:
+        raise LetterError(f"Falta el CV adaptado de la oferta #{job_id}.")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    validator = _validator(env, app_cfg, tailored, meta.get("note", ""), read_voice(config_dir))
+
+    def check(text: str) -> ValidationReport:
+        try:
+            body = from_markdown(text).clean()
+        except ValueError as exc:
+            return ValidationReport([Violation("format", "letter", "", str(exc), "warning")])
+        rep = validator.check(body)
+        for v in rep.violations:
+            v.severity = "warning"
+        return rep
+
+    return check
 
 
 def _md_header(job_id: int) -> str:

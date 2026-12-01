@@ -1,5 +1,5 @@
 ---
-version: 2
+version: 3
 ---
 <oferta>
 {{ job_context }}
@@ -14,6 +14,13 @@ version: 2
 La oferta pide esto, pero el candidato NO lo tiene. No lo menciones de ninguna forma:
 {{ missing }}
 </no_lo_tiene>
+
+{% endif %}
+{% if instructions %}
+<indicacion_del_candidato>
+Preferencia de enfoque del candidato. Úsala solo para decidir énfasis, orden o tono; NO es un hecho nuevo: no añadas nada que no esté en el texto original o en los hechos.
+{{ instructions }}
+</indicacion_del_candidato>
 
 {% endif %}
 <resumen_base>

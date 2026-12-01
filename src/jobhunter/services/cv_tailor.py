@@ -31,7 +31,8 @@ from jobhunter.cv.tailor import (
     prompt_versions,
     tailor_cv,
 )
-from jobhunter.cv.validate import CVValidator, Limits, ValidationReport
+from jobhunter.cv.tailored import TailoredCV
+from jobhunter.cv.validate import CVValidator, Limits, ValidationReport, Violation
 from jobhunter.db.base import utcnow
 from jobhunter.db.models import Document, DocumentKind, Job
 from jobhunter.llm.base import LLMClient
@@ -68,6 +69,14 @@ def _write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
 
+def _make_validator(app_cfg, cv, facts, aliases, ctx, info: JobInfo) -> CVValidator:  # noqa: ANN001
+    out_cfg = app_cfg.output
+    limits = Limits(out_cfg.cv_bullet_max_chars, out_cfg.cv_summary_max_chars, out_cfg.cv_max_pages)
+    return CVValidator(cv, facts, aliases, limits, job_company=info.company,
+                       job_text=info.description,
+                       offer_terms=missing_offer_terms(ctx, info))  # fmt: skip
+
+
 def tailor_job(
     sf: sessionmaker[Session],
     job_id: int,
@@ -79,6 +88,7 @@ def tailor_job(
     data_dir: Path | None = None,
     renderer_factory: RendererFactory = open_renderer,
     progress: Callable[[str], None] | None = None,
+    instructions: str = "",
 ) -> TailorOutput:
     started = time.perf_counter()
     data_dir = data_dir or get_paths().data_dir
@@ -119,16 +129,14 @@ def tailor_job(
         notes.append("Oferta sin análisis LLM: requisitos detectados por reglas "
                      "(ejecuta `jobhunter jobs analyze --id N`).")  # fmt: skip
 
-    limits = Limits(out_cfg.cv_bullet_max_chars, out_cfg.cv_summary_max_chars, out_cfg.cv_max_pages)
-    validator = CVValidator(cv, facts, aliases, limits, job_company=info.company,
-                            job_text=info.description,
-                            offer_terms=missing_offer_terms(ctx, info))  # fmt: skip
+    validator = _make_validator(app_cfg, cv, facts, aliases, ctx, info)
     opts = TailorOptions(
         mode=(mode or out_cfg.cv_mode_default),  # type: ignore[arg-type]
         lang=lang,  # type: ignore[arg-type]
         use_llm=llm is not None,
         max_retries=app_cfg.llm.max_retries,
         temperature_write=out_cfg.cv_rewrite_temperature,
+        instructions=instructions,
     )
     result = tailor_cv(cv, facts, aliases, ctx, validator, info, llm, opts, progress)
     notes += result.notes
@@ -213,3 +221,129 @@ def tailor_job(
         fallbacks=len(result.fallbacks), warnings=len(report.warnings), llm_calls=result.llm_calls,
     )  # fmt: skip
     return out
+
+
+# --------------------------------------------------------------------------- edición manual
+
+EDITABLE_KINDS = ("summary", "bullet", "description")
+
+
+@dataclass
+class CVEditor:
+    """CV adaptado ya exportado (cv.json) + su validador, para editar textos a mano.
+
+    `check` revalida un texto en vivo (sin LLM); las violaciones son avisos: el candidato
+    responde de lo que escribe (igual que `letter export`).
+    """
+
+    job_id: int
+    out_dir: Path
+    tcv: TailoredCV
+    validator: CVValidator
+    master: Any  # MasterCV
+    job_meta: dict[str, Any]
+
+    def texts(self) -> list[tuple[str, str, str]]:
+        """(ruta, tipo, texto) de lo editable: resumen, bullets y descripciones."""
+        return [(p, k, t.text) for p, k, t in self.tcv.iter_texts() if k in EDITABLE_KINDS]
+
+    def check(self, path: str, text: str) -> list[Violation]:
+        return self.validator.check_edit(self.tcv, path, " ".join(text.split()))
+
+
+@dataclass
+class ManualCVOutput:
+    job_id: int
+    report: ValidationReport
+    files: dict[str, Path]
+    pages: int
+    document_id: int
+    version: int
+
+
+def open_cv_editor(
+    sf: sessionmaker[Session], job_id: int, *, app_cfg: AppConfig, data_dir: Path | None = None
+) -> CVEditor:
+    data_dir = data_dir or get_paths().data_dir
+    out_dir = data_dir / "output" / str(job_id)
+    path = out_dir / "cv.json"
+    if not path.is_file():
+        raise TailorError(f"No hay CV adaptado para la oferta #{job_id}: genéralo primero.")
+    tcv = TailoredCV.model_validate_json(path.read_text(encoding="utf-8"))
+    try:
+        data = load_profile_data(data_dir)
+    except RankingError as exc:
+        raise TailorError(str(exc)) from None
+    if data.cv is None:
+        raise TailorError("Falta data/master_cv.yaml. Ejecuta: jobhunter cv import")
+    ctx = build_match_context(app_cfg, data)
+    with sf() as s:
+        job = s.get(Job, job_id)
+        if job is None:
+            raise TailorError(f"No existe la oferta #{job_id}.")
+        info = JobInfo(job.id, job.title, job.company, job.description_text or "",
+                       load_requirements(job))  # fmt: skip
+        meta = {"id": job.id, "title": job.title, "company": job.company, "url": job.url,
+                "source": job.source}  # fmt: skip
+    validator = _make_validator(app_cfg, data.cv, data.facts, get_aliases(), ctx, info)
+    return CVEditor(job_id, out_dir, tcv, validator, data.cv, meta)
+
+
+def export_manual_cv(
+    sf: sessionmaker[Session],
+    editor: CVEditor,
+    edits: dict[str, str],
+    *,
+    app_cfg: AppConfig,
+    renderer_factory: RendererFactory = open_renderer,
+) -> ManualCVOutput:
+    """Aplica los textos editados, revalida (avisos), re-renderiza y guarda una versión nueva."""
+    tcv = editor.tcv.model_copy(deep=True)
+    by_path = {p: t for p, k, t in tcv.iter_texts() if k in EDITABLE_KINDS}
+    unknown = set(edits) - set(by_path)
+    if unknown:
+        raise TailorError(f"Textos desconocidos en el CV: {', '.join(sorted(unknown))}")
+    for path, text in edits.items():
+        clean = " ".join(text.split())
+        t = by_path[path]
+        if clean and clean != t.text:
+            t.text, t.status = clean, "edited"
+    report = editor.validator.check_tailored(tcv)
+    for v in report.violations:  # en tu propio texto, todo son avisos
+        if v.path in edits:
+            v.severity = "warning"
+    out_cfg = app_cfg.output
+    with renderer_factory() as renderer:
+        rr = fit_and_render(renderer, tcv, max_pages=out_cfg.cv_max_pages,
+                            min_font_pt=out_cfg.cv_min_font_pt)  # fmt: skip
+    editor.validator.check_pages(rr.pages, report)
+    out_dir = editor.out_dir
+    files = {"pdf": out_dir / "cv.pdf", "json": out_dir / "cv.json",
+             "diff": out_dir / "cv_diff.md", "report": out_dir / "report.json"}  # fmt: skip
+    files["pdf"].write_bytes(rr.pdf)
+    _write_json(files["json"], rr.cv.model_dump(mode="json"))
+    files["diff"].write_text(build_diff(editor.master, rr.cv, editor.job_meta), encoding="utf-8")
+    with sf() as s:
+        last = s.scalar(select(func.max(Document.version)).where(
+            Document.job_id == editor.job_id, Document.kind == DocumentKind.CV))  # fmt: skip
+        doc = Document(
+            job_id=editor.job_id, kind=DocumentKind.CV, version=(last or 0) + 1,
+            path_pdf=str(files["pdf"]), snapshot=rr.cv.model_dump(mode="json"),
+            model="manual", prompt_version=None, validator_report=report.as_dict(),
+        )  # fmt: skip
+        s.add(doc)
+        s.commit()
+        doc_id, version = doc.id, doc.version
+    old: dict[str, Any] = {}
+    if files["report"].is_file():
+        old = json.loads(files["report"].read_text(encoding="utf-8"))
+    old.update({
+        "generated_at": utcnow().isoformat(timespec="seconds"), "exported": True,
+        "edited_by_hand": sorted(edits), "validation": report.as_dict(),
+        "document": {"id": doc_id, "version": version},
+    })  # fmt: skip
+    _write_json(files["report"], old)
+    editor.tcv = rr.cv
+    log.info("cv manual export", job_id=editor.job_id, version=version, pages=rr.pages,
+             warnings=len(report.warnings))  # fmt: skip
+    return ManualCVOutput(editor.job_id, report, files, rr.pages, doc_id, version)

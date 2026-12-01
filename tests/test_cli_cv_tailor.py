@@ -155,3 +155,43 @@ def test_cv_tailor_without_llm(env) -> None:
     assert r.exit_code == 0, r.output
     assert "selección reglas" in r.output and "0 llamada(s)" in r.output
     assert not fake.calls
+
+
+def test_cv_note_reaches_prompts(env) -> None:
+    _, _, fake = env
+    r = runner.invoke(cli.app, ["cv", "tailor", "1", "--mode", "full", "--note", "Más breve"])
+    assert r.exit_code == 0, r.output
+    users = {c.task: c.user for c in fake.calls}
+    assert "Más breve" in users["cv_summary"] and "Más breve" in users["cv_bullets"]
+    assert "<indicacion_del_candidato>" in users["cv_summary"]
+
+
+def test_cv_manual_edit_live_check_and_export(env) -> None:
+    from jobhunter.services.cv_tailor import TailorError, export_manual_cv, open_cv_editor
+
+    home, url, _ = env
+    sf = make_sessionmaker(make_engine(url))
+    with pytest.raises(TailorError, match="genéralo primero"):
+        open_cv_editor(sf, 1, app_cfg=AppConfig())
+    assert runner.invoke(cli.app, ["cv", "tailor", "1"]).exit_code == 0
+    ed = open_cv_editor(sf, 1, app_cfg=AppConfig())
+    paths = {p: (k, t) for p, k, t in ed.texts()}
+    bullet = next(p for p, (k, _) in paths.items() if "exp_fct_b1" in p)
+    assert "summary" in paths
+    assert ed.check(bullet, paths[bullet][1]) == []
+    bad = "Desarrollé 6 endpoints REST con Django REST Framework y Kubernetes."
+    assert any(v.rule in ("tech", "offer_term") for v in ed.check(bullet, bad))
+
+    res = export_manual_cv(sf, ed, {bullet: bad}, app_cfg=AppConfig())
+    assert res.version == 2 and res.pages == 1
+    assert res.report.warnings and not res.report.errors  # tu texto: avisos
+    snap = json.loads((home / "data" / "output" / "1" / "cv.json").read_text(encoding="utf-8"))
+    edited = [b for e in snap["experience"] for b in e["bullets"] if b["key"] == "exp_fct_b1"]
+    assert edited[0]["status"] == "edited" and "Kubernetes" in edited[0]["text"]
+    diff = (home / "data" / "output" / "1" / "cv_diff.md").read_text(encoding="utf-8")
+    assert "editado a mano" in diff
+    with sf() as s:
+        doc = s.scalars(select(Document).where(Document.version == 2)).one()
+        assert doc.model == "manual"
+    with pytest.raises(TailorError, match="desconocidos"):
+        export_manual_cv(sf, ed, {"nope": "x"}, app_cfg=AppConfig())
