@@ -1,0 +1,27 @@
+---
+version: 2
+---
+{% if job_context %}
+<oferta>
+{{ job_context }}
+</oferta>
+
+{% endif %}
+{% if missing %}
+<no_lo_tiene>
+La oferta pide esto, pero el candidato NO lo tiene. No lo menciones:
+{{ missing }}
+</no_lo_tiene>
+
+{% endif %}
+<elementos>
+{% for it in items %}
+- key: {{ it.key }} (máx. {{ it.max_chars }} caracteres)
+  texto: {{ it.text }}
+{% if it.feedback %}
+  problemas de tu versión anterior, corrígelos: {{ it.feedback }}
+{% endif %}
+{% endfor %}
+</elementos>
+
+Devuelve la lista `items` con `key` y `text`{% if mode == "translate" %} traducido{% else %} reformulado{% endif %}.

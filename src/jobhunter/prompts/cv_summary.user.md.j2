@@ -1,0 +1,28 @@
+---
+version: 2
+---
+<oferta>
+{{ job_context }}
+</oferta>
+
+<hechos_del_candidato>
+{{ facts_text }}
+</hechos_del_candidato>
+
+{% if missing %}
+<no_lo_tiene>
+La oferta pide esto, pero el candidato NO lo tiene. No lo menciones de ninguna forma:
+{{ missing }}
+</no_lo_tiene>
+
+{% endif %}
+<resumen_base>
+{{ summary }}
+</resumen_base>
+{% if feedback %}
+
+Tu versión anterior tenía estos problemas; corrígelos sin añadir nada nuevo:
+{{ feedback }}
+{% endif %}
+
+Devuelve el resumen adaptado en el campo `text`.
