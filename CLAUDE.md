@@ -33,6 +33,8 @@ Python 3.12 · uv · PySide6 (Qt Widgets, escritorio) · Jinja2 · SQLite (SQLAl
 - `.\scripts\jh.ps1 jobs analyze [--new]` / `jobs rank --top 20` / `jobs rate <id> like|dislike` — análisis con LLM, ranking y feedback
 - `.\scripts\jh.ps1 cv tailor <id> [--mode light|full] [--lang es|en] [--no-llm]` — CV adaptado → `data/output/<id>/` (cv.pdf, cv.json, cv_diff.md, report.json)
 - `.\scripts\jh.ps1 letter generate <id> [--note "..."] [--lang es|en] [--tone ...]` / `letter export <id>` — carta → `data/output/<id>/` (letter.md, letter.pdf, letter.docx, letter_report.json)
+- `.\scripts\jh.ps1 jobs weights show|train|reset` — pesos del ranking aprendidos de mis like/dislike (`data/learned_weights.json`)
+- `.\scripts\jh.ps1 sources discover "<empresa>" [--site URL]` / `sources add` — buscar y guardar el ATS de una empresa
 - `.\scripts\jh.ps1 jobs import-mail` — importa mis alertas de empleo del buzón (IMAP solo lectura; ver `mail_alerts` en app.yaml)
 - `.\scripts\digest.ps1 -Install|-Now|-Remove` — resumen diario como notificación de escritorio (`notifications` en app.yaml); `jobs digest` lo imprime
 - `.\scripts\schedule.ps1 -Install|-Status|-Remove` — tarea programada de `jobs fetch` (Programador de tareas)

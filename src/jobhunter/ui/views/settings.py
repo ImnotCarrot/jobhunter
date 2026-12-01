@@ -38,6 +38,7 @@ class SettingsView(QWidget):
         lay.addWidget(self.tabs, 1)
         self.tabs.addTab(self._build_doctor(), "&Diagnóstico y modelo")
         self.tabs.addTab(self._build_profile(), "&Perfil de búsqueda")
+        self.tabs.addTab(self._build_weights(), "P&esos del ranking")
 
     # ------------------------------------------------------------------ doctor + modelo
     def _build_doctor(self) -> QWidget:
@@ -151,6 +152,83 @@ class SettingsView(QWidget):
         self.ctx.bus.configChanged.emit()
         self.ctx.bus.message.emit(f"Modelo activo: {name}", 5000)
 
+    # ------------------------------------------------------------------ pesos del ranking
+    def _build_weights(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.weights_info = QLabel()
+        self.weights_info.setWordWrap(True)
+        v.addWidget(self.weights_info)
+        self.weights = QTableWidget(0, 4)
+        self.weights.setHorizontalHeaderLabels(["Factor", "Configuración", "Aprendido", "Cambio"])
+        self.weights.setAccessibleName("Pesos del ranking")
+        self.weights.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.weights.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.weights.verticalHeader().setVisible(False)
+        self.weights.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        v.addWidget(self.weights, 1)
+        row = QHBoxLayout()
+        self.weights_msg = QLabel()
+        self.b_train = QPushButton("&Entrenar con mi feedback")
+        self.b_train.setObjectName("primary")
+        self.b_train.clicked.connect(self.train_weights)
+        self.b_reset = QPushButton("&Restablecer pesos")
+        self.b_reset.clicked.connect(self.reset_weights)
+        row.addWidget(self.weights_msg, 1)
+        row.addWidget(self.b_train)
+        row.addWidget(self.b_reset)
+        v.addLayout(row)
+        return w
+
+    def refresh_weights(self) -> None:
+        info = self.ctx.backend.weights_info()
+        lw = info["learned"]
+        n = info["likes"] + info["dislikes"]
+        text = (f"Valoraciones utilizables: {info['likes']} «me gusta» y {info['dislikes']} «no me gusta». "
+                f"Hacen falta {info['min_ratings']} (≥{info['min_per_class']} de cada tipo). "
+                "Modelo: regresión logística sobre los factores de la puntuación, anclada a los pesos de la configuración.")
+        if lw is not None:
+            text += f" Entrenado el {lw.trained_at[:10]} con {lw.n} valoraciones (acierto {lw.accuracy:.0%})."
+            if not info["enabled"]:
+                text += " ⚠ Desactivado por matching.use_learned_weights."
+        self.weights_info.setText(text)
+        self.weights.setRowCount(len(info["base"]))
+        for i, (k, base) in enumerate(info["base"].items()):
+            new = lw.weights.get(k) if lw is not None else None
+            vals = [k, f"{base:.3f}", "—" if new is None else f"{new:.3f}",
+                    "" if new is None else f"{new - base:+.3f}"]  # fmt: skip
+            for j, val in enumerate(vals):
+                self.weights.setItem(i, j, QTableWidgetItem(val))
+        self.b_train.setEnabled(n >= info["min_ratings"])
+        self.b_reset.setEnabled(lw is not None)
+
+    def train_weights(self) -> None:
+        be = self.ctx.backend
+        self.b_train.setEnabled(False)
+
+        def done(lw: Any) -> None:
+            self.weights_msg.setText(f"✓ Entrenado con {lw.n} valoraciones. Ofertas re-puntuadas.")
+            self.refresh_weights()
+            self.ctx.bus.jobsChanged.emit()
+
+        def failed(err: str) -> None:
+            self.weights_msg.setText(f"⚠ {err}")
+            self.refresh_weights()
+
+        self.ctx.run("Entrenar pesos", lambda p: be.train_weights(p), on_done=done, on_error=failed)
+
+    def reset_weights(self) -> None:
+        be = self.ctx.backend
+        self.b_reset.setEnabled(False)
+
+        def done(_had: Any) -> None:
+            self.weights_msg.setText("✓ Pesos restablecidos a la configuración. Ofertas re-puntuadas.")
+            self.refresh_weights()
+            self.ctx.bus.jobsChanged.emit()
+
+        self.ctx.run("Restablecer pesos", lambda p: be.reset_weights(p), on_done=done,
+                     on_error=lambda e: self.weights_msg.setText(f"✗ {e}"))
+
     # ------------------------------------------------------------------ perfil
     def _build_profile(self) -> QWidget:
         w = QWidget()
@@ -235,4 +313,5 @@ class SettingsView(QWidget):
         super().showEvent(event)
         if not self.yaml.toPlainText():
             self.load_profile()
+        self.refresh_weights()
 

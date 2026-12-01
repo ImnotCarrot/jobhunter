@@ -10,7 +10,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 5 — Adaptación del CV + validador + PDF (2026-12-01)
 - [x] Fase 6 — Cover letter (2026-12-01; pendiente tu feedback sobre 3 cartas)
 - [x] Fase 7 — Interfaz de escritorio (PySide6) y seguimiento (2026-12-01)
-- [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones — en curso: [x] 8.1 alertas IMAP · [x] 8.2 resumen diario · [x] 8.3 fuentes/discover · [ ] 8.4 pesos aprendidos
+- [x] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones (2026-12-01): 8.1 alertas IMAP · 8.2 resumen diario · 8.3 fuentes/discover · 8.4 pesos aprendidos
 - [ ] Fase 9 — (Opcional) autocandidatura asistida
 
 ## Fase 0 — qué hay
@@ -184,7 +184,7 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 - El LLM aún cuela algún concepto como must-have ("Computer Science", "platform engineering") pese al prompt v4: baja un poco la cobertura de skills en ofertas que piden fundamentos más que stack.
 - Solo 18 ofertas pasan el filtro duro y 4 son junior: el cuello de botella sigue siendo la cantidad de ofertas junior en España (ampliar `companies.yaml`).
 - `min_salary_eur_year` está vacío en tu perfil: el componente de salario no cuenta hasta que lo rellenes.
-- El feedback (like/dislike) se guarda, pero aún no ajusta pesos (previsto más adelante).
+- El feedback (like/dislike) ajusta pesos con `jobs weights train` o *Ajustes → Pesos del ranking* (hacen falta ≥10 valoraciones; aún tienes 0).
 - Remotive solo devolvió 15 ofertas en `software-dev`: su API gratuita está muy recortada.
 - **Smart App Control** está activo: bloquea ejecutables/DLL sin firma y sin reputación. Consecuencias y mitigaciones en `docs/DECISIONS.md`. `uv run jobhunter …` y `uv run pytest` **no funcionan**: usar `uv run python -m jobhunter …` y `uv run python -m pytest`.
 - `config/app.example.yaml` mantiene `generation_model: ""` a propósito (el tag hay que verificarlo en cada equipo). En este equipo, `config/app.yaml` = `qwen3.6:35b-a3b`.
@@ -211,4 +211,12 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 - 4 fuentes nuevas (Get on Board, Jobicy, Working Nomads, We Work Remotely), verificadas y documentadas en `docs/JOB_SOURCES.md`; `sources discover --site`, `sources add`, «Buscar empresa…» y columna «Nota» en *Fuentes y ejecuciones*.
 - **Pendiente de ti**: añadir las fuentes nuevas a `enabled_sources` en tu `config/app.yaml`; claves de Adzuna si las quieres (Jooble/InfoJobs descartadas).
 - Tests: parsers con fixtures reales, scopes aislados, discover con web simulada y robots, `add_company`, diálogo de resultados.
+
+## Fase 8.4 — pesos aprendidos (2026-12-01)
+- `services/learning.py` (regresión logística anclada a los pesos de la config → `data/learned_weights.json`), `matching.use_learned_weights`, CLI `jobs weights show|train|reset`, pestaña *Ajustes → Pesos del ranking* (tabla configuración/aprendido/cambio, entrenar y restablecer en el worker con re-puntuación).
+- 10 tests del modelo y del servicio + 1 de la pestaña. Total: 521 tests, ruff limpio.
+- **Pendiente de ti**: valorar ofertas (L/K en la Bandeja) hasta llegar a 10; ahora hay 0 valoraciones, así que no se ha podido ver el efecto con datos reales.
+
+## Resumen de la Fase 8: lo que no he podido comprobar
+IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un correo de alerta real: el parseo se probó con HTML sintético), el aviso visual de escritorio, y las claves de Adzuna.
 

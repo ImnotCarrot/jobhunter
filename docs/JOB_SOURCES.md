@@ -93,6 +93,8 @@ Orden implementado: título (senior/lead/staff… → senior; mid/II/III → mid
 ## Perfil de búsqueda
 Se define en `config/profile.yaml` (roles, stack preferido, ubicaciones, modalidades, idiomas). Las fuentes lo usan para construir sus consultas.
 
+## Alertas de email (Fase 8)
+Lectura IMAP de solo lectura de mis propias alertas (`mail_alerts` en app.yaml, `jobs import-mail`): se da de alta título, empresa, enlace y ubicación en la fuente Manual sin abrir ningún enlace. Ver DECISIONS (8.1).
+
 ## Ideas posteriores (opcionales)
-- Leer mis propias alertas de email (LinkedIn, InfoJobs…) por IMAP: me llega la oferta sin scrapear nada.
-- Resumen diario por notificación de escritorio o Telegram.
+- Resumen diario por Telegram (el de escritorio ya existe).

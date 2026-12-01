@@ -12,7 +12,14 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from jobhunter.config import AppConfig, ConfigError, ProfileConfig, get_paths, load_profile
+from jobhunter.config import (
+    AppConfig,
+    ConfigError,
+    MatchingConfig,
+    ProfileConfig,
+    get_paths,
+    load_profile,
+)
 from jobhunter.cv.aliases import get_aliases
 from jobhunter.cv.facts import build_facts
 from jobhunter.cv.schema import CVError, MasterCV, load_master_cv
@@ -74,9 +81,17 @@ def load_profile_data(data_dir: Path | None = None) -> ProfileData:
     return ProfileData(profile, facts, cv)
 
 
+def _learned_matching(matching: MatchingConfig) -> MatchingConfig:
+    from jobhunter.services.learning import apply_learned
+
+    return apply_learned(matching)
+
+
 def build_match_context(app_cfg: AppConfig, data: ProfileData) -> MatchContext:
+    """Contexto de puntuación; usa los pesos aprendidos de mi feedback si existen."""
     return build_context(
-        data.profile.search, app_cfg.matching, get_aliases(), data.facts, data.profile.candidate
+        data.profile.search, _learned_matching(app_cfg.matching), get_aliases(), data.facts,
+        data.profile.candidate,
     )
 
 

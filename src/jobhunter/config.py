@@ -173,6 +173,8 @@ class MatchingWeights(_Strict):
 class MatchingConfig(_Strict):
     top_n_for_llm_analysis: int = Field(50, ge=1)
     weights: MatchingWeights = Field(default_factory=MatchingWeights)
+    # Si existe data/learned_weights.json (ver `jobs weights train`), sustituye a `weights`.
+    use_learned_weights: bool = True
     # Filtro duro: seniority (efectiva: reglas, o LLM si las reglas dicen unknown) excluida.
     hard_exclude_seniority: list[Literal["junior", "mid", "senior", "unknown"]] = Field(
         default_factory=lambda: ["senior"]

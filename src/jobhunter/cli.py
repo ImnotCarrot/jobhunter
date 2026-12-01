@@ -703,6 +703,48 @@ def jobs_add(
     console.print(f"  perfil: {escape(res.relevance_reason)}")
 
 
+@jobs_app.command("weights")
+def jobs_weights(
+    action: str = typer.Argument("show", help="show | train | reset"),
+) -> None:
+    """Pesos del ranking aprendidos de tus like/dislike: ver, entrenar o restablecer."""
+    from jobhunter.services import learning
+
+    if action not in ("show", "train", "reset"):
+        console.print("[red]✗[/] Acción: show, train o reset.")
+        raise typer.Exit(2)
+    app_cfg = _load_app_or_exit()
+    sf = _db_or_exit()
+    if action == "reset":
+        had = learning.reset_weights()
+        console.print("[green]✓[/] Pesos aprendidos borrados." if had
+                      else "No había pesos aprendidos.")  # fmt: skip
+        console.print("  Re-puntúa con: jobs rank")
+        return
+    if action == "train":
+        try:
+            lw = learning.train_weights(sf, app_cfg)
+        except learning.LearningError as exc:
+            console.print(f"[yellow]⚠[/] {exc}")
+            raise typer.Exit(1) from None
+        console.print(f"[green]✓[/] Entrenado con {lw.n} valoraciones ({lw.likes} +, "
+                      f"{lw.dislikes} −); acierto sobre ellas {lw.accuracy:.0%}.")  # fmt: skip
+        console.print("  Re-puntúa con: jobs rank")
+    lw = learning.load_learned_weights()
+    likes, dislikes = learning.rating_counts(sf)
+    console.print(f"Valoraciones utilizables: {likes} «me gusta», {dislikes} «no me gusta» "
+                  f"(mínimo {learning.MIN_RATINGS})")  # fmt: skip
+    if lw is None:
+        console.print("Sin pesos aprendidos: se usan los de config/app.yaml.")
+    off = " [yellow](desactivados: use_learned_weights)[/]"
+    on = "" if app_cfg.matching.use_learned_weights else off
+    console.print(f"{'factor':<10} {'config':>7} {'aprendido':>10}{on}")
+    for k in learning.FEATURES:
+        base = app_cfg.matching.weights.model_dump()[k]
+        new = f"{lw.weights[k]:>10.3f}" if lw else f"{'—':>10}"
+        console.print(f"{k:<10} {base:>7.3f} {new}")
+
+
 @jobs_app.command("digest")
 def jobs_digest(
     since: str = typer.Option("24h", "--since", help="Ventana de «nuevas» (p. ej. 24h, 3d)."),
