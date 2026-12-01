@@ -247,3 +247,32 @@ Reglas y por qué (varias salieron de lo que el modelo real intentó colar):
 
 ### Dependencias
 Ninguna nueva (jinja2, playwright y pymupdf ya estaban).
+
+## 2026-12-01 · Fase 6 (cover letter)
+
+### Flujo (`letter/generate.py`)
+- Tres llamadas: **borrador** (`letter_draft`) → **autocrítica** (`letter_critique`, recibe también el informe del validador determinista sobre el borrador) → **revisión** (`letter_revise`). Después, hasta `llm.max_retries` revisiones más con las violaciones como feedback (y, si se queda corta, la orden explícita de añadir N palabras con hechos del CV).
+- Se devuelve **la mejor versión** (menos errores; a igualdad, la más reciente). En la ejecución real el borrador ya pasaba y la revisión lo estropeó: ahora, si la versión anterior pasa y la revisión introduce errores, se mantiene la anterior.
+- Salida estructurada `LetterBody{greeting, paragraphs, sign_off}`. Se normaliza: si el modelo mete el cierre en la despedida o el primer párrafo en el saludo, ese texto pasa a párrafo; el nombre del candidato se quita de la despedida (lo pone la plantilla).
+- El contexto es el **CV ya adaptado** (orden e idioma de cv.json), la oferta (análisis + texto), la nota, `config/voice.md` (solo estilo: el prompt dice que sus ejemplos no son hechos) y los requisitos que no tengo (`<no_lo_tiene>`). El título se pasa en su forma corta (sin «(m/f/d)», «- Remote»…); el validador acepta el completo o el núcleo.
+- Sin LLM no hay carta (no tiene sentido un modo por reglas).
+- Idioma por defecto = el de la oferta. Si el CV adaptado existente está en otro idioma, se regenera antes (sobrescribe `cv.pdf`/`cv.json`; el histórico queda en `documents`).
+
+### Validador (`letter/validate.py`)
+Reutiliza el motor del CV (`CVValidator`: tecnologías con alias, facts, años, cargos, cifras) frase a frase y añade:
+- **Sobre mí**: `tech` (tecnología que no tengo; si la pide la oferta y la frase no la afirma como mía → aviso), `training` (solo de formación sin decir formación/ciclo/estudios/aprender → error), `entry_tech` (frase que nombra PlayMatch/la empresa de la FCT/FCT con una tecnología que no es de esa entrada — en la ejecución real se atribuyeron TypeScript, React y Docker a PlayMatch), `novel_claim` (frase que nombra una entrada del CV con > 2 palabras de contenido sin respaldo en el CV → error; frases en primera persona sin entrada → aviso), `education_status` («estoy terminando el ciclo» con la formación terminada según las fechas → error; aviso si la fecha de fin es solo un año y es el actual), `years_claim`, `role_inflation`, `offer_term`, `number`, `unknown_term`.
+- **Sobre la empresa** (solo vale la oferta o la nota): `proper_noun`, `company_claim` (a) elogios/datos típicos —líder, fundada, cultura, misión, premios, clientes como…— cuya raíz no está en la oferta ni la nota; (b) frases que hablan de la empresa (nombre, «vuestro», «your», «sois»…) con > `company_claim_max_novel` palabras sin respaldo en oferta/nota/CV/voz → error, o aviso si el sujeto es «yo» («me prepara para aportar a vuestro equipo»). «Me parece admirable…» no cuenta como primera persona: es la forma típica de un elogio.
+- **Nombres exactos**: `company_name` (literal, sin exigir la forma jurídica; una variante parecida con rapidfuzz ≥ 80 a mitad de frase es error), `job_title` (completo o núcleo).
+- **Forma**: `length` (palabras del cuerpo en `[min_words, max_words]`; dentro de ±`length_tolerance` es aviso — el modelo se quedaba en 193–198 palabras con todo correcto), nº de párrafos 3–4 (aviso), `placeholder`, `cliche` (lista configurable + frases entre comillas de «Cosas que nunca diría» en voice.md; tolerante a acentos y género), `projects_mentioned` (aviso).
+- Cada violación lleva la frase completa: se marca `⟦…⟧` en letter.md si bloquea.
+- Vocabulario «de carta» (interés, puesto, aportar, background, worked…) que no cuenta como hecho, con coincidencia por raíz de 5 letras. Se ajustó con las cartas reales; seguirá necesitando ajustes.
+
+### Exportación
+- `letter.md` editable (saludo / párrafos / despedida separados por líneas en blanco; los comentarios HTML se ignoran) + `letter.json` (cuerpo, borrador, nota, tono) + `letter_report.json` (validación, crítica, etapas, modelo, versiones de prompt).
+- Si la validación falla: **no** se generan `letter.pdf` ni `letter.docx`, ni fila en `documents`.
+- `letter export <id>`: revalida el letter.md editado a mano y exporta; las violaciones son **avisos** (yo respondo de lo que escribo), igual que la edición manual del CV.
+- PDF: `letter.html.j2` + `letter.css` con la misma fuente Carlito embebida, colores y cabecera que el CV; Playwright como el CV.
+
+### Dependencias
+- **python-docx descartado en este equipo**: depende de `lxml`, y Smart App Control bloquea su DLL (`ImportError: DLL load failed while importing etree: Una directiva de Control de aplicaciones bloqueó este archivo`, comprobado con `uv add python-docx`; se deshizo). El DOCX se escribe con `zipfile` + OOXML mínimo (stdlib, `letter/render.py`): document, styles (Calibri, métrica igual que Carlito), core properties. Basta para una carta de texto; se valida en los tests abriendo el zip y leyendo `word/document.xml`. Si algún día se quiere python-docx, haría falta un lxml firmado o desactivar SAC.
+- Ninguna dependencia nueva.

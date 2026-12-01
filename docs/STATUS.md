@@ -8,7 +8,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 3 — Recolección de ofertas, dedup, filtro junior, programación (2026-11-30; Adzuna pendiente de claves)
 - [x] Fase 4 — Análisis y ranking de ofertas (2026-11-30; pendiente la revisión conjunta de 10 ofertas)
 - [x] Fase 5 — Adaptación del CV + validador + PDF (2026-12-01)
-- [ ] Fase 6 — Cover letter
+- [x] Fase 6 — Cover letter (2026-12-01; pendiente tu feedback sobre 3 cartas)
 - [ ] Fase 7 — Interfaz web y seguimiento
 - [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones
 - [ ] Fase 9 — (Opcional) autocandidatura asistida
@@ -108,6 +108,29 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - Lo que el validador cazó en las pruebas reales (y motivó reglas nuevas): «experience in backend infrastructure, data engineering and developer tooling», «Proficient in…», «Skilled in data structures, algorithms and software design», «cloud-native concepts via Docker», «Applied strong programming fundamentals and clean code principles» (en un bullet de logística) y coletillas como «para resolver problemas reales» o «para mejorar el rendimiento del sistema».
 - Cobertura honesta, p. ej. Docplanner: «Cubres 0/7 obligatorios. Parcial: TypeScript, React (solo de formación). No lo tienes: Node.js, React Native, AWS, Kubernetes, Terraform».
 
+## Fase 6 — qué hay
+- `letter/generate.py`: borrador (`letter_draft`) → autocrítica (`letter_critique`, con el informe del validador) → revisión (`letter_revise`) → validación; hasta 2 reintentos con las violaciones como feedback (y orden de ampliar si se queda corta). Se queda la mejor versión (si la revisión estropea un borrador válido, se mantiene el borrador). Normaliza saludo/párrafos/despedida y quita tu nombre de la despedida.
+- Contexto: oferta (análisis + texto), **CV ya adaptado** a esa oferta, `config/voice.md` (solo estilo), nota opcional (`--note`), tono (`--tone`) y lo que la oferta pide y no tienes.
+- `letter/validate.py` (determinista): sobre ti — `tech`, `training`, `entry_tech`, `novel_claim`, `education_status`, `years_claim`, `role_inflation`, `offer_term`, `number`, `unknown_term`; sobre la empresa — `proper_noun`, `company_claim` (solo vale la oferta o tu nota); `company_name` y `job_title` exactos; `length` (200–300, ±10 % = aviso), `placeholder`, `cliche` (lista configurable + «Cosas que nunca diría» de voice.md), `projects_mentioned`. Cada violación cita la frase.
+- `services/letter.py` + CLI:
+  - `jobhunter letter generate <id> [--note "..."] [--lang es|en] [--tone "..."] [--mode light|full]` → `data/output/<id>/letter.md`, `letter.json`, `letter_report.json` y, si pasa, `letter.pdf`, `letter.docx` + fila `documents` (kind=letter, versión, modelo, prompts, informe). Si no hay CV adaptado (o está en otro idioma), lo genera antes.
+  - `jobhunter letter export <id>`: revalida tu `letter.md` editado (avisos, no bloquea) y regenera PDF/DOCX.
+  - Si la validación falla: sin PDF/DOCX; `letter.md` con las frases marcadas `⟦…⟧` y la lista de problemas en un comentario.
+- `letter/render.py` + `letter/templates/`: PDF con la misma fuente (Carlito), colores y cabecera que el CV; DOCX con `zipfile` + OOXML (stdlib) porque Smart App Control bloquea `lxml`, del que depende python-docx (ver DECISIONS).
+- Config nueva `letter` (`min_words`, `max_words`, `length_tolerance`, temperaturas, `banned_phrases`, `company_claim_max_novel`, `default_tone`) y `candidate.availability` en el perfil. Prompts: `letter_draft` v3, `letter_critique` v2, `letter_revise` v3. Sin migraciones ni dependencias nuevas.
+- Arreglado de paso: la CLI de `cv tailor` no mostraba la regla de cada violación (Rich interpretaba `[tech]` como markup).
+- 442 tests en total (54 nuevos: validador adversarial —empresa inventada, nombre erróneo, título alterado, clichés, longitud, placeholders, tecnologías atribuidas al proyecto equivocado, formación presentada como experiencia—, flujo con FakeLLM y CLI de extremo a extremo con Chromium).
+
+### Primera ejecución real (2026-12-01, `qwen3.6:35b-a3b`)
+| Oferta | Idioma | Palabras | Resultado |
+|---|---|---|---|
+| #3571 Docplanner *Junior Software Engineer – Early Career* | en | 208 | pasa; 6 avisos. El CV adaptado estaba en español y se regeneró en inglés (idioma de la oferta) |
+| #212 Fever *Graduate Software Engineer* | en | 198 | pasa (198 < 200 dentro de la tolerancia); 4 avisos |
+| #3156 Datadog *Software Engineering Intern* | en | 274 | pasa; 14 avisos (el borrador pasaba y la revisión lo estropeaba: se mantuvo el borrador) |
+- 3–5 llamadas al LLM por carta, 40–75 s sin caché.
+- Lo que el modelo intentó colar y motivó reglas nuevas: TypeScript, React y Docker atribuidos a PlayMatch y «data integrity and conflict resolution» (→ `entry_tech`, `novel_claim`); «my experience with Docker» siendo solo de formación (→ `training` más estricto); «I am finishing my DAM» (→ `education_status`); tu nombre dentro de la despedida; el último párrafo metido en la despedida; el título completo con «(Strong Problem solving & Coding Focus) - 100% Remote within Spain».
+- Falsos positivos corregidos con las cartas reales: «engineering values» cuando la oferta dice «What we value» (raíz), «hands-on practice… prepares me to contribute to your teams» (habla de ti, no de la empresa), «internship» de la oferta confundido con tus prácticas, «Hortaliza Digital S.L.».
+
 ## Estado real del CV maestro (2026-11-30)
 - Importado de mi PDF con `qwen3.6:35b-a3b` y revisado conmigo: verificación cruzada PDF↔YAML, sin nada inventado.
 - Correcciones: periodos de un empleo anterior, carné en `extras`, limpieza de skills y falsas alarmas de fechas.
@@ -123,6 +146,14 @@ Todo ✓. Modelo de generación `qwen3.6:35b-a3b` (elegido con el bench, ver DEC
 Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 1 con `llm bench`). GPU verificada: `qwen3.6:27b` carga 15,7/15,7 GB en VRAM (100 %), `bge-m3` 100 %.
 
 ## Problemas conocidos / pendientes
+- **Revisión de las 3 cartas** (criterio de la Fase 6): `data/output/3571|212|3156/letter.md` (+ PDF/DOCX). Dime qué cambiarías para ajustar prompts y reglas. Dudas concretas que he visto:
+  - #3156 dice «I am finishing my DAM and expect to graduate in 2026». Tu CV pone el DAM con fin `2026` sin mes, así que el validador no puede saber si ya terminaste: solo avisa. Si pones el mes (p. ej. `2026-06`) en `master_cv.yaml`, pasa a ser error.
+  - #212 y #3156 ofrecen «commute to the onsite/hybrid office in Madrid» desde mi localidad por el vehículo propio: viene de tu voice.md, pero no tiene sentido para Madrid. ¿Quieres que el vehículo solo se mencione en ofertas presenciales/híbridas de tu zona?
+  - #212 «My DAM studies included SQL and Git, which I applied in PlayMatch»: en tu CV PlayMatch es Java/Android Studio/Git (SQL no). Se cuela porque la frase habla de formación; es una limitación conocida de `entry_tech`.
+  - Muchos avisos `novel_claim` en frases genéricas («I focus on clean code…»): no bloquean, pero conviene leerlos.
+- El modelo tiende a quedarse en ~200 palabras y cada revisión acorta la carta al quitar frases con problemas: por eso la tolerancia de ±10 % y la orden de ampliar en los reintentos.
+- Las cartas se generan en el idioma de la oferta (inglés en las 3); si quieres una en español: `--lang es` (regenera el CV adaptado en español).
+- Ninguna carta lleva `--note`: la nota es lo único que permite a la carta hablar de la empresa más allá de la oferta (nombre del recruiter, por qué te interesa). Úsala cuando la tengas.
 - **Revisión de los 3 CV generados** (criterio de la Fase 5): abre `data/output/3156|212|3571/cv.pdf` y `cv_diff.md` y confirma que no hay nada que no sea tuyo.
 - Con tu CV actual, `full` cambia poco: el modelo devuelve casi todos los bullets igual (ya están bien redactados) y lo que intenta añadir lo rechaza `novel_words`. Más bullets y proyectos en el maestro = CV más distintos entre ofertas.
 - En inglés, el cargo («Desarrollador de Software — Prácticas FCT») y la titulación se quedan en español (decidido: no se traducen datos estructurados). Si quieres versiones en inglés, habría que añadirlas al maestro.
