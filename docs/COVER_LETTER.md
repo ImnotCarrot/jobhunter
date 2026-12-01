@@ -35,3 +35,9 @@ Una carta breve, específica y creíble para cada oferta, en mi voz, sin inventa
 
 ## `config/voice.md`
 Plantilla con: tono deseado, 5 frases típicas mías, 5 cosas que nunca diría, y 1–2 ejemplos de cartas/mensajes míos. Se inyecta en el prompt como guía de estilo.
+
+## Uso (Fase 6)
+- `jobhunter letter generate <job_id> [--note "..."] [--lang es|en] [--tone "..."] [--mode light|full]` → `data/output/<id>/letter.md`, `letter.json`, `letter_report.json` y, si pasa la validación, `letter.pdf` y `letter.docx`. Si no hay CV adaptado para esa oferta (o está en otro idioma), lo genera antes (`--mode` se usa solo entonces).
+- Si la validación falla, no hay PDF/DOCX: edita `letter.md` (frases marcadas `⟦…⟧`) y ejecuta `jobhunter letter export <job_id>`. En el texto editado a mano las violaciones son avisos.
+- Configuración en `config/app.yaml` → `letter` (longitud, tolerancia, temperaturas, clichés, umbral de `company_claim`, tono por defecto) y `config/profile.yaml` → `candidate.availability`. Las frases entre comillas de «Cosas que nunca diría» en `config/voice.md` se añaden a los clichés prohibidos.
+- Reglas del validador: ver `docs/DECISIONS.md` (Fase 6).
