@@ -14,7 +14,15 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # --------------------------------------------------------------------------- rutas
@@ -45,6 +53,9 @@ class EnvSettings(BaseSettings):
     home: Path | None = None
     db_url: str | None = None
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # Alertas por email (IMAP, solo lectura). Contraseña de aplicación, nunca la principal.
+    imap_user: str | None = None
+    imap_password: SecretStr | None = None
 
 
 @dataclass(frozen=True)
@@ -247,6 +258,21 @@ class TrackingConfig(_Strict):
     stale_applied_days: int = Field(10, ge=1, le=120)
 
 
+class MailAlertsConfig(_Strict):
+    """Lectura (solo lectura) de mis propias alertas de empleo por IMAP."""
+
+    enabled: bool = False
+    host: str = "imap.gmail.com"
+    port: int = Field(993, ge=1, le=65535)
+    folder: str = "JobAlerts"          # carpeta o etiqueta (Gmail: la etiqueta es una carpeta)
+    # Solo se leen mensajes cuyo remitente contenga alguno de estos textos (vacío = todos).
+    senders: list[str] = Field(default_factory=lambda: ["linkedin.com", "infojobs.net"])
+    lookback_days: int = Field(14, ge=1, le=90)
+    max_messages: int = Field(100, ge=1, le=500)
+    # Regex adicionales (sobre la URL) para reconocer enlaces de oferta de otras webs.
+    extra_link_patterns: list[str] = Field(default_factory=list)
+
+
 class AppConfig(_Strict):
     allow_cloud_llm: bool = False
     llm: LLMConfig = Field(default_factory=LLMConfig)
@@ -255,6 +281,7 @@ class AppConfig(_Strict):
     output: OutputConfig = Field(default_factory=OutputConfig)
     letter: LetterConfig = Field(default_factory=LetterConfig)
     tracking: TrackingConfig = Field(default_factory=TrackingConfig)
+    mail_alerts: MailAlertsConfig = Field(default_factory=MailAlertsConfig)
 
     @model_validator(mode="after")
     def _local_llm_only(self) -> AppConfig:

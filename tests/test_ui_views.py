@@ -320,7 +320,8 @@ def test_sources_search_now_and_manual_dialog(ui_env, monkeypatch) -> None:
     searched: list[int] = []
     monkeypatch.setattr(be, "search_now", lambda progress=None: (
         searched.append(1), progress and progress("Fuente 1/1: greenhouse…"),
-        SimpleNamespace(new=3, analyzed=2, scored=9, failed=["remoteok"]))[-1])
+        SimpleNamespace(new=3, analyzed=2, scored=9, failed=["remoteok"], mail_new=2,
+                        notes=[]))[-1])
     messages: list[str] = []
     ctx.bus.message.connect(lambda text, ms: messages.append(text))
     changed: list[int] = []
@@ -337,7 +338,15 @@ def test_sources_search_now_and_manual_dialog(ui_env, monkeypatch) -> None:
     assert ctx.runner.busy
     wait_idle(ui_env)
     assert searched == [1] and changed
-    assert any("3 nueva(s)" in m and "remoteok" in m for m in messages)
+    assert any("3 nueva(s)" in m and "remoteok" in m and "2 del correo" in m for m in messages)
+
+    # alertas del correo: tarea aparte en el worker
+    mailed: list[int] = []
+    monkeypatch.setattr(be, "import_mail", lambda progress=None: (
+        mailed.append(1), SimpleNamespace(summary=lambda: "2 correo(s) leídos"))[-1])
+    v.b_mail.click()
+    wait_idle(ui_env)
+    assert mailed == [1] and any("Correo: 2 correo(s)" in m for m in messages)
 
     # alta manual: la URL no se puede descargar → se vuelve a pedir pegando el texto
     from jobhunter.sources.manual import ManualNeedsText

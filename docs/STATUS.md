@@ -10,7 +10,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 5 — Adaptación del CV + validador + PDF (2026-12-01)
 - [x] Fase 6 — Cover letter (2026-12-01; pendiente tu feedback sobre 3 cartas)
 - [x] Fase 7 — Interfaz de escritorio (PySide6) y seguimiento (2026-12-01)
-- [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones
+- [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones — en curso: [x] 8.1 alertas IMAP · [ ] 8.2 resumen diario · [ ] 8.3 fuentes/discover · [ ] 8.4 pesos aprendidos
 - [ ] Fase 9 — (Opcional) autocandidatura asistida
 
 ## Fase 0 — qué hay
@@ -197,3 +197,9 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 - Las capturas de pantalla sin fuentes (plataforma offscreen) no sirven para revisar el aspecto: hay que mirar la ventana real.
 - CV maestro con un solo proyecto (PlayMatch): cuando tengas proyectos nuevos, añádelos (`cv questions` te lo recordará). Es lo que más puede mejorar los CV generados.
 - El modelo local cree estar antes de 2026 y marca como "futuras" fechas que no lo son: no fiarse de sus juicios temporales.
+
+## Fase 8.1 — alertas por IMAP (2026-12-01)
+- `mail_alerts` en `config/app.yaml` (desactivado por defecto) + `JOBHUNTER_IMAP_USER/PASSWORD` en `.env`. `sources/mail_alerts.py` (IMAP solo lectura + parseo de LinkedIn/InfoJobs/patrones propios), `services/mail_alerts.py`, `Collector.add_manual_batch`.
+- CLI: `.\scripts\jh.ps1 jobs import-mail`. UI: botón «Importar alertas del correo» y «Buscar ahora» (si está activado) en *Fuentes y ejecuciones*.
+- 10 tests nuevos con IMAP simulado (solo lectura, idempotencia, sin datos personales en errores/logs). No probado contra un buzón real (hace falta tu contraseña de aplicación); los HTML de ejemplo son sintéticos, así que el parseo real de LinkedIn/InfoJobs puede necesitar ajustes con un correo tuyo.
+

@@ -401,4 +401,21 @@ class Collector:
             s.refresh(out.job)
             return out
 
+    def add_manual_batch(self, raws: list[RawJob]) -> Counter[str]:
+        """Varias ofertas manuales (p. ej. de alertas de email) con una sola fila en `runs`."""
+        counts: Counter[str] = Counter()
+        with self.sf() as s:
+            run = Run(source="manual", started_at=self.now())
+            s.add(run)
+            for raw in raws:
+                try:
+                    counts[self.upsert(s, raw).kind] += 1
+                except ValueError:
+                    counts["invalid"] += 1
+            run.status, run.finished_at, run.fetched = "ok", self.now(), len(raws)
+            run.new = counts["new"]
+            run.updated = counts["updated"]
+            run.stats = {"fetched": len(raws), **counts}
+            s.commit()
+        return counts
 

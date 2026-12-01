@@ -31,6 +31,7 @@ class SearchReport:
     runs: list[SourceRunResult] = field(default_factory=list)
     analyzed: int = 0
     scored: int = 0
+    mail_new: int = 0
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -67,6 +68,16 @@ def search_now(
     progress: Progress | None = None,
 ) -> SearchReport:
     rep = SearchReport()
+    if app_cfg.mail_alerts.enabled:
+        # Un fallo del buzón (credenciales, red) no impide el resto de la búsqueda.
+        from jobhunter.services.mail_alerts import MailAlertsError, import_alerts
+
+        if progress:
+            progress("Leyendo alertas del correo…")
+        try:
+            rep.mail_new = import_alerts(sf, app_cfg).new
+        except MailAlertsError as exc:
+            rep.notes.append(f"Alertas de correo: {exc}")
     rep.runs = fetch_jobs(sf, app_cfg, only=only, progress=progress)
     data = load_profile_data()
     ctx = build_match_context(app_cfg, data)
