@@ -208,3 +208,42 @@ Ninguna nueva: httpx, rapidfuzz y respx ya estaban; HTML→texto con `html.parse
 
 ### Dependencias
 Ninguna nueva: vectores con `array('f')` y coseno en Python puro (≤ cientos de ofertas × ~10 trozos de CV; numpy no compensa).
+
+## 2026-12-01 · Fase 5 (adaptación del CV, validador y PDF)
+
+### Decisiones tuyas
+- **Oferta en otro idioma** (CV maestro en español, oferta en inglés): se traducen resumen, bullets y textos auxiliares con el LLM y **cada traducción se valida**; empresa, cargo, centro, titulación y fechas se quedan como en el maestro. Alternativas descartadas: solo etiquetas en inglés (CV mezclado) y traducciones escritas a mano en el maestro (más trabajo y cambio de esquema).
+- **Si no cabe en `cv_max_pages`**: primero se compacta (letra 10,3 → 10 → 9,75 → 9,5 pt y espacios al 75 %) y después se recorta por relevancia: bullets de experiencia no técnica → bullets menos relevantes (mínimo uno por entrada) → proyectos sobrantes → detalles de formación → skills no pedidas. Nunca por debajo de `cv_min_font_pt`. Lo recortado se lista en `report.json` y `cv_diff.md`.
+
+### Diseño
+- **El LLM nunca produce datos estructurados.** `TailoredCV` copia del maestro por id empresa, cargo, fechas, periodos, centro, titulación, enlaces y certificaciones; el validador comprueba igualmente que sean idénticos (defensa en profundidad).
+- **Selección solo por ids**: el esquema de salida se construye en tiempo de ejecución con `Literal[...]` de los ids reales; el `format` de Ollama impide otro valor y Pydantic lo rechaza si aun así llega. Si falla, orden por reglas (relevancia determinista con `match_skill`, la misma lógica del ranking). Las experiencias se mantienen todas y en su orden; se reordenan bullets, proyectos, grupos de skills y, si los proyectos encajan mejor, Proyectos va antes que Experiencia.
+- **El LLM escribe siempre en el idioma del maestro y después se traduce**: el resumen se adapta en español y luego se traduce; en `full` los bullets se reformulan en español y luego se traducen. Así se puede medir lo que añade una reformulación (regla `novel_words`), cosa imposible entre idiomas. Cuesta 1–2 llamadas más por CV.
+- **En `full` solo se reformulan bullets de experiencia técnica y proyectos**: el modelo convirtió un bullet de logística en «Applied strong programming fundamentals and clean code principles…». La experiencia no técnica solo se traduce.
+- **Reintentos por elemento**: se reenvían solo los textos que fallan, con sus violaciones como feedback (máx. `llm.max_retries` = 2); después, el original. Resumen en otro idioma: si la versión adaptada no pasa, se usa una traducción fiel del original.
+- **Validación final bloqueante**: si el `TailoredCV` completo tiene errores, no se genera el PDF (solo `report.json`) ni se crea fila en `documents`.
+- `documents.version` = última + 1 por oferta; los ficheros de `data/output/{id}/` se sobrescriben con la última versión (el histórico queda en `documents.snapshot`).
+
+### Validador (`cv/validate.py`)
+Reglas y por qué (varias salieron de lo que el modelo real intentó colar):
+- `tech`: tecnologías detectadas (patrones + alias + tokens conocidos). Bullet: solo las de **ese** bullet; resumen: las del maestro. Las palabras de una tecnología compuesta no cuentan sueltas («REST» en «Django REST Framework»). Una de formación junto a «experiencia / hands-on / proyectos» sin «formación / training» → error.
+- `unknown_term`: tokens con pinta técnica (CamelCase, siglas, letras+dígitos, `+ # .js`) inexistentes en el maestro.
+- `proper_noun`: mayúscula a mitad de frase que no está en el maestro → error en el mismo idioma, aviso en traducciones (títulos en inglés). Si es un nombre propio de la oferta (mayúscula a mitad de frase y nunca en minúscula en ella) → error siempre.
+- `number`: cifras normalizadas a dígitos («8,59» = «8.59», «40 %» = «40%»), números en letra («tres», «two») y cuantificadores («cientos», «dozens»). Bullet: solo los de su original; resumen: los del maestro y los años de las fechas.
+- `years_claim`: «N años de experiencia» frente a los meses de experiencia **técnica** (las prácticas cuentan, la logística no).
+- `role_inflation`: senior, lead, lideré, jefe, responsable de, experto, especializado, proficient, dominio, amplia experiencia, strong background… si no están en el maestro.
+- `offer_term`: requisitos de la oferta que **no tienes** (según `match_skill`) no pueden aparecer en el texto generado. Además se pasan al prompt como «el candidato NO lo tiene».
+- `offer_phrase`: pares de palabras de la oferta sin respaldo en el original («clean code», «programming fundamentals»).
+- `novel_words`: en una reformulación en el mismo idioma, ≥ 2 palabras de contenido que no están en el original (con cognados por los 5 primeros caracteres: «desarrollé» ↔ «desarrollo») → error.
+- Glosario ES↔EN de conceptos (pruebas/testing, bases de datos/databases, depuración/debugging…) para que una traducción fiel no dé falsos positivos; la cobertura lo usa también («testing» → «lo mencionas en tu CV»).
+- `entity`, `placeholder`, `length` (bullet ≤ `cv_bullet_max_chars` y ≤ 1,6× el original; resumen ≤ `cv_summary_max_chars`; páginas ≤ `cv_max_pages`, como aviso).
+- Limitación conocida: la fidelidad de estilo de una traducción no se mide (solo hechos).
+
+### Plantilla y fuente
+- `cv.html.j2` + `cv.css` reproducen el CV original medido en la Fase 2 (A4, márgenes 17/20/17 mm, 4 colores, jerarquía, fechas en cursiva en línea propia, skills e idiomas en lista). Añadida la sección Proyectos. Skills que pide la oferta en negrita. Sin tablas, iconos ni columnas.
+- **Fuente Carlito** (SIL OFL 1.1, métrica de Calibri) en `cv/templates/fonts/` (Regular, Bold, Italic + `OFL.txt`), descargada del repositorio oficial de Google Fonts (`google/fonts/ofl/carlito`) y comprobada con PyMuPDF. Se embebe en base64 en el HTML y Chromium la incrusta como subconjunto. Calibri no se copia (propietaria). Es un recurso, no una dependencia.
+- Un único Chromium por CV (el ajuste de páginas renderiza varias veces); las páginas se cuentan con PyMuPDF.
+- El CSS va con `| safe`: el autoescape de Jinja rompía las comillas y Chromium caía a Times.
+
+### Dependencias
+Ninguna nueva (jinja2, playwright y pymupdf ya estaban).

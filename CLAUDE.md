@@ -31,6 +31,7 @@ Python 3.12 · uv · FastAPI + Jinja2 + HTMX · SQLite (SQLAlchemy 2 + Alembic) 
 - `uv run python -m pytest` / `uv run ruff check .` — tests y lint (deben pasar antes de cada commit)
 - `.\scripts\jh.ps1 jobs fetch` / `jobs list --new --seniority junior,unknown` / `runs list` — recolección de ofertas
 - `.\scripts\jh.ps1 jobs analyze [--new]` / `jobs rank --top 20` / `jobs rate <id> like|dislike` — análisis con LLM, ranking y feedback
+- `.\scripts\jh.ps1 cv tailor <id> [--mode light|full] [--lang es|en] [--no-llm]` — CV adaptado → `data/output/<id>/` (cv.pdf, cv.json, cv_diff.md, report.json)
 - `.\scripts\schedule.ps1 -Install|-Status|-Remove` — tarea programada de `jobs fetch` (Programador de tareas)
 - `.\scripts\run.ps1` — arrancar la app web en 127.0.0.1
 

@@ -7,7 +7,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 2 — CV maestro (importar PDF → YAML), esquema, facts (2026-11-30)
 - [x] Fase 3 — Recolección de ofertas, dedup, filtro junior, programación (2026-11-30; Adzuna pendiente de claves)
 - [x] Fase 4 — Análisis y ranking de ofertas (2026-11-30; pendiente la revisión conjunta de 10 ofertas)
-- [ ] Fase 5 — Adaptación del CV + validador + PDF
+- [x] Fase 5 — Adaptación del CV + validador + PDF (2026-12-01)
 - [ ] Fase 6 — Cover letter
 - [ ] Fase 7 — Interfaz web y seguimiento
 - [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones
@@ -88,6 +88,26 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - Top actual: Datadog *Software Engineering Intern* (69) · Stripe *New Grad – Frontend* (67) · Docplanner *Junior Software Engineer* (64) · Fever *Graduate Software Engineer* (63) · después las mid de Alan (58, 52)…
 - Ajustes hechos al revisar el top con datos reales: prompt v3→v4 (conceptos fuera de las skills), tecnologías dentro de un requisito ("modern JavaScript"), familia "fundamentos de programación", seniority 0.15→0.25, escala de embeddings 0.40–0.60, ubicación combinando fuente + análisis, bonus de stack preferido solo si la oferta lo pide. Detalle en DECISIONS.
 
+## Fase 5 — qué hay
+- `cv/tailored.py`: `TailoredCV` (snapshot `cv.json`). Empresa, cargo, fechas, centro y titulación se copian del maestro por id; cada texto libre guarda su original y su estado (`original | rewritten | translated | fallback`).
+- `cv/validate.py` (`CVValidator`, determinista): reglas `tech`, `unknown_term`, `proper_noun`, `number`, `years_claim`, `role_inflation`, `offer_term`, `offer_phrase`, `novel_words`, `entity`, `placeholder`, `length` (+ páginas tras el render). Detalle en DECISIONS.
+- `cv/tailor.py`: relevancia determinista (requisitos de la oferta vía `match_skill`) → selección con el LLM **solo por ids** (esquema con `Literal` de los ids reales) → resumen adaptado → `full`: bullets técnicos reformulados → traducción fiel si la oferta va en otro idioma. Cada texto: validación, hasta 2 reintentos con las violaciones como feedback y, si no, vuelta al original. Sin LLM (`--no-llm`) todo por reglas.
+- `cv/coverage.py`: qué requisitos tienes (directo, solo formación, parecido, mencionado en el texto) y cuáles **no**; años e idiomas pedidos. `cv/diff.py` → `cv_diff.md`.
+- `cv/templates/` (`cv.html.j2`, `cv.css`, Carlito OFL embebida) + `cv/render.py`: Playwright/Chromium, A4, una columna, etiquetas ES/EN; si no cabe: letra 10,3 → 9,5 pt y después recorte por relevancia (anotado en `omitted`).
+- `services/cv_tailor.py` + CLI `jobhunter cv tailor <id> [--mode light|full] [--lang es|en] [--no-llm]` → `data/output/{id}/cv.pdf, cv.json, cv_diff.md, report.json` y fila en `documents` (versión, modelo, versión de prompts, informe). Si la validación final falla no se exporta el PDF.
+- Prompts nuevos: `cv_select` v1, `cv_summary` v2, `cv_bullets` v2. Config nueva en `output`: `cv_min_font_pt`, `cv_bullet_max_chars`, `cv_summary_max_chars`, `cv_rewrite_temperature`. Sin migraciones ni dependencias nuevas.
+- 388 tests en total (44 nuevos: validador adversarial, adaptación con FakeLLM, render con Chromium real, cobertura/diff y CLI de extremo a extremo).
+
+### Primera ejecución real (2026-12-01, `qwen3.6:35b-a3b`)
+| Oferta | Modo / idioma | Llamadas LLM | Resultado |
+|---|---|---|---|
+| #3156 Datadog *Software Engineering Intern* | light / en | 9 | 1 página; resumen adaptado y todo traducido; 0 vueltas al original |
+| #212 Fever *Graduate Software Engineer* | full / en | 13 | 1 página; resumen adaptado, bullet de PlayMatch reformulado, resto traducido |
+| #3571 Docplanner *Junior Software Engineer* | full / es | 6 | 1 página; resumen adaptado; el intento de añadir «estructuras de datos» a PlayMatch se rechazó y se dejó el original |
+- Los tres PDF difieren en resumen, orden de grupos de skills, skills destacadas, orden de bullets e idioma. Tiempo: 25–45 s por CV.
+- Lo que el validador cazó en las pruebas reales (y motivó reglas nuevas): «experience in backend infrastructure, data engineering and developer tooling», «Proficient in…», «Skilled in data structures, algorithms and software design», «cloud-native concepts via Docker», «Applied strong programming fundamentals and clean code principles» (en un bullet de logística) y coletillas como «para resolver problemas reales» o «para mejorar el rendimiento del sistema».
+- Cobertura honesta, p. ej. Docplanner: «Cubres 0/7 obligatorios. Parcial: TypeScript, React (solo de formación). No lo tienes: Node.js, React Native, AWS, Kubernetes, Terraform».
+
 ## Estado real del CV maestro (2026-11-30)
 - Importado de mi PDF con `qwen3.6:35b-a3b` y revisado conmigo: verificación cruzada PDF↔YAML, sin nada inventado.
 - Correcciones: periodos de un empleo anterior, carné en `extras`, limpieza de skills y falsas alarmas de fechas.
@@ -103,6 +123,11 @@ Todo ✓. Modelo de generación `qwen3.6:35b-a3b` (elegido con el bench, ver DEC
 Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 1 con `llm bench`). GPU verificada: `qwen3.6:27b` carga 15,7/15,7 GB en VRAM (100 %), `bge-m3` 100 %.
 
 ## Problemas conocidos / pendientes
+- **Revisión de los 3 CV generados** (criterio de la Fase 5): abre `data/output/3156|212|3571/cv.pdf` y `cv_diff.md` y confirma que no hay nada que no sea tuyo.
+- Con tu CV actual, `full` cambia poco: el modelo devuelve casi todos los bullets igual (ya están bien redactados) y lo que intenta añadir lo rechaza `novel_words`. Más bullets y proyectos en el maestro = CV más distintos entre ofertas.
+- En inglés, el cargo («Desarrollador de Software — Prácticas FCT») y la titulación se quedan en español (decidido: no se traducen datos estructurados). Si quieres versiones en inglés, habría que añadirlas al maestro.
+- Las traducciones solo se validan por hechos (tecnologías, cifras, entidades, términos de la oferta); la fidelidad de estilo no se mide. «Pair programming» por «desarrollo en pareja» pasó: revisa el diff.
+- Nombres propios nuevos en una traducción solo generan aviso (en inglés los títulos van en mayúsculas); en el mismo idioma son error.
 - **Adzuna**: falta que pongas `ADZUNA_APP_ID` y `ADZUNA_APP_KEY` en `.env`. Después se verificará con una petición real y se implementará (`sources/adzuna.py`, con fixture).
 - **Tarea programada sin instalar**: ejecuta `.\scripts\schedule.ps1 -Install` cuando quieras activarla.
 - Recruitee, Workable, Personio y SmartRecruiters funcionan, pero `companies.yaml` aún no tiene empresas con esos ATS: búscalas con `sources discover "<empresa>"`.
