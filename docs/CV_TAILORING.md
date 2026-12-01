@@ -45,4 +45,4 @@ Salida: `ok: bool`, lista de violaciones con texto, motivo y regla. **Tests adve
 Extraída del aspecto de mi CV original (`data/input/cv.pdf`): rasteriza la página, mira cómo es (tipografía, jerarquía, márgenes, colores) y reproduce un estilo similar en HTML/CSS, mejorando la compatibilidad ATS. Plantilla en `src/jobhunter/cv/templates/`. Debe haber como mínimo una plantilla en español y se debe poder cambiar de idioma de etiquetas (Experiencia/Experience, etc.).
 
 ## Edición manual
-`data/master_cv.yaml` es editable a mano; `jobhunter cv validate` comprueba el esquema. En la web, antes de exportar, puedo editar el texto de cualquier bullet generado; el validador se reejecuta sobre mi edición (aviso, no bloqueo, porque yo respondo de lo que escribo).
+`data/master_cv.yaml` es editable a mano; `jobhunter cv validate` comprueba el esquema. En la app de escritorio (Documentos → Editar CV), puedo editar el texto de cualquier bullet generado; el validador se reejecuta sobre mi edición (aviso, no bloqueo, porque yo respondo de lo que escribo).

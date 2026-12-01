@@ -276,3 +276,46 @@ Reutiliza el motor del CV (`CVValidator`: tecnologías con alias, facts, años, 
 ### Dependencias
 - **python-docx descartado en este equipo**: depende de `lxml`, y Smart App Control bloquea su DLL (`ImportError: DLL load failed while importing etree: Una directiva de Control de aplicaciones bloqueó este archivo`, comprobado con `uv add python-docx`; se deshizo). El DOCX se escribe con `zipfile` + OOXML mínimo (stdlib, `letter/render.py`): document, styles (Calibri, métrica igual que Carlito), core properties. Basta para una carta de texto; se valida en los tests abriendo el zip y leyendo `word/document.xml`. Si algún día se quiere python-docx, haría falta un lxml firmado o desactivar SAC.
 - Ninguna dependencia nueva.
+
+## 2026-12-01 · Fase 7 (interfaz de escritorio y seguimiento)
+
+### Cambio de rumbo: escritorio nativo en vez de web
+Decidido contigo: PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor local ni puertos, lanzamiento con `uv run python -m jobhunter.ui` desde `scripts/run.ps1` (nada de `.exe` de uv por Smart App Control). Descartado: interfaz web local (más piezas, navegador aparte, sin visor PDF ni diálogos nativos).
+
+### Dependencias
+| Paquete | Motivo |
+|---|---|
+| `pyside6-essentials` 6.12 | Qt 6 Widgets (estilo nativo `windows11`), `QThreadPool`, `QDesktopServices`, señales/slots. |
+| `pyside6-pdf` 6.12 | `QPdfDocument`/`QPdfView` (visor PDF nativo). Es un paquete aparte de ~3 MB que solo depende de essentials: **no** hace falta `pyside6-addons` (≈39 MB, sin QtPdf en 6.12) ni WebEngine. |
+| dev: `pytest-qt` | `qtbot`, esperas por señales y teclado en los tests de vistas. |
+| quitadas: `fastapi`, `uvicorn` | Ya no se usan (se retiraron con `uv remove`; `click` y `starlette` salieron con ellas y `typer` sigue funcionando). |
+
+- **Smart App Control**: comprobado antes de escribir nada. `QtCore/QtGui/QtWidgets/QtPdf/QtPdfWidgets` se importan, la ventana se abre y `QPdfDocument` carga un PDF real del proyecto. Sin cambios de política.
+- Aplicación probada también con `QT_QPA_PLATFORM=offscreen` (se fija en `tests/conftest.py`).
+
+### Arquitectura
+- **Las vistas no tienen lógica de negocio ni SQL**: hablan con `ui/backend.py` (`Backend`), una fachada que delega en `services/*` con sesión y config ya ligadas. Es también el punto donde los tests sustituyen lo pesado. Los servicios devuelven dataclasses planas (nada de objetos ORM en otro hilo).
+- **Worker único** (`ui/worker.py::TaskRunner`): `QThreadPool` con `maxThreadCount=1`; cada tarea es `fn(progress) -> resultado`. Las señales no se conectan a lambdas sino a un `QObject` «relé» del hilo de la interfaz: una conexión a un callable sin receptor se ejecutaría en el hilo del worker (probado con un test que comprueba el hilo de los callbacks). Se cancelan las tareas pendientes (`tryTake`), la que corre no.
+- `llm/queue.py` (asyncio) deja de usarse: encajaba con FastAPI, no con Qt. Se conserva por ahora (con sus tests) y está anotado en STATUS.
+- **Visor PDF**: `QPdfDocument` carga desde un `QBuffer` en memoria. Si se abre por ruta, Windows mantiene el fichero abierto y no se podría regenerar `cv.pdf` mientras se mira.
+- **Estilo**: `ui/style.qss` usa `palette()` (respeta tema claro/oscuro), foco visible de 2 px en todos los controles y se **omite en alto contraste** de Windows (`QStyleHints.accessibility().contrastPreference()`, Qt ≥ 6.10) para dejar la paleta del sistema. Escalado DPI: política `PassThrough` (150 %, 175 %…).
+- **Sesión**: «nuevas desde tu última sesión» usa `last_session_at` en `data/ui.ini` (`QSettings` en formato ini dentro de `data/`, no en el registro de Windows). Se guarda al cerrar.
+- **Accesibilidad**: todo con nombre accesible, mnemónicos (&) y atajos (Ctrl+1…6, F5, Ctrl+T; I/D/L/K en la bandeja); la tabla no captura Tab (flechas para moverse, Tab para salir).
+
+### Seguimiento (`services/tracking.py`)
+- **`ready` exige CV y carta exportados** (con PDF): `set_state` lanza `TrackingError` si faltan. Al pedir un CV o una carta, `new/interesting` pasan solos a `preparing`; el resto de estados se respeta.
+- **`applied` congela las versiones enviadas** (`applications.sent_cv_document_id`, `sent_letter_document_id`, migración `0005`, `ON DELETE SET NULL`): regenerar el CV después no cambia lo que se envió. La candidatura «sin novedades» usa `updated_at` (cualquier cambio de estado o de notas cuenta) frente a `tracking.stale_applied_days` (10).
+- **Bandeja**: solo ofertas activas, relevantes y sin duplicados; ocultas por defecto las descartadas, las que no pasan el filtro duro del ranking y las marcadas dislike (se pueden mostrar con el filtro de estado). Sin puntuación al final.
+- Bug evitado y cubierto con test: `set_state` leía los documentos *después* de modificar la fila y el autoflush aplicaba `onupdate`, pisando `updated_at`.
+
+### Servicios añadidos para la UI (la CLI los comparte)
+- `add_manual_job` (sale de `cli.jobs_add`), progreso por fuente en `fetch_jobs`, `workflow.search_now` (fetch → analyze → rank; sin LLM puntúa por reglas), `documents` (rutas e informes de `data/output/{id}`).
+- **Indicación al CV** (decidido contigo): `tailor_job(instructions=…)` / `cv tailor --note`. Va a los prompts `cv_summary` y `cv_bullets` (versión de usuario 2 → 3) en un bloque «preferencia de enfoque, no es un hecho nuevo»; solo en `full` para los bullets. El validador no cambia: la indicación orienta, no aporta hechos (comprobado: el texto llega al prompt y las violaciones siguen igual).
+- **Edición manual del CV**: `CVEditor.check()` revalida un texto (nueva `CVValidator.check_edit`, que reutiliza el mismo ámbito que `check_tailored`) y `export_manual_cv` aplica los textos, marca `status="edited"`, re-renderiza con el ajuste de páginas y crea una versión nueva (`model="manual"`). Todo lo que salga de tus ediciones son **avisos**, igual que `letter export`.
+- **Carta**: `letter_checker` devuelve una función `texto → ValidationReport` (avisos) para la revalidación en vivo y `save_letter_md` comprueba que el texto se pueda leer antes de escribirlo.
+- **Ajustes**: `services/settings.py` escribe `config/app.yaml` y `profile.yaml` con ruamel (conserva comentarios), valida con el mismo esquema Pydantic **antes** de escribir y deja `.bak`; el perfil no muestra valores en los errores. El formulario del perfil se genera desde `ProfileConfig`, así que un campo nuevo del esquema aparece solo; los vacíos nuevos no se añaden al YAML.
+
+### Pruebas y estilo de código
+- 36 tests nuevos (478 en total). Los de vistas usan servicios reales sobre SQLite en memoria; el LLM, la red, Chromium y el doctor se sustituyen sobre `Backend`. Los atajos de teclado solo se disparan con la ventana activa (`waitUntil(isActiveWindow)`; `qtbot.waitActive` es un gestor de contexto, sin `with` no espera).
+- Un test del flujo completo encontró un bug real (el botón «Marcar como lista» se reactivaba tras calcularse); corregido.
+- `ruff`: `E501` desactivado solo en `src/jobhunter/ui/**` y `tests/test_ui_*.py` (textos de interfaz en español); `ruff format` sigue sin aplicarse al repo.

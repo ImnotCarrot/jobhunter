@@ -31,7 +31,7 @@ Una carta breve, específica y creíble para cada oferta, en mi voz, sin inventa
 4. **Revisión** final aplicando la crítica.
 5. **Validación determinista** (facts + longitud + placeholders + nombres). Si falla, reintento con feedback (máx. 2) y, si persiste, avisar con las frases problemáticas marcadas.
 6. Exportar: `letter.md` (editable), `letter.pdf` y `letter.docx` con el mismo estilo que el CV (cabecera con mis datos, fecha, destinatario).
-7. En la web: editar el texto, regenerar con una nota ("más corta", "menciona mi proyecto X") y ver la validación.
+7. En la app de escritorio (Documentos → Editar carta): editar el texto, regenerar con una nota ("más corta", "menciona mi proyecto X") y ver la validación.
 
 ## `config/voice.md`
 Plantilla con: tono deseado, 5 frases típicas mías, 5 cosas que nunca diría, y 1–2 ejemplos de cartas/mensajes míos. Se inyecta en el prompt como guía de estilo.

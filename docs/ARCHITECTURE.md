@@ -27,8 +27,9 @@ jobhunter/
 │   ├── pipeline/            # normalize, dedup, junior_filter, analyze, match
 │   ├── cv/                  # import, schema, facts, tailor, validate, render, templates/
 │   ├── letter/              # generate, validate, render
-│   ├── tracking/            # estados de candidatura
-│   └── web/                 # FastAPI, routers, templates, static
+│   ├── services/            # lógica compartida por CLI y UI (jobs, ranking, cv_tailor, letter,
+│   │                        #   tracking, settings, workflow, documents)
+│   └── ui/                  # PySide6: app, main_window, worker, backend, views/, widgets/, style.qss
 ├── scripts/                 # run.ps1, schedule.ps1, setup.ps1
 ├── tests/ (con fixtures/)
 └── docs/
@@ -37,7 +38,7 @@ jobhunter/
 ## Modelo de datos (SQLite)
 - `jobs`: id, source, external_id, url, canonical_url, title, company, location, remote_type, description_text, description_html, posted_at, first_seen_at, last_seen_at, is_active, content_hash, dedup_key, seniority (enum), seniority_reason, is_relevant, relevance_reason, missing_runs, scope, duplicate_of_id, source_meta (JSON), requirements (JSON), analysis_meta (JSON: modelo, versión de prompt, hash del contenido analizado), analyzed_at, score, score_breakdown (JSON), scored_at, user_feedback (like/dislike/null), feedback_at
 - `job_embeddings`: job_id, model, vector (BLOB float32), text_hash, created_at
-- `applications`: id, job_id, state (`new, interesting, preparing, ready, applied, interview, offer, rejected, discarded`), notes, applied_at, updated_at
+- `applications`: id, job_id, state (`new, interesting, preparing, ready, applied, interview, offer, rejected, discarded`), notes, applied_at, updated_at, sent_cv_document_id, sent_letter_document_id (versiones congeladas al pasar a `applied`)
 - `documents`: id, job_id, kind (`cv|letter`), version, path_pdf, snapshot (JSON), model, prompt_version, validator_report (JSON), created_at
 - `runs`: id, source, started_at, finished_at, fetched, new, updated, status (ok/partial/failed/skipped), stats (JSON), errors (JSON)
 - `http_cache`: url, etag, last_modified, body (zlib), content_type, fetched_at
@@ -56,8 +57,9 @@ Principio de coste: lo barato primero (reglas, embeddings), el LLM solo para ana
 Ranking (Fase 4): `pipeline/match.py` es puro (filtros duros → componentes 0..1 con texto → media ponderada de los disponibles → multiplicadores); `pipeline/analyze.py` y `services/ranking.py` hacen la E/S (BD, LLM, embeddings).
 
 ## Principios de diseño
-- **Una sola cola de trabajos LLM** (un worker): la GPU es un recurso único.
+- **Una sola cola de trabajos LLM** (un worker): la GPU es un recurso único. En la UI es `ui/worker.py::TaskRunner` (`QThreadPool`, `maxThreadCount=1`); `llm/queue.py` (asyncio) ya no lo usa nadie.
 - Todo paso del pipeline es idempotente y reanudable.
 - Cada documento generado guarda modelo, versión de prompt e informe de validación (trazabilidad).
-- La web solo escucha en `127.0.0.1`.
-- La CLI y la web usan los mismos servicios (la lógica no vive en los routers).
+- La app de escritorio no abre puertos ni servidores locales.
+- La CLI y la UI usan los mismos servicios (`services/`). Las vistas Qt solo hablan con `ui/backend.py`, una fachada que delega en los servicios; sin SQL ni llamadas al LLM en `ui/`.
+- Todo lo lento (LLM, red, Chromium) se encola en el worker; el hilo de la interfaz solo pinta y recibe señales (`progress`, `finished`, `failed`).

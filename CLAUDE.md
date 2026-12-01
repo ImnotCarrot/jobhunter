@@ -19,7 +19,7 @@ App local (Windows 11, uso personal) que recopila ofertas junior de desarrollo d
 - **Idempotencia.** Ejecutar la recolección dos veces seguidas no crea duplicados ni rompe nada.
 
 ## Stack
-Python 3.12 · uv · FastAPI + Jinja2 + HTMX · SQLite (SQLAlchemy 2 + Alembic) · Typer (CLI) · httpx · Pydantic v2 · Ollama (LLM y embeddings, API local) · Playwright (HTML→PDF) · pytest + ruff.
+Python 3.12 · uv · PySide6 (Qt Widgets, escritorio) · Jinja2 · SQLite (SQLAlchemy 2 + Alembic) · Typer (CLI) · httpx · Pydantic v2 · Ollama (LLM y embeddings, API local) · Playwright (HTML→PDF) · pytest + pytest-qt + ruff.
 
 ## Comandos
 > Smart App Control (Windows) bloquea los lanzadores `.exe` que genera uv (`jobhunter.exe`, `pytest.exe`, `alembic.exe`…). Usa siempre `uv run python -m <módulo>`. Ver `docs/DECISIONS.md`.
@@ -34,7 +34,8 @@ Python 3.12 · uv · FastAPI + Jinja2 + HTMX · SQLite (SQLAlchemy 2 + Alembic) 
 - `.\scripts\jh.ps1 cv tailor <id> [--mode light|full] [--lang es|en] [--no-llm]` — CV adaptado → `data/output/<id>/` (cv.pdf, cv.json, cv_diff.md, report.json)
 - `.\scripts\jh.ps1 letter generate <id> [--note "..."] [--lang es|en] [--tone ...]` / `letter export <id>` — carta → `data/output/<id>/` (letter.md, letter.pdf, letter.docx, letter_report.json)
 - `.\scripts\schedule.ps1 -Install|-Status|-Remove` — tarea programada de `jobs fetch` (Programador de tareas)
-- `.\scripts\run.ps1` — arrancar la app web en 127.0.0.1
+- `.\scripts\run.ps1` (= `uv run python -m jobhunter.ui`) — abrir la aplicación de escritorio (bandeja, ofertas, documentos, candidaturas, fuentes, ajustes)
+- `.\scripts\jh.ps1 cv tailor <id> --note "..."` — indicación de enfoque para el CV (no aporta hechos)
 
 ## Forma de trabajar
 - Una fase por sesión (ver `prompts/`). Empieza en modo plan, confirma el plan, implementa.

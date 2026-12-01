@@ -9,7 +9,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 4 — Análisis y ranking de ofertas (2026-11-30; pendiente la revisión conjunta de 10 ofertas)
 - [x] Fase 5 — Adaptación del CV + validador + PDF (2026-12-01)
 - [x] Fase 6 — Cover letter (2026-12-01; pendiente tu feedback sobre 3 cartas)
-- [ ] Fase 7 — Interfaz web y seguimiento
+- [x] Fase 7 — Interfaz de escritorio (PySide6) y seguimiento (2026-12-01)
 - [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones
 - [ ] Fase 9 — (Opcional) autocandidatura asistida
 
@@ -29,7 +29,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
   - Timeouts, errores claros (Ollama caído, modelo no descargado, timeout) y métricas por llamada en el log sin contenido.
 - `llm/cache.py`: caché en `llm_cache` (hash de modelo+mensajes+esquema+opciones+think).
 - `llm/base.py`: Protocol `LLMClient` + `CallMetrics`. `llm/fake.py`: `FakeLLMClient`. `llm/factory.py`: `get_llm_client()`.
-- `llm/queue.py`: `LLMJobQueue` (un worker asyncio, estado consultable; para la web).
+- `llm/queue.py`: `LLMJobQueue` (un worker asyncio, estado consultable; la UI de escritorio usa su propio `TaskRunner`, esta cola ya no se usa).
 - `prompts/`: plantillas `.md.j2` con cabecera `version:`, `render_prompt()` → (texto, versión). Plantillas: `extract_requirements` (v2), `fit_summary` (v1).
 - `pipeline/requirements.py`: esquema `JobRequirements` + `extract_requirements()`.
 - CLI: `jobhunter llm models` y `jobhunter llm bench [--models a,b] [--runs N] [--no-writing]` → `data/output/bench/bench-*.md|json`.
@@ -131,6 +131,23 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - Lo que el modelo intentó colar y motivó reglas nuevas: TypeScript, React y Docker atribuidos a PlayMatch y «data integrity and conflict resolution» (→ `entry_tech`, `novel_claim`); «my experience with Docker» siendo solo de formación (→ `training` más estricto); «I am finishing my DAM» (→ `education_status`); tu nombre dentro de la despedida; el último párrafo metido en la despedida; el título completo con «(Strong Problem solving & Coding Focus) - 100% Remote within Spain».
 - Falsos positivos corregidos con las cartas reales: «engineering values» cuando la oferta dice «What we value» (raíz), «hands-on practice… prepares me to contribute to your teams» (habla de ti, no de la empresa), «internship» de la oferta confundido con tus prácticas, «Hortaliza Digital S.L.».
 
+## Fase 7 — qué hay
+- **App de escritorio** `uv run python -m jobhunter.ui` (`.\scripts\run.ps1`): Qt Widgets con estilo `windows11`, hoja `ui/style.qss` sobria (colores de la paleta del sistema, foco visible; en alto contraste de Windows no se aplica) y escalado DPI de Qt (PassThrough). Navegación lateral con Ctrl+1…6, F5 refresca, Ctrl+T abre el panel de tareas.
+- **Bandeja** (Ctrl+1): ofertas por puntuación; filtros combinables (fuente, seniority, modalidad, fecha incl. «desde la última sesión», empresa, estado); acciones rápidas I (me interesa), D (descartar), L/K (like/dislike), Intro abre la ficha; contador de nuevas desde la última sesión (`data/ui.ini`).
+- **Oferta** (Ctrl+2): descripción, requisitos analizados, desglose de la puntuación (qué cubres / qué te falta), abrir el enlace con el navegador del sistema, notas (guardado diferido), estado, like/dislike y **Generar CV / Generar carta** (light|full, es|en, indicación) y «Marcar como lista» (solo con CV y carta exportados).
+- **Documentos** (Ctrl+3): visor PDF nativo (`QPdfView`, cargado desde memoria para no bloquear el fichero en Windows), diff frente al CV maestro, informe de validación con violaciones, edición de resumen/bullets y de la carta con **revalidación en vivo (avisos)**, regenerar con indicación, exportar y abrir carpeta/PDF/DOCX.
+- **Candidaturas** (Ctrl+4): tabla ⇄ Kanban (9 estados, arrastrar tarjetas o «Mover a este estado»), versión de CV y carta generadas y **enviadas** con fechas, aviso y resaltado de `applied` sin novedades tras `tracking.stale_applied_days` (10).
+- **Fuentes** (Ctrl+5): estado por fuente, ejecuciones con sus errores, **Buscar ahora** (recolectar → analizar → puntuar, en el worker) y alta manual por URL o texto pegado (si la URL no se puede descargar, vuelve a pedir el texto).
+- **Ajustes** (Ctrl+6): doctor con re-comprobación, selector del modelo activo (escribe `config/app.yaml` conservando comentarios) y perfil: formulario generado desde `ProfileConfig` + pestaña YAML, ambos validan antes de guardar y dejan `.bak`.
+- **Concurrencia**: `ui/worker.py::TaskRunner` (`QThreadPool`, `maxThreadCount=1`): cola secuencial, progreso por señales a la barra de estado y al panel de tareas, cancelación de pendientes.
+- **Servicios nuevos/ampliados** (la CLI también los usa): `services/tracking.py` (estados, bandeja, kanban, versiones enviadas), `services/settings.py`, `services/workflow.py` (`search_now`), `services/documents.py`, `services/jobs.add_manual_job` y progreso en `fetch_jobs`, `CVEditor`/`export_manual_cv` (edición manual del CV con nueva versión), `letter_checker`/`read_letter_md`/`save_letter_md`, `cv tailor --note`.
+- Migración `0005` (`applications.sent_cv_document_id`, `sent_letter_document_id`). Config nueva `tracking.stale_applied_days`. Prompts `cv_summary` y `cv_bullets` (usuario) v3 con la indicación del candidato.
+- 478 tests en total (36 nuevos: seguimiento, ajustes, edición manual, y `pytest-qt` con `QT_QPA_PLATFORM=offscreen`: worker secuencial, bandeja, detalle, flujo oferta → CV → carta → revisión → `ready`, documentos con revalidación en vivo, kanban, fuentes, ajustes, navegación por teclado y alto contraste). Los servicios pesados y el LLM van mockeados.
+
+### Comprobación real (2026-12-01)
+- `.\scripts\run.ps1` abre la ventana «JobHunter» (proceso respondiendo) con la BD real: 18 ofertas en la bandeja y los PDF de las tres ofertas de las fases 5–6 cargados en el visor.
+- Pendiente de ti (no se puede automatizar): recorrerla con Ollama real (generar un CV y una carta desde la ficha), y probarla al 150 % de escala y con un tema de alto contraste.
+
 ## Estado real del CV maestro (2026-11-30)
 - Importado de mi PDF con `qwen3.6:35b-a3b` y revisado conmigo: verificación cruzada PDF↔YAML, sin nada inventado.
 - Correcciones: periodos de un empleo anterior, carné en `extras`, limpieza de skills y falsas alarmas de fechas.
@@ -174,6 +191,9 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 - Pendiente de ti: puntuar las muestras de redacción del informe `data/output/bench/bench-20261130-162704.md`.
 - Las fixtures de extracción son demasiado fáciles (los 3 modelos sacan 100 %): convendría añadir casos difíciles (ofertas reales anonimizadas) al bench.
 - Ollama informa mal el tamaño/VRAM de `gemma4:31b` en `/api/ps` (2,1 GB): el check de GPU de doctor no es fiable con ese modelo.
-- `LLMJobQueue` vive en memoria (los trabajos pendientes se pierden al reiniciar).
+- La cola de tareas de la UI vive en memoria: al cerrar la ventana se pide esperar (los pendientes se cancelan). `llm/queue.py` quedó sin uso.
+- UI: la tarea en marcha no se puede cancelar (una llamada a Ollama no se interrumpe a medias). Los atajos I/D/L/K solo actúan con el foco en la tabla de la bandeja.
+- UI: la lista de candidaturas solo muestra ofertas a las que ya has dado un estado; las `new` sin tocar están en la Bandeja.
+- Las capturas de pantalla sin fuentes (plataforma offscreen) no sirven para revisar el aspecto: hay que mirar la ventana real.
 - CV maestro con un solo proyecto (PlayMatch): cuando tengas proyectos nuevos, añádelos (`cv questions` te lo recordará). Es lo que más puede mejorar los CV generados.
 - El modelo local cree estar antes de 2026 y marca como "futuras" fechas que no lo son: no fiarse de sus juicios temporales.
