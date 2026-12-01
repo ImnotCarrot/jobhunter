@@ -36,6 +36,8 @@ class ManualOfferDialog(QDialog):
         self.setWindowTitle("Añadir oferta manual")
         self.resize(640, 480)
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 14, 20, 14)
+        lay.setSpacing(10)
         form = QFormLayout()
         self.url = QLineEdit()
         self.url.setPlaceholderText("https://… (opcional si pegas el texto)")
@@ -84,6 +86,7 @@ class SourcesView(QWidget):
         top.addWidget(heading("Fuentes y ejecuciones"))
         top.addStretch(1)
         self.b_search = QPushButton("&Buscar ahora")
+        self.b_search.setObjectName("primary")
         self.b_search.setAccessibleDescription("Recolecta, analiza y puntúa en segundo plano")
         self.b_search.clicked.connect(self.search_now)
         self.b_manual = QPushButton("Añadir oferta &manual…")
@@ -119,16 +122,23 @@ class SourcesView(QWidget):
         t.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         t.setAlternatingRowColors(True)
         t.verticalHeader().setVisible(False)
-        t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         t.horizontalHeader().setStretchLastSection(True)
         return t
 
     @staticmethod
     def _fill(t: QTableWidget, rows: list[list[str]]) -> None:
-        t.setRowCount(len(rows))
-        for i, row in enumerate(rows):
-            for j, val in enumerate(row):
-                t.setItem(i, j, QTableWidgetItem(val))
+        # Sin repintar ni recalcular anchos en cada celda (con ResizeToContents tardaba ~0,5 s);
+        # los anchos se ajustan una sola vez al final.
+        t.setUpdatesEnabled(False)
+        try:
+            t.setRowCount(len(rows))
+            for i, row in enumerate(rows):
+                for j, val in enumerate(row):
+                    t.setItem(i, j, QTableWidgetItem(val))
+            t.resizeColumnsToContents()
+        finally:
+            t.setUpdatesEnabled(True)
 
     # ------------------------------------------------------------------ datos
     def refresh(self) -> None:

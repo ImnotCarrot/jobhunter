@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from jobhunter.ui import actions
 from jobhunter.ui.common import (
+    STATE_NAME,
     AppContext,
     ViolationList,
     debounce,
@@ -47,8 +48,11 @@ class DocumentsView(QWidget):
         self._letter_orig = ""
 
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 14, 20, 14)
+        lay.setSpacing(10)
         self.title = heading("Documentos")
         self.subtitle = QLabel("Elige una oferta en la Bandeja y pulsa Intro.")
+        self.subtitle.setObjectName("muted")
         lay.addWidget(self.title)
         lay.addWidget(self.subtitle)
 
@@ -146,6 +150,7 @@ class DocumentsView(QWidget):
         self.cv_live = ViolationList()
         self.cv_live.setAccessibleName("Avisos del texto editado")
         self.b_export_cv = QPushButton("Exportar CV &editado")
+        self.b_export_cv.setObjectName("primary")
         self.b_export_cv.clicked.connect(self.export_cv)
         rv.addWidget(self.cv_text, 2)
         rv.addWidget(self.cv_live, 1)
@@ -170,6 +175,7 @@ class DocumentsView(QWidget):
         self.letter_live.setAccessibleName("Avisos de la carta editada")
         self.letter_words = QLabel()
         self.b_export_letter = QPushButton("Guardar y e&xportar carta")
+        self.b_export_letter.setObjectName("primary")
         self.b_export_letter.clicked.connect(self.export_letter)
         v.addWidget(self.letter_text, 2)
         v.addWidget(self.letter_words)
@@ -193,7 +199,7 @@ class DocumentsView(QWidget):
         cv, letter = d.latest("cv"), d.latest("letter")
         self.subtitle.setText(
             f"CV: {cv.label if cv else 'sin generar'} · Carta: {letter.label if letter else 'sin generar'}"
-            f" · Estado: {d.state}")  # fmt: skip
+            f" · Estado: {STATE_NAME.get(d.state, d.state)}")  # fmt: skip
         files = be.output_files(job_id)
         self.cv_pdf.load(files.get("cv_pdf"))
         self.letter_pdf.load(files.get("letter_pdf"))

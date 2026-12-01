@@ -44,7 +44,7 @@
   <h2>{{ L.experience }}</h2>
   {% for x in cv.experience %}
   <div class="entry">
-    <p><span class="title">{{ x.role }}</span>{% if x.company %}<span class="sep">|</span><span class="org">{{ x.company }}</span>{% endif %}{% if x.location %}<span class="sep">|</span><span class="org">{{ x.location }}</span>{% endif %}</p>
+    <p><span class="title">{{ x.display_role }}</span>{% if x.company %}<span class="sep">|</span><span class="org">{{ x.company }}</span>{% endif %}{% if x.location %}<span class="sep">|</span><span class="org">{{ x.location }}</span>{% endif %}</p>
     {% if dates[x.id] %}<p class="dates">{{ dates[x.id] }}</p>{% endif %}
     {% if x.bullets %}
     <ul>

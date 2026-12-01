@@ -99,12 +99,19 @@ class InboxView(QWidget):
         super().__init__(parent)
         self.ctx = ctx
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 14, 20, 14)
+        lay.setSpacing(10)
         top = QHBoxLayout()
         top.addWidget(heading("Bandeja"))
         top.addStretch(1)
-        self.counter = QLabel()
+        self.counter = QPushButton()
         self.counter.setObjectName("badge")
         self.counter.setAccessibleName("Ofertas nuevas desde la última sesión")
+        self.counter.setAccessibleDescription("Pulsa para ver solo las ofertas nuevas")
+        self.counter.clicked.connect(self.show_new_only)
+        self.first_session = QLabel("Primera sesión: aquí verás lo nuevo la próxima vez")
+        self.first_session.setObjectName("muted")
+        top.addWidget(self.first_session)
         top.addWidget(self.counter)
         lay.addLayout(top)
 
@@ -136,10 +143,14 @@ class InboxView(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(32)
+        self.table.setShowGrid(False)
         self.table.setTabKeyNavigation(False)  # Tab sale de la tabla (flechas para moverse)
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        h.setSectionResizeMode(4, QHeaderView.ResizeMode.Interactive)  # ubicación: larga y poco útil
+        h.resizeSection(4, 150)
         self.table.doubleClicked.connect(self._activate)
         lay.addWidget(self.table, 1)
 
@@ -198,6 +209,11 @@ class InboxView(QWidget):
             states=val(self.f_state),
         )  # fmt: skip
 
+    def show_new_only(self) -> None:
+        """El contador filtra la tabla por «desde la última sesión» (pulsar de nuevo la quita)."""
+        i = self.f_date.findData("session")
+        self.f_date.setCurrentIndex(0 if self.f_date.currentIndex() == i else i)
+
     def selected_job(self) -> int | None:
         idx = self.table.currentIndex()
         if not idx.isValid():
@@ -218,9 +234,11 @@ class InboxView(QWidget):
         self.f_source.blockSignals(False)
         since = self.ctx.last_session
         n = self.ctx.backend.count_new_since(since)
-        self.counter.setText(
-            "Primera sesión" if since is None else f"{n} nueva(s) desde tu última sesión"
-        )
+        self.first_session.setVisible(since is None)
+        self.counter.setVisible(since is not None)
+        self.counter.setText(f"{n} nueva(s) desde tu última sesión")
+        self.counter.setEnabled(n > 0)
+        self.counter.setToolTip("Mostrar solo las nuevas" if n else "No hay ofertas nuevas")
         self.refresh()
 
     def refresh(self) -> None:

@@ -77,14 +77,27 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(central)
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
-        self.nav.setFixedWidth(170)
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.nav.setAccessibleName("Navegación")
         for i, name in enumerate(PAGES, 1):
             it = QListWidgetItem(f"{name}   (Ctrl+{i})")
             it.setToolTip(f"Ctrl+{i}")
             self.nav.addItem(it)
         self.stack = QStackedWidget()
-        row.addWidget(self.nav)
+        panel = QWidget()
+        panel.setObjectName("navPanel")
+        panel.setFixedWidth(210)
+        pl = QVBoxLayout(panel)
+        pl.setContentsMargins(0, 0, 0, 8)
+        pl.setSpacing(0)
+        app_title = QLabel("JobHunter")
+        app_title.setObjectName("appTitle")
+        pl.addWidget(app_title)
+        pl.addWidget(self.nav, 1)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addWidget(panel)
         row.addWidget(self.stack, 1)
         self.setCentralWidget(central)
 
@@ -112,6 +125,7 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self.progress.setMaximumWidth(160)
         self.progress.setTextVisible(False)
+        self.progress.setVisible(False)  # solo se muestra mientras hay tareas
         self.progress.setAccessibleName("Progreso de las tareas")
         self.task_label = QLabel("Sin tareas")
         self.task_label.setAccessibleName("Tarea actual")
@@ -172,6 +186,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ progreso
     def _update_progress(self) -> None:
         active = self.ctx.runner.active()
+        self.progress.setVisible(bool(active))
         if not active:
             self.progress.setRange(0, 1)
             self.progress.setValue(1)

@@ -439,6 +439,8 @@ class CVValidator:
             for f in ("company", "role", "location", "start", "end"):
                 if getattr(x, f) != getattr(m, f):
                     bad(f"experience[{x.id}].{f}", _FIELD_ES[f], getattr(x, f))
+            _check_originals(out, f"experience[{x.id}].role",
+                             [x.role_text] if x.role_text else [], [m.role])  # fmt: skip
             if [(p.start, p.end) for p in x.periods] != [(p.start, p.end) for p in m.periods]:
                 bad(f"experience[{x.id}].periods", "periodos", str(x.periods))
             _check_bullets(out, f"experience[{x.id}]", x.bullets, {bl.id: bl.text for bl in

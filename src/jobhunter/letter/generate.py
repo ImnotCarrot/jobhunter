@@ -169,7 +169,7 @@ def cv_text(tcv: TailoredCV) -> str:
     if tcv.summary:
         out.append(f"Resumen: {tcv.summary.text}")
     for x in tcv.experience:
-        out.append(f"Experiencia: {x.role} en {x.company} ({x.start}–{x.end})")
+        out.append(f"Experiencia: {x.display_role} en {x.company} ({x.start}–{x.end})")
         out += [f"  - {b.text}" for b in x.bullets]
     for p in tcv.projects:
         desc = f": {p.description.text}" if p.description else ""

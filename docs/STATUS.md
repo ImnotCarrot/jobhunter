@@ -173,7 +173,7 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 - Ninguna carta lleva `--note`: la nota es lo único que permite a la carta hablar de la empresa más allá de la oferta (nombre del recruiter, por qué te interesa). Úsala cuando la tengas.
 - **Revisión de los 3 CV generados** (criterio de la Fase 5): abre `data/output/3156|212|3571/cv.pdf` y `cv_diff.md` y confirma que no hay nada que no sea tuyo.
 - Con tu CV actual, `full` cambia poco: el modelo devuelve casi todos los bullets igual (ya están bien redactados) y lo que intenta añadir lo rechaza `novel_words`. Más bullets y proyectos en el maestro = CV más distintos entre ofertas.
-- En inglés, el cargo («Desarrollador de Software — Prácticas FCT») y la titulación se quedan en español (decidido: no se traducen datos estructurados). Si quieres versiones en inglés, habría que añadirlas al maestro.
+- En inglés, el **cargo** ahora se traduce (con validación; si el modelo lo infla, vuelve al del maestro). La titulación y los nombres de empresa/centro se quedan como en el maestro. Los CV ya generados en inglés conservan el cargo en español: regenéralos.
 - Las traducciones solo se validan por hechos (tecnologías, cifras, entidades, términos de la oferta); la fidelidad de estilo no se mide. «Pair programming» por «desarrollo en pareja» pasó: revisa el diff.
 - Nombres propios nuevos en una traducción solo generan aviso (en inglés los títulos van en mayúsculas); en el mismo idioma son error.
 - **Adzuna**: falta que pongas `ADZUNA_APP_ID` y `ADZUNA_APP_KEY` en `.env`. Después se verificará con una petición real y se implementará (`sources/adzuna.py`, con fixture).

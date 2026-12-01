@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from jobhunter.cv.tailor import JobInfo, offer_lang
 from jobhunter.db.base import utcnow
 from jobhunter.db.models import (
     Application,
@@ -148,6 +149,7 @@ class JobDetail:
     requirements: dict[str, Any] | None
     analysis_meta: dict[str, Any] | None
     breakdown: dict[str, Any] | None
+    offer_language: str = "es"
     documents: list[DocInfo] = field(default_factory=list)
 
     def latest(self, kind: str) -> DocInfo | None:
@@ -261,6 +263,7 @@ def job_detail(sf: sessionmaker[Session], job_id: int) -> JobDetail:
             req.model_dump() if req is not None else None,
             dict(j.analysis_meta) if j.analysis_meta else None,
             dict(j.score_breakdown) if j.score_breakdown else None,
+            offer_lang(JobInfo(j.id, j.title, j.company, j.description_text or "", req)),
             docs,
         )  # fmt: skip
 
