@@ -572,3 +572,40 @@ def test_discover_results_dialog_selects_hit(qtbot) -> None:
     empty = DiscoverResultsDialog("Nada", ProbeReport(tried=9))
     qtbot.addWidget(empty)
     assert not empty.b_add.isEnabled() and "9 pruebas" in empty.info.text()
+
+
+def test_settings_weights_tab(ui_env, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    be = ui_env.backend
+    state = {"learned": None, "likes": 12, "dislikes": 8}
+    base = {"skills": 0.35, "embedding": 0.2, "seniority": 0.25, "location": 0.1,
+            "language": 0.05, "salary": 0.05}  # fmt: skip
+
+    def info():
+        return {"base": base, "learned": state["learned"], "enabled": True, "likes": state["likes"],
+                "dislikes": state["dislikes"], "min_ratings": 10, "min_per_class": 3}  # fmt: skip
+
+    def train(progress=None):
+        w = {**base, "location": 0.3, "skills": 0.15}
+        state["learned"] = SimpleNamespace(weights=w, n=20, accuracy=0.8,
+                                           trained_at="2026-12-01T10:00:00")  # fmt: skip
+        return state["learned"]
+
+    def reset(progress=None):
+        state["learned"] = None
+        return True
+
+    monkeypatch.setattr(be, "weights_info", info)
+    monkeypatch.setattr(be, "train_weights", train)
+    monkeypatch.setattr(be, "reset_weights", reset)
+    v = SettingsView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.refresh_weights()
+    assert v.weights.rowCount() == 6 and v.weights.item(0, 2).text() == "—"
+    assert v.b_train.isEnabled() and not v.b_reset.isEnabled()
+    v.b_train.click()
+    ui_env.qtbot.waitUntil(lambda: v.weights.item(3, 2).text() == "0.300", timeout=5000)
+    assert v.weights.item(3, 3).text() == "+0.200" and v.b_reset.isEnabled()
+    v.b_reset.click()
+    ui_env.qtbot.waitUntil(lambda: v.weights.item(3, 2).text() == "—", timeout=5000)

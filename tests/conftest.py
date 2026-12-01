@@ -9,6 +9,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def _no_learned_weights(monkeypatch):
+    """Los tests no leen el data/learned_weights.json real del usuario."""
+    monkeypatch.setattr("jobhunter.services.ranking._learned_matching", lambda m: m)
+
+
 @pytest.fixture
 def config_dir(tmp_path: Path) -> Path:
     """Carpeta config/ temporal con copias de los *.example.* del repo."""

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from jobhunter.config import AppConfig, Paths, load_app_config
 from jobhunter.llm.base import LLMClient
 from jobhunter.services import digest as digest_service
-from jobhunter.services import documents, jobs, settings, tracking, workflow
+from jobhunter.services import documents, jobs, learning, settings, tracking, workflow
 from jobhunter.services.ranking import rate_job
 
 Progress = Callable[[str], None]
@@ -223,6 +223,30 @@ class Backend:
             progress("Puntuando…")
         workflow.rerank(self.sf, self.app_cfg, embedder=None)
         return res
+
+    # ------------------------------------------------------------------ pesos del ranking
+    def weights_info(self) -> dict[str, Any]:
+        """Pesos de la config, aprendidos (si hay) y valoraciones utilizables."""
+        likes, dislikes = learning.rating_counts(self.sf)
+        return {
+            "base": self.app_cfg.matching.weights.model_dump(),
+            "learned": learning.load_learned_weights(),
+            "enabled": self.app_cfg.matching.use_learned_weights,
+            "likes": likes, "dislikes": dislikes,
+            "min_ratings": learning.MIN_RATINGS, "min_per_class": learning.MIN_PER_CLASS,
+        }  # fmt: skip
+
+    def train_weights(self, progress: Progress | None = None) -> Any:  # pesado (re-puntúa)
+        if progress:
+            progress("Entrenando con tus valoraciones…")
+        lw = learning.train_weights(self.sf, self.app_cfg)
+        workflow.rerank(self.sf, self.app_cfg, embedder=self.embedder(), progress=progress)
+        return lw
+
+    def reset_weights(self, progress: Progress | None = None) -> bool:  # pesado (re-puntúa)
+        had = learning.reset_weights()
+        workflow.rerank(self.sf, self.app_cfg, embedder=self.embedder(), progress=progress)
+        return had
 
     # ------------------------------------------------------------------ ajustes
     def run_doctor(self, progress: Progress | None = None) -> list[Any]:  # pesado

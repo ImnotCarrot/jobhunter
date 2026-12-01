@@ -27,7 +27,7 @@ jobhunter/
 │   ├── cv/                  # import, schema, facts, tailor, validate, render, templates/
 │   ├── letter/              # generate, validate, render
 │   ├── services/            # lógica compartida por CLI y UI (jobs, ranking, cv_tailor, letter,
-│   │                        #   tracking, settings, workflow, documents)
+│   │                        #   tracking, settings, workflow, documents, mail_alerts, digest, companies, learning)
 │   └── ui/                  # PySide6: app, main_window, worker, backend, views/, widgets/, style.qss
 ├── scripts/                 # run.ps1, schedule.ps1, setup.ps1
 ├── tests/ (con fixtures/)
