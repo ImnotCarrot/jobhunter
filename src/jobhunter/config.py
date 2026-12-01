@@ -242,6 +242,11 @@ class LetterConfig(_Strict):
         return self
 
 
+class TrackingConfig(_Strict):
+    # Candidatura `applied` sin cambios durante N días → aviso en la interfaz.
+    stale_applied_days: int = Field(10, ge=1, le=120)
+
+
 class AppConfig(_Strict):
     allow_cloud_llm: bool = False
     llm: LLMConfig = Field(default_factory=LLMConfig)
@@ -249,6 +254,7 @@ class AppConfig(_Strict):
     matching: MatchingConfig = Field(default_factory=MatchingConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
     letter: LetterConfig = Field(default_factory=LetterConfig)
+    tracking: TrackingConfig = Field(default_factory=TrackingConfig)
 
     @model_validator(mode="after")
     def _local_llm_only(self) -> AppConfig:

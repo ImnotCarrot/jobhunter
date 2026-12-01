@@ -171,8 +171,17 @@ class Application(Base):
     notes: Mapped[str | None] = mapped_column(Text)
     applied_at: Mapped[datetime | None] = mapped_column(DT)
     updated_at: Mapped[datetime] = mapped_column(DT, default=utcnow, onupdate=utcnow)
+    # Fase 7: versiones de CV y carta congeladas al marcar la candidatura como `applied`.
+    sent_cv_document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL")
+    )
+    sent_letter_document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL")
+    )
 
     job: Mapped[Job] = relationship(back_populates="application")
+    sent_cv: Mapped[Document | None] = relationship(foreign_keys=[sent_cv_document_id])
+    sent_letter: Mapped[Document | None] = relationship(foreign_keys=[sent_letter_document_id])
 
 
 class Document(Base):
