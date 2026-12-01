@@ -335,3 +335,10 @@ PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor local ni puertos, 
 - **Credenciales** en `.env` (`JOBHUNTER_IMAP_USER`, `JOBHUNTER_IMAP_PASSWORD`, `SecretStr`; contraseña de aplicación). **Privacidad**: los logs solo llevan contadores; los errores IMAP se reescriben sin el texto del servidor (podría incluir el usuario).
 - **Integración**: `jobs import-mail` (CLI, ignora `enabled`), «Importar alertas del correo» en Fuentes y paso previo de `search_now` si `mail_alerts.enabled` (un fallo del buzón es una nota, no aborta la búsqueda).
 
+## 2026-12-01 · Fase 8.2 (resumen diario)
+
+- **`QSystemTrayIcon.showMessage`** en vez de toast de WinRT: usa el sistema de notificaciones de Windows 11 sin dependencias nuevas (un toast «de verdad» desde Python exigiría `winrt`/`win11toast` y registrar un AUMID). Contrapartida: el aviso lleva el icono de la bandeja y, una vez cerrado el proceso, ya no se puede pulsar desde el Centro de notificaciones.
+- **Dos vías**: con la app abierta, un `QTimer` (cada minuto) lanza el resumen a `notifications.time`; sin ella, `scripts/digest.ps1 -Install` crea una tarea diaria (solo con sesión iniciada) que ejecuta `python -m jobhunter.ui --digest`: bandeja + aviso y salida a los 30 s, salvo que pulses el aviso (abre la app en la mejor oferta nueva).
+- **Una vez al día**: `digest/last` en `data/ui.ini` (compartido por ambas vías). Sin novedades no se avisa (salvo «Mostrar resumen ahora»). Contenido: nuevas relevantes desde el último resumen (máx. 3 días atrás, por defecto 24 h) por puntuación + candidaturas sin novedades; calculado por `services/digest.py` (sin red ni LLM).
+- Desactivado por defecto (`notifications.daily_digest: false`). `jobs digest` lo imprime en consola.
+

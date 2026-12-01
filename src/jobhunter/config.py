@@ -258,6 +258,24 @@ class TrackingConfig(_Strict):
     stale_applied_days: int = Field(10, ge=1, le=120)
 
 
+class NotificationsConfig(_Strict):
+    """Resumen diario con una notificación de escritorio (bandeja del sistema de Windows)."""
+
+    daily_digest: bool = False
+    time: str = "09:00"  # HH:MM local
+
+    @field_validator("time")
+    @classmethod
+    def _hhmm(cls, v: str) -> str:
+        try:
+            h, m = v.split(":")
+            if not (0 <= int(h) <= 23 and 0 <= int(m) <= 59 and len(m) == 2):
+                raise ValueError
+        except ValueError:
+            raise ValueError("time debe tener el formato HH:MM (p. ej. 09:00)") from None
+        return f"{int(h):02d}:{m}"
+
+
 class MailAlertsConfig(_Strict):
     """Lectura (solo lectura) de mis propias alertas de empleo por IMAP."""
 
@@ -282,6 +300,7 @@ class AppConfig(_Strict):
     letter: LetterConfig = Field(default_factory=LetterConfig)
     tracking: TrackingConfig = Field(default_factory=TrackingConfig)
     mail_alerts: MailAlertsConfig = Field(default_factory=MailAlertsConfig)
+    notifications: NotificationsConfig = Field(default_factory=NotificationsConfig)
 
     @model_validator(mode="after")
     def _local_llm_only(self) -> AppConfig:

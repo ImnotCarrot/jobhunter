@@ -6,7 +6,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -93,6 +93,34 @@ def build_context(paths: Paths, app_cfg=None, *, sf=None) -> AppContext:  # noqa
     return ctx
 
 
+DIGEST_LINGER_MS = 30_000
+
+
+def run_digest_only(app: QApplication, ctx: AppContext) -> int:
+    """`--digest` (tarea programada): muestra el aviso desde la bandeja y se cierra.
+
+    Si pulsas el aviso se abre la ventana y la app sigue; si no, termina a los 30 s.
+    """
+    from jobhunter.ui.notifier import Notifier
+
+    app.setQuitOnLastWindowClosed(False)
+    window = MainWindow(ctx)
+
+    def open_job(job_id: int | None) -> None:
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        if job_id is not None:
+            window.show_job(job_id)
+        app.setQuitOnLastWindowClosed(True)
+
+    notifier = Notifier(ctx, open_job=open_job)
+    if not notifier.start():  # desactivado en la config o sin bandeja
+        return 0
+    QTimer.singleShot(DIGEST_LINGER_MS, lambda: None if window.isVisible() else app.quit())
+    return app.exec()
+
+
 def main(argv: list[str] | None = None) -> int:
     # Debe llamarse antes de crear la QApplication.
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
@@ -114,7 +142,20 @@ def main(argv: list[str] | None = None) -> int:
     if not ensure_database(paths):
         return 1
     ctx = build_context(paths, app_cfg)
+    if "--digest" in (argv if argv is not None else sys.argv)[1:]:
+        return run_digest_only(app, ctx)
     window = MainWindow(ctx)
     window.show()
+    from jobhunter.ui.notifier import Notifier
+
+    def open_job(job_id: int | None) -> None:
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        if job_id is not None:
+            window.show_job(job_id)
+
+    window.notifier = Notifier(ctx, open_job=open_job, parent=window)
+    window.notifier.start()
     log.info("ui started")
     return app.exec()

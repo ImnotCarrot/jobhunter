@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from jobhunter.config import AppConfig, Paths, load_app_config
 from jobhunter.llm.base import LLMClient
+from jobhunter.services import digest as digest_service
 from jobhunter.services import documents, jobs, settings, tracking, workflow
 from jobhunter.services.ranking import rate_job
 
@@ -89,6 +90,9 @@ class Backend:
 
     def applications(self, states: list[str] | None = None) -> list[tracking.ApplicationRow]:
         return tracking.list_applications(self.sf, stale_days=self.stale_days, states=states)
+
+    def digest(self, since: datetime | None = None) -> digest_service.Digest:
+        return digest_service.build_digest(self.sf, since, stale_days=self.stale_days)
 
     # ------------------------------------------------------------------ documentos (pesado)
     def tailor_cv(self, job_id: int, *, mode: str | None, lang: str | None, instructions: str,

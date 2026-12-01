@@ -81,3 +81,10 @@ mail_alerts:
   lookback_days: 14
   max_messages: 100
   # extra_link_patterns: ['tecnoempleo\.com/.*-rf-']   # regex de enlaces de oferta de otras webs
+
+notifications:
+  # Resumen diario: notificación de escritorio con las ofertas nuevas y la mejor puntuada.
+  # Con la app abierta salta a esta hora; sin ella, `scripts\digest.ps1 -Install` programa
+  # una tarea diaria que muestra el aviso y se cierra.
+  daily_digest: false
+  time: "09:00"
