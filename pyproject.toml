@@ -6,7 +6,6 @@ readme = "LEEME.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",
-    "fastapi>=0.165.0",
     "httpx>=0.29.0",
     "jinja2>=3.1.6",
     "ollama>=0.6.3",
@@ -14,13 +13,14 @@ dependencies = [
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
     "pymupdf>=2.2",
+    "pyside6-essentials>=6.12.1",
+    "pyside6-pdf>=6.12.1.140",
     "pyyaml>=6.0.4",
     "rapidfuzz>=3.14.6",
     "ruamel-yaml>=0.19.1",
     "sqlalchemy>=2.1.9",
     "structlog>=26.1.0",
     "typer>=0.29.3",
-    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
@@ -66,6 +66,7 @@ addopts = "-q"
 dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-qt>=4.5.0",
     "respx>=0.23.1",
     "ruff>=0.17.6",
 ]
