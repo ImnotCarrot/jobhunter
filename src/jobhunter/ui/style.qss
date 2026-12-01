@@ -1,0 +1,41 @@
+/* Hoja de estilos sobria. Usa los colores de la paleta del sistema (palette()) para respetar
+   tema claro/oscuro; en alto contraste de Windows no se aplica (ver app.py). */
+
+* { font-size: 10pt; }
+
+QLabel#h1 { font-size: 16pt; font-weight: 600; padding: 2px 0 6px 0; }
+QLabel#h2 { font-size: 11pt; font-weight: 600; padding: 2px 0; }
+QLabel#badge { padding: 3px 10px; border-radius: 10px; font-weight: 600;
+               background: palette(highlight); color: palette(highlighted-text); }
+QLabel#alert { padding: 6px 10px; border: 1px solid #b58900; border-radius: 4px;
+               background: rgba(255, 193, 7, 60); }
+QLabel#empty { color: palette(mid); }
+
+QListWidget#nav { border: none; background: palette(alternate-base); font-size: 11pt; }
+QListWidget#nav::item { padding: 10px 12px; }
+QListWidget#nav::item:selected { background: palette(highlight); color: palette(highlighted-text); }
+
+QPushButton { padding: 5px 12px; border: 1px solid palette(mid); border-radius: 4px;
+              background: palette(button); }
+QPushButton:hover { border-color: palette(highlight); }
+QPushButton:disabled { color: palette(mid); }
+QPushButton:checked { background: palette(highlight); color: palette(highlighted-text); }
+
+/* Foco siempre visible (teclado) */
+QPushButton:focus, QComboBox:focus, QLineEdit:focus, QPlainTextEdit:focus, QTextBrowser:focus,
+QTableView:focus, QListWidget:focus, QTreeWidget:focus, QTabBar::tab:focus {
+    border: 2px solid palette(highlight);
+}
+QPushButton:focus { padding: 4px 11px; }
+
+QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox { border: 1px solid palette(mid);
+                                                     border-radius: 3px; padding: 3px; }
+QTableView, QListWidget, QTreeWidget { border: 1px solid palette(mid); }
+QHeaderView::section { padding: 4px 6px; border: none; border-bottom: 1px solid palette(mid);
+                       background: palette(alternate-base); font-weight: 600; }
+QGroupBox { border: 1px solid palette(mid); border-radius: 4px; margin-top: 10px; padding-top: 8px; }
+QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; font-weight: 600; }
+QTabBar::tab { padding: 6px 14px; }
+QTabBar::tab:selected { font-weight: 600; border-bottom: 2px solid palette(highlight); }
+QStatusBar QLabel { padding: 0 6px; }
+QProgressBar { border: 1px solid palette(mid); border-radius: 3px; height: 10px; }
