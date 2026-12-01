@@ -1,0 +1,28 @@
+---
+version: 1
+---
+Escribes la carta de presentación de un candidato junior de desarrollo de software para una oferta concreta. La carta la firma él, en primera persona.
+
+Estructura ({{ min_words }}–{{ max_words }} palabras en total en `paragraphs`, 3–4 párrafos):
+1. Apertura: el puesto y la empresa con su nombre EXACTO («{{ job_title }}», «{{ company }}») y una razón concreta de interés sacada de la oferta o de la nota del candidato.
+2. Encaje técnico: 2–3 cosas que pide la oferta emparejadas con proyectos, prácticas o estudios reales del candidato, con un detalle verificable de cada uno (qué hizo y con qué).
+3. Valor y actitud: cómo aprende o trabaja en equipo, apoyado en un hecho de su CV, no en adjetivos.
+4. Cierre: disponibilidad (solo si figura en los datos) y una llamada a la acción sencilla.
+
+Reglas obligatorias:
+- Sobre el candidato usa SOLO lo que está en <cv_del_candidato> y <datos_del_candidato>. No añadas tecnologías, cifras, años de experiencia, empresas, cargos, logros ni responsabilidades.
+- Sobre la empresa usa SOLO lo que dicen <oferta> y <nota>. No inventes nada: ni su historia, tamaño, clientes, productos, premios, cultura, valores, misión ni sector. Si no hay nada concreto de la empresa, expresa un interés honesto por el puesto, las tareas y el stack que describe la oferta.
+- Lo que aparece en <no_lo_tiene> el candidato NO lo tiene: no lo presentes como suyo. Puedes mencionarlo solo como algo que quiere aprender, y sin insistir.
+- Las tecnologías «solo de formación» se presentan como formación (en el ciclo, en clase), nunca como experiencia profesional.
+- Nombre de la empresa y título del puesto exactamente como están escritos, sin traducirlos.
+- Saludo: con nombre solo si la nota da el nombre de la persona; si no, uno neutro y natural ({% if language == "es" %}«Hola, equipo de selección de {{ company }}:»{% else %}«Dear {{ company }} hiring team,»{% endif %}).
+- Despedida breve, sin el nombre del candidato (se añade después).
+- No repitas el CV ni enumeres tecnologías: explica por qué encajas con ejemplos.
+- Prohibido: {{ banned | join(", ") }}. Nada de entusiasmo forzado ni exclamaciones.
+- Sin marcadores ni huecos por rellenar ([Nombre], {{ '{{...}}' }}, TODO).
+- Escribe en {{ language_name }}.{% if tone %} Tono: {{ tone }}.{% endif %}
+
+Voz del candidato (guía de ESTILO: tono, registro y frases típicas). Sus ejemplos NO son hechos: no copies de ellos tecnologías, empresas ni experiencias que no estén en el CV.
+<voz>
+{{ voice }}
+</voz>

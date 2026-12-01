@@ -202,12 +202,51 @@ class OutputConfig(_Strict):
     cv_rewrite_temperature: float = Field(0.3, ge=0, le=1.5)
 
 
+DEFAULT_BANNED_PHRASES = [
+    # español (el validador pliega acentos y acepta -o/-a)
+    "apasionado", "apasionada", "dinámico", "dinámica", "proactivo", "proactiva",
+    "persona idónea", "candidato ideal", "candidata ideal", "equipo joven y dinámico",
+    "empresa líder en el sector", "líder del sector", "líder en su sector",
+    "orientado a resultados", "orientada a resultados", "fuera de la caja", "sinergias",
+    "siguiente nivel", "por la presente", "estimados señores", "quedo a su entera disposición",
+    "me pongo en contacto con vosotros porque he visto", "cultura innovadora",
+    # inglés
+    "passionate", "dynamic", "proactive", "self-starter", "go-getter", "team player",
+    "perfect fit", "ideal candidate", "think outside the box", "synergy", "next level",
+    "results-driven", "to whom it may concern", "dear sir or madam", "industry leader",
+    "innovative culture",
+]
+
+
+class LetterConfig(_Strict):
+    # Longitud del cuerpo de la carta (palabras, sin saludo ni despedida).
+    min_words: int = Field(200, ge=50, le=600)
+    max_words: int = Field(300, ge=80, le=800)
+    temperature_draft: float = Field(0.6, ge=0, le=1.5)
+    temperature_critique: float = Field(0.2, ge=0, le=1.5)
+    temperature_revise: float = Field(0.5, ge=0, le=1.5)
+    # Clichés prohibidos; se suman las frases entre comillas de «Cosas que nunca diría»
+    # de config/voice.md.
+    banned_phrases: list[str] = Field(default_factory=lambda: list(DEFAULT_BANNED_PHRASES))
+    # Frase que habla de la empresa con más de N palabras de contenido sin respaldo en la
+    # oferta, la nota o el CV = afirmación inventada sobre la empresa.
+    company_claim_max_novel: int = Field(2, ge=0, le=10)
+    default_tone: str = ""  # vacío = el de config/voice.md
+
+    @model_validator(mode="after")
+    def _min_below_max(self) -> LetterConfig:
+        if self.min_words >= self.max_words:
+            raise ValueError("letter.min_words debe ser menor que letter.max_words")
+        return self
+
+
 class AppConfig(_Strict):
     allow_cloud_llm: bool = False
     llm: LLMConfig = Field(default_factory=LLMConfig)
     collection: CollectionConfig = Field(default_factory=CollectionConfig)
     matching: MatchingConfig = Field(default_factory=MatchingConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
+    letter: LetterConfig = Field(default_factory=LetterConfig)
 
     @model_validator(mode="after")
     def _local_llm_only(self) -> AppConfig:
@@ -249,6 +288,8 @@ class Candidate(_Strict):
     location: str = ""
     links: Links = Field(default_factory=Links)
     languages: list[LanguageLevel] = Field(default_factory=list)
+    # Disponibilidad que puede citar la carta (p. ej. "inmediata, jornada completa").
+    availability: str = ""
 
 
 class Locations(_Strict):

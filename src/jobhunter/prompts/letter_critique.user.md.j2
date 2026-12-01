@@ -1,0 +1,31 @@
+---
+version: 1
+---
+<oferta>
+{{ offer }}
+</oferta>
+
+<nota>
+{{ note or "(sin nota)" }}
+</nota>
+
+<cv_del_candidato>
+{{ cv }}
+</cv_del_candidato>
+{% if missing %}
+
+<no_lo_tiene>
+{{ missing }}
+</no_lo_tiene>
+{% endif %}
+
+<borrador>
+{{ draft }}
+</borrador>
+{% if validator %}
+
+El verificador automático ya ha encontrado estos problemas (inclúyelos):
+{{ validator }}
+{% endif %}
+
+Devuelve la lista `issues`.

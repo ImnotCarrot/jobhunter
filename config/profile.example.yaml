@@ -11,6 +11,7 @@ candidate:
   languages:
     - { lang: es, level: native }
     - { lang: en, level: B2 }   # ajusta a la realidad
+  availability: ""          # opcional; la carta puede citarla (p. ej. "inmediata, jornada completa")
 
 search:
   roles_include:            # palabras que deben aparecer en el título

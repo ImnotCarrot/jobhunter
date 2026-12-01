@@ -1,0 +1,26 @@
+---
+version: 1
+---
+<oferta>
+{{ offer }}
+</oferta>
+
+<nota>
+{{ note or "(sin nota)" }}
+</nota>
+
+<cv_del_candidato>
+{{ cv }}
+</cv_del_candidato>
+
+<datos_del_candidato>
+{{ candidate }}
+</datos_del_candidato>
+{% if missing %}
+
+<no_lo_tiene>
+{{ missing }}
+</no_lo_tiene>
+{% endif %}
+
+Escribe la carta: `greeting`, `paragraphs` (3–4 párrafos, {{ min_words }}–{{ max_words }} palabras en total) y `sign_off`.

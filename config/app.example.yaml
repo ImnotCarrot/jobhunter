@@ -52,3 +52,14 @@ output:
   cv_bullet_max_chars: 220    # límites del validador anti-invención
   cv_summary_max_chars: 450
   cv_rewrite_temperature: 0.3 # reformular/traducir resumen y bullets
+
+letter:
+  min_words: 200              # longitud del cuerpo (sin saludo ni despedida)
+  max_words: 300
+  temperature_draft: 0.6      # borrador
+  temperature_critique: 0.2   # autocrítica
+  temperature_revise: 0.5     # revisión final
+  company_claim_max_novel: 2  # frase sobre la empresa con más palabras sin respaldo = inventada
+  default_tone: ""            # vacío = el de config/voice.md (o --tone)
+  # banned_phrases: [...]     # sustituye la lista por defecto de clichés (ver config.py);
+  #                           # las frases entre comillas de «Cosas que nunca diría» de voice.md se suman siempre
