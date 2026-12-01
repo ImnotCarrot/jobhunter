@@ -47,11 +47,12 @@ class DocumentsView(QWidget):
         self._cur_path: str | None = None
         self._letter_orig = ""
 
-        lay = QVBoxLayout(self)
+        body = QWidget()
+        lay = QVBoxLayout(body)
         lay.setContentsMargins(20, 14, 20, 14)
         lay.setSpacing(10)
         self.title = heading("Documentos")
-        self.subtitle = QLabel("Elige una oferta en la Bandeja y pulsa Intro.")
+        self.subtitle = QLabel("Elige una oferta de la lista o genera un CV desde la ficha de la oferta.")
         self.subtitle.setObjectName("muted")
         lay.addWidget(self.title)
         lay.addWidget(self.subtitle)
@@ -119,8 +120,61 @@ class DocumentsView(QWidget):
         bar2.addWidget(self.b_ready)
         lay.addLayout(bar2)
 
-        ctx.bus.documentsChanged.connect(lambda jid: jid == self.job_id and self.load(jid))
+        # lista lateral de ofertas con documentos generados
+        side = QWidget()
+        sv = QVBoxLayout(side)
+        sv.setContentsMargins(20, 14, 0, 14)
+        sv.addWidget(heading("Generados"))
+        self.job_list = QListWidget()
+        self.job_list.setAccessibleName("Ofertas con documentos generados")
+        self.job_list.currentItemChanged.connect(self._pick_job)
+        sv.addWidget(self.job_list, 1)
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        hsplit = QSplitter(Qt.Orientation.Horizontal)
+        hsplit.addWidget(side)
+        hsplit.addWidget(body)
+        hsplit.setSizes([280, 900])
+        hsplit.setStretchFactor(1, 1)
+        outer.addWidget(hsplit)
+
+        def on_changed(jid: int) -> None:
+            self.refresh_list()
+            if jid == self.job_id:
+                self.load(jid)
+
+        ctx.bus.documentsChanged.connect(on_changed)
         self._enable(False)
+        self.refresh_list()
+
+    def refresh_list(self) -> None:
+        """Rellena la lista lateral y selecciona la oferta actual (o la más reciente)."""
+        jobs = self.ctx.backend.documented_jobs()
+        self.job_list.blockSignals(True)
+        self.job_list.clear()
+        current = None
+        for jid, label, has_cv, has_letter in jobs:
+            tags = " · ".join(t for t, ok in (("CV", has_cv), ("Carta", has_letter)) if ok)
+            it = QListWidgetItem(f"#{jid}  {label}\n{tags}")
+            it.setData(Qt.ItemDataRole.UserRole, jid)
+            self.job_list.addItem(it)
+            if jid == self.job_id:
+                current = it
+        if current is not None:
+            self.job_list.setCurrentItem(current)
+        self.job_list.blockSignals(False)
+        if self.job_id is None and jobs:
+            self.job_list.setCurrentRow(0)  # dispara _pick_job -> carga la más reciente
+
+    def _pick_job(self, cur: QListWidgetItem | None, prev: QListWidgetItem | None) -> None:
+        if cur is not None:
+            jid = cur.data(Qt.ItemDataRole.UserRole)
+            if jid != self.job_id:
+                self.load(jid)
+
+    def showEvent(self, event: Any) -> None:  # noqa: N802
+        super().showEvent(event)
+        self.refresh_list()
 
     # ------------------------------------------------------------------ construcción
     def _report_tab(self, lst: ViolationList) -> QWidget:
