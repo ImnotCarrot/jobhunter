@@ -703,6 +703,23 @@ def jobs_add(
     console.print(f"  perfil: {escape(res.relevance_reason)}")
 
 
+@jobs_app.command("digest")
+def jobs_digest(
+    since: str = typer.Option("24h", "--since", help="Ventana de «nuevas» (p. ej. 24h, 3d)."),
+) -> None:
+    """Muestra el resumen diario en la consola (el aviso de escritorio lo da la app)."""
+    from rich.markup import escape
+
+    from jobhunter.services.digest import build_digest
+    from jobhunter.services.jobs import new_since
+
+    app_cfg = _load_app_or_exit()
+    d = build_digest(_db_or_exit(), new_since(since),
+                     stale_days=app_cfg.tracking.stale_applied_days)  # fmt: skip
+    console.print(f"[bold]{escape(d.title)}[/]")
+    console.print(escape(d.message))
+
+
 @jobs_app.command("import-mail")
 def jobs_import_mail() -> None:
     """Importa mis alertas de empleo del buzón (IMAP, solo lectura) a la fuente Manual."""

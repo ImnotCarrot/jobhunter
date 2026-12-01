@@ -10,7 +10,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 5 — Adaptación del CV + validador + PDF (2026-12-01)
 - [x] Fase 6 — Cover letter (2026-12-01; pendiente tu feedback sobre 3 cartas)
 - [x] Fase 7 — Interfaz de escritorio (PySide6) y seguimiento (2026-12-01)
-- [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones — en curso: [x] 8.1 alertas IMAP · [ ] 8.2 resumen diario · [ ] 8.3 fuentes/discover · [ ] 8.4 pesos aprendidos
+- [ ] Fase 8 — (Opcional) más fuentes, alertas por email, notificaciones — en curso: [x] 8.1 alertas IMAP · [x] 8.2 resumen diario · [ ] 8.3 fuentes/discover · [ ] 8.4 pesos aprendidos
 - [ ] Fase 9 — (Opcional) autocandidatura asistida
 
 ## Fase 0 — qué hay
@@ -202,4 +202,8 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 - `mail_alerts` en `config/app.yaml` (desactivado por defecto) + `JOBHUNTER_IMAP_USER/PASSWORD` en `.env`. `sources/mail_alerts.py` (IMAP solo lectura + parseo de LinkedIn/InfoJobs/patrones propios), `services/mail_alerts.py`, `Collector.add_manual_batch`.
 - CLI: `.\scripts\jh.ps1 jobs import-mail`. UI: botón «Importar alertas del correo» y «Buscar ahora» (si está activado) en *Fuentes y ejecuciones*.
 - 10 tests nuevos con IMAP simulado (solo lectura, idempotencia, sin datos personales en errores/logs). No probado contra un buzón real (hace falta tu contraseña de aplicación); los HTML de ejemplo son sintéticos, así que el parseo real de LinkedIn/InfoJobs puede necesitar ajustes con un correo tuyo.
+
+## Fase 8.2 — resumen diario (2026-12-01)
+- `notifications: {daily_digest, time}` en `config/app.yaml` (desactivado por defecto), `services/digest.py`, `ui/notifier.py` (bandeja + `QTimer`), `python -m jobhunter.ui --digest`, `scripts/digest.ps1 -Install|-Now|-Status|-Remove`, `jobs digest`.
+- 7 tests (servicio con BD en memoria, regla «toca avisar», bandeja con `showMessage` sustituido). Comprobado el resumen contra la BD real (`jobs digest`); **el aviso visual no se ha visto en tu escritorio** (activa `daily_digest` y ejecuta `.\scripts\digest.ps1 -Now`).
 
