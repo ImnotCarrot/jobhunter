@@ -1,0 +1,33 @@
+---
+version: 1
+---
+<oferta>
+{{ offer }}
+</oferta>
+
+<nota>
+{{ note or "(sin nota)" }}
+</nota>
+
+<cv_del_candidato>
+{{ cv }}
+</cv_del_candidato>
+
+<datos_del_candidato>
+{{ candidate }}
+</datos_del_candidato>
+{% if missing %}
+
+<no_lo_tiene>
+{{ missing }}
+</no_lo_tiene>
+{% endif %}
+
+<carta>
+{{ draft }}
+</carta>
+
+Problemas que debes corregir:
+{{ issues or "- (ninguno señalado: revisa solo longitud, nombres exactos y que todo tenga respaldo)" }}
+
+Devuelve la carta corregida completa: `greeting`, `paragraphs` y `sign_off`.

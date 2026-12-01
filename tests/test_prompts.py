@@ -58,3 +58,12 @@ def test_bundled_prompts_have_versions() -> None:
     for name in names:
         _, version = load_prompt(name)
         assert version
+
+
+def test_letter_prompts_are_versioned() -> None:
+    from jobhunter.letter.generate import prompt_versions
+
+    names = set(available_prompts())
+    for task in ("letter_draft", "letter_critique", "letter_revise"):
+        assert {f"{task}.system", f"{task}.user"} <= names
+    assert prompt_versions().count("@") == 3
