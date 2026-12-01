@@ -976,6 +976,10 @@ def sources_discover(
     slug: Annotated[
         list[str] | None, typer.Option("--slug", help="Probar solo estos slugs.")
     ] = None,
+    site: Annotated[
+        str | None,
+        typer.Option("--site", help="Web de la empresa: se buscan enlaces a su ATS (robots.txt)."),
+    ] = None,
 ) -> None:
     """Prueba variantes de slug en cada ATS y muestra cuáles devuelven ofertas."""
     from datetime import date
@@ -998,7 +1002,7 @@ def sources_discover(
     n_ats = len(atss or ATS_SOURCES)
     console.print(f"Probando {len(slugs)} slug(s) × {n_ats} ATS: {', '.join(slugs)}")
     with build_http_client(app_cfg.collection) as http, console.status("…") as st:
-        rep = discover(http, company, ats=atss, slugs=slugs, progress=st.update)
+        rep = discover(http, company, ats=atss, slugs=slugs, site=site, progress=st.update)
     if not rep.hits:
         console.print(
             f"[yellow]Sin resultados[/] para «{escape(company)}» en {rep.tried} pruebas. "
@@ -1007,6 +1011,7 @@ def sources_discover(
     today = date.today().isoformat()
     for h in rep.hits:
         who = f" · la API dice «{escape(h.api_company_name)}»" if h.api_company_name else ""
+        who += f" · vía {h.via}"
         more = "" if h.complete else "+"
         console.print(
             f"[green]✓[/] [bold]{h.ats}[/] slug [bold]{h.slug}[/]: {h.count}{more} ofertas "
@@ -1023,8 +1028,40 @@ def sources_discover(
     if rep.hits:
         console.print(
             "\nComprueba que las ofertas son de esa empresa y copia la línea a "
-            "config/companies.yaml. No se ha escrito nada."
+            "config/companies.yaml (o usa: sources add \"<empresa>\" <ats> <slug>). "
+            "No se ha escrito nada."
         )
+
+
+@sources_app.command("add")
+def sources_add(
+    company: str = typer.Argument(..., help="Nombre de la empresa."),
+    ats: str = typer.Argument(..., help="ATS (greenhouse, lever, ashby…)."),
+    slug: str = typer.Argument(..., help="Slug verificado con `sources discover`."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="No pedir confirmación."),
+) -> None:
+    """Añade una empresa a config/companies.yaml tras comprobar que su ATS responde."""
+    from rich.markup import escape
+
+    from jobhunter.config import ConfigError
+    from jobhunter.services.companies import add_company, discover_company
+
+    app_cfg = _load_app_or_exit()
+    rep = discover_company(app_cfg, company, ats=[ats], slugs=[slug])
+    hit = next((h for h in rep.hits if h.ats == ats and h.slug == slug), None)
+    if hit is None:
+        console.print(f"[red]✗[/] {ats}/{slug} no devuelve ofertas: no se añade.")
+        raise typer.Exit(1)
+    sample = escape("; ".join(hit.sample_titles))
+    console.print(f"{ats}/{slug}: {hit.count} ofertas, p. ej. {sample}")
+    if not yes and not typer.confirm(f"¿Añadir «{company}» a config/companies.yaml?"):
+        raise typer.Exit(0)
+    try:
+        add_company(company, ats, slug)
+    except ConfigError as exc:
+        console.print(f"[red]✗[/] {escape(str(exc))}")
+        raise typer.Exit(1) from None
+    console.print("[green]✓[/] Añadida. Se usará en el próximo `jobs fetch`.")
 
 
 @config_app.command("get")

@@ -112,3 +112,102 @@ def test_discover_reports_hits_and_skips_404(http):
     assert [(h.ats, h.slug, h.count) for h in rep.hits] == [("greenhouse", "cabify", 3)]
     assert rep.hits[0].api_company_name == "Cabify"
     assert not rep.errors
+
+
+# --------------------------------------------------------------------------- Fase 8: discover
+
+
+def test_find_ats_links_in_career_page():
+    from jobhunter.sources.discover import find_ats_links
+
+    html = """
+    <a href="https://boards.greenhouse.io/acme">Jobs</a>
+    <a href="https://jobs.lever.co/acme-co?lever-source=web">Lever</a>
+    <iframe src="https://boards.greenhouse.io/embed/job_board?for=embedded"></iframe>
+    <a href="https://jobs.ashbyhq.com/Acme">Ashby</a>
+    <a href="https://acme.recruitee.com/o/dev">Rec</a><a href="https://www.recruitee.com/">no</a>
+    <a href="https://acme-es.jobs.personio.de/job/1">P</a>
+    <a href="https://careers.smartrecruiters.com/AcmeSL">SR</a>
+    <a href="https://example.com/boards.greenhouse.io">texto suelto</a>
+    """
+    assert find_ats_links(html) == [
+        ("greenhouse", "acme"), ("lever", "acme-co"), ("greenhouse", "embedded"),
+        ("ashby", "Acme"), ("recruitee", "acme"), ("personio", "acme-es"),
+        ("smartrecruiters", "AcmeSL"),
+    ]  # fmt: skip
+
+
+@respx.mock
+def test_discover_with_site_probes_linked_ats_first(http):
+    import json
+
+    gh = json.loads((FIX / "greenhouse.json").read_text(encoding="utf-8"))
+    respx.get("https://acme.example/robots.txt").mock(return_value=httpx.Response(404))
+    respx.get("https://acme.example/careers").mock(return_value=httpx.Response(
+        200, text='<a href="https://boards.greenhouse.io/acme-careers-x">Empleo</a>'))
+    respx.get(url__regex=r"https://acme\.example/.*").mock(return_value=httpx.Response(404))
+    respx.get("https://boards-api.greenhouse.io/v1/boards/acme-careers-x/jobs").mock(
+        return_value=httpx.Response(200, json=gh))
+    respx.get(url__regex=r"https://boards-api\.greenhouse\.io/.*").mock(
+        return_value=httpx.Response(404))
+    rep = discover(http, "Acme", ats=["greenhouse"], site="acme.example")
+    via = "enlace en la web de la empresa"
+    assert [(h.slug, h.via) for h in rep.hits] == [("acme-careers-x", via)]
+
+
+@respx.mock
+def test_site_respects_robots(http):
+    from jobhunter.sources.discover import links_from_site
+
+    respx.get("https://closed.example/robots.txt").mock(
+        return_value=httpx.Response(200, text="User-agent: *\nDisallow: /\n"))
+    links, notes = links_from_site(http, "https://closed.example")
+    assert links == [] and all("robots.txt" in n for n in notes) and len(notes) == 5
+
+
+def test_add_company_keeps_comments_and_rejects_duplicates(tmp_path):
+    from datetime import date
+
+    from jobhunter.config import ConfigError
+    from jobhunter.services.companies import add_company
+    from jobhunter.sources.companies import load_companies
+
+    path = tmp_path / "companies.yaml"
+    entry = '  - { name: "Cabify", ats: greenhouse, slug: "cabify", verified: "2026-11-30" }\n'
+    path.write_text("# mi lista\ncompanies:\n  # sede en Madrid\n" + entry, encoding="utf-8")
+    c = add_company("Acme S.L.", "lever", "acme", path=path, today=date(2026, 12, 1))
+    assert c.verified == "2026-12-01"
+    text = path.read_text(encoding="utf-8")
+    assert "# mi lista" in text and "# sede en Madrid" in text
+    assert [(x.name, x.ats, x.slug) for x in load_companies(path)] == [
+        ("Cabify", "greenhouse", "cabify"), ("Acme S.L.", "lever", "acme")]
+    assert path.with_suffix(".yaml.bak").is_file()
+    with pytest.raises(ConfigError, match="ya está"):
+        add_company("Acme", "lever", "ACME", path=path)
+    with pytest.raises(ConfigError, match="desconocido"):
+        add_company("X", "taleo", "x", path=path)
+
+
+def test_source_note_and_overview(monkeypatch, tmp_path):
+    from jobhunter.config import AppConfig
+    from jobhunter.db.migrate import upgrade_head
+    from jobhunter.db.session import make_engine, make_sessionmaker
+    from jobhunter.services import jobs
+    from jobhunter.sources import registry
+    from jobhunter.sources.registry import KNOWN_SOURCES, source_note
+
+    assert "pendiente de implementar" in source_note("adzuna", {})  # aún sin módulo
+    monkeypatch.setattr(registry, "_MODULES", {})  # como si ya existiera
+    assert "falta clave" in source_note("adzuna", {})
+    assert "ADZUNA_APP_ID" in source_note("adzuna", {"ADZUNA_APP_KEY": "x"})
+    assert source_note("adzuna", {"ADZUNA_APP_ID": "a", "ADZUNA_APP_KEY": "b"}) == ""
+    assert source_note("greenhouse", {}) == ""
+
+    url = f"sqlite:///{(tmp_path / 'jh.db').as_posix()}"
+    upgrade_head(url, Path(__file__).resolve().parents[1])
+    monkeypatch.setattr(jobs, "_env_values", lambda: {})
+    rows = jobs.sources_overview(make_sessionmaker(make_engine(url)),
+                                 AppConfig())  # fmt: skip
+    by_name = {r.name: r for r in rows}
+    assert set(by_name) >= KNOWN_SOURCES  # también las no activadas
+    assert not by_name["jobicy"].enabled and by_name["adzuna"].note
