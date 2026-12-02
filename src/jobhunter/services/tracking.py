@@ -107,6 +107,7 @@ class InboxFilters:
     states: list[str] | None = None  # None = todos salvo descartadas
     include_excluded: bool = False  # las que no pasan el filtro duro del ranking
     include_disliked: bool = False
+    max_age_days: int | None = None  # oculta las más antiguas de N días (sin fecha: se muestran)
     limit: int = 500
 
 
@@ -178,6 +179,9 @@ def _base_inbox_query(f: InboxFilters):  # noqa: ANN202
         q = q.where(Job.remote_type.in_([RemoteType(x) for x in f.remote]))
     if f.since is not None:
         q = q.where(Job.first_seen_at >= f.since)
+    if f.max_age_days is not None:
+        cutoff = utcnow() - timedelta(days=f.max_age_days)
+        q = q.where(or_(Job.posted_at.is_(None), Job.posted_at >= cutoff))
     if f.company.strip():
         q = q.where(func.lower(Job.company).contains(f.company.strip().lower()))
     if f.states:
