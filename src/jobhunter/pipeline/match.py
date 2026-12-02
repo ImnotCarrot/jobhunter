@@ -6,7 +6,7 @@ Orden de coste:
    `roles_exclude_title`, seniority excluida, idioma de la oferta, modalidad según el LLM.
 2. Componentes (`score_job`), cada uno 0..1 con texto legible:
    skills (must-have / nice-to-have con alias), embedding (similitud CV↔oferta, la calcula
-   quien llama), seniority, location, language, salary.
+   quien llama), seniority, location, language.
    Los componentes sin datos no cuentan: su peso se reparte entre los demás.
 3. Multiplicadores: oferta genérica/spam (LLM), tecnología de `stack_avoid` obligatoria.
 Sin análisis LLM (`req=None`) se usan reglas: tecnologías detectadas en el texto, años por
@@ -29,7 +29,7 @@ from jobhunter.pipeline.normalize import is_spain
 from jobhunter.pipeline.requirements import JobRequirements
 
 BREAKDOWN_VERSION = 1
-COMPONENTS = ("skills", "embedding", "seniority", "location", "language", "salary")
+COMPONENTS = ("skills", "embedding", "seniority", "location", "language")
 
 
 def fold(s: str) -> str:
@@ -648,22 +648,6 @@ def language_component(ctx: MatchContext, job: JobView, req: JobRequirements | N
     return Component(value, "; ".join(notes) + ".", lang or "?")
 
 
-def salary_component(ctx: MatchContext, req: JobRequirements | None) -> Component:
-    floor = ctx.search.min_salary_eur_year
-    if floor is None:
-        return Component(None, "Sin salario mínimo en tu perfil (min_salary_eur_year).")
-    if req is None or (req.salary_min is None and req.salary_max is None):
-        return Component(None, "La oferta no publica salario.")
-    cur = (req.salary_currency or "EUR").upper()
-    if cur not in ("EUR", "€"):
-        return Component(None, f"Salario en {cur}: no se compara.")
-    top = req.salary_max or req.salary_min or 0
-    rng = "–".join(str(v) for v in (req.salary_min, req.salary_max) if v)
-    if top >= floor:
-        return Component(1.0, f"Salario {rng} € ≥ tu mínimo ({floor} €).", f"{rng}€")
-    return Component(max(0.0, top / floor), f"Salario {rng} € < tu mínimo ({floor} €).", f"{rng}€")
-
-
 def embedding_component(ctx: MatchContext, similarity: float | None) -> Component:
     if similarity is None:
         return Component(None, "Similitud CV↔oferta no disponible (embeddings).")
@@ -698,7 +682,6 @@ def score_job(
         "seniority": seniority_component(ctx, job, req),
         "location": location_component(ctx, job, req),
         "language": language_component(ctx, job, req),
-        "salary": salary_component(ctx, req),
     }
     weights = ctx.matching.weights.model_dump()
     total_w = sum(weights[k] for k, c in res.components.items() if c.value is not None)

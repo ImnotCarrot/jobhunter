@@ -155,12 +155,11 @@ class CollectionConfig(_Strict):
 
 
 class MatchingWeights(_Strict):
-    skills: float = Field(0.35, ge=0)
-    embedding: float = Field(0.20, ge=0)
-    seniority: float = Field(0.25, ge=0)
-    location: float = Field(0.10, ge=0)
+    skills: float = Field(0.37, ge=0)
+    embedding: float = Field(0.21, ge=0)
+    seniority: float = Field(0.26, ge=0)
+    location: float = Field(0.11, ge=0)
     language: float = Field(0.05, ge=0)
-    salary: float = Field(0.05, ge=0)
 
     @model_validator(mode="after")
     def _sum_to_one(self) -> MatchingWeights:
@@ -363,7 +362,6 @@ class Search(_Strict):
     )
     locations: Locations = Field(default_factory=Locations)
     languages_ok: list[str] = Field(default_factory=lambda: ["es"])
-    min_salary_eur_year: int | None = Field(None, ge=0)
     stack_preferred: list[str] = Field(default_factory=list)
     stack_avoid: list[str] = Field(default_factory=list)
 

@@ -57,7 +57,7 @@ Principio de coste: lo barato primero (reglas, embeddings), el LLM solo para ana
 Ranking (Fase 4): `pipeline/match.py` es puro (filtros duros → componentes 0..1 con texto → media ponderada de los disponibles → multiplicadores); `pipeline/analyze.py` y `services/ranking.py` hacen la E/S (BD, LLM, embeddings).
 
 ## Principios de diseño
-- **Una sola cola de trabajos LLM** (un worker): la GPU es un recurso único. En la UI es `ui/worker.py::TaskRunner` (`QThreadPool`, `maxThreadCount=1`); `llm/queue.py` (asyncio) ya no lo usa nadie.
+- **Una sola cola de trabajos LLM** (un worker): la GPU es un recurso único. En la UI es `ui/worker.py::TaskRunner` (`QThreadPool`, `maxThreadCount=1`). (La antigua cola asyncio `llm/queue.py` se eliminó el 2026-12-02.)
 - Todo paso del pipeline es idempotente y reanudable.
 - Cada documento generado guarda modelo, versión de prompt e informe de validación (trazabilidad).
 - La app de escritorio no abre puertos ni servidores locales.

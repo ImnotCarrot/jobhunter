@@ -29,7 +29,7 @@ from jobhunter.log import get_logger
 
 log = get_logger("learning")
 
-FEATURES = ("skills", "embedding", "seniority", "location", "language", "salary")
+FEATURES = ("skills", "embedding", "seniority", "location", "language")
 FILE_NAME = "learned_weights.json"
 MIN_RATINGS = 10
 MIN_PER_CLASS = 3

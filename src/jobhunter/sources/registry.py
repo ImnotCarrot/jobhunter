@@ -53,8 +53,8 @@ SOURCE_FACTORIES: dict[str, Callable[[list[Company]], JobSource]] = {
 
 # Variables de `.env` que exige cada fuente con clave.
 REQUIRED_KEYS: dict[str, tuple[str, ...]] = {"adzuna": ("ADZUNA_APP_ID", "ADZUNA_APP_KEY")}
-# Fuentes registradas cuyo módulo todavía no existe (se implementarán al verificar su API).
-_MODULES = {"adzuna": "jobhunter.sources.adzuna"}
+# Fuentes registradas cuyo módulo todavía no existe (vacío: todas implementadas).
+_MODULES: dict[str, str] = {}
 
 
 def source_note(name: str, env: Mapping[str, str | None]) -> str:

@@ -33,7 +33,6 @@ SEARCH = Search(
     max_years_required=1,
     locations=Locations(remote_countries=["ES"], onsite_cities=["Valencia", "Madrid"]),
     languages_ok=["es", "en"],
-    min_salary_eur_year=20000,
     stack_preferred=["Python"],
     stack_avoid=["Odoo"],
 )
@@ -230,21 +229,12 @@ def test_lang_helpers() -> None:
     assert lang_level("Nativo") > lang_level("C1") > lang_level("B2") > lang_level("básico")
 
 
-def test_salary(ctx) -> None:
-    s = score_job(ctx, job(), req(salary_min=22000, salary_max=26000, salary_currency="EUR"))
-    assert s.components["salary"].value == 1.0
-    low = score_job(ctx, job(), req(salary_min=15000, salary_max=16000, salary_currency="EUR"))
-    assert low.components["salary"].value == pytest.approx(0.8)
-    assert score_job(ctx, job(), req()).components["salary"].value is None
-
-
 def test_missing_components_do_not_count(ctx) -> None:
-    """Sin salario ni embeddings, la puntuación es la media ponderada del resto."""
+    """Sin embeddings, la puntuación es la media ponderada del resto."""
     res = score_job(ctx, job(), req(must_have_skills=["Python"]))
-    assert res.components["salary"].value is None
     assert res.components["embedding"].value is None
     bd = res.breakdown(MatchingConfig().weights.model_dump())
-    assert set(bd["missing_components"]) == {"salary", "embedding"}
+    assert set(bd["missing_components"]) == {"embedding"}
     assert res.score == 100.0  # todo lo disponible es perfecto
 
 

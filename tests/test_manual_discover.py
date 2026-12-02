@@ -196,8 +196,9 @@ def test_source_note_and_overview(monkeypatch, tmp_path):
     from jobhunter.sources import registry
     from jobhunter.sources.registry import KNOWN_SOURCES, source_note
 
-    assert "pendiente de implementar" in source_note("adzuna", {})  # aún sin módulo
-    monkeypatch.setattr(registry, "_MODULES", {})  # como si ya existiera
+    monkeypatch.setattr(registry, "_MODULES", {"x": "jobhunter.no_existe"})
+    assert "pendiente de implementar" in source_note("x", {})  # módulo sin escribir
+    monkeypatch.setattr(registry, "_MODULES", {})
     assert "falta clave" in source_note("adzuna", {})
     assert "ADZUNA_APP_ID" in source_note("adzuna", {"ADZUNA_APP_KEY": "x"})
     assert source_note("adzuna", {"ADZUNA_APP_ID": "a", "ADZUNA_APP_KEY": "b"}) == ""
