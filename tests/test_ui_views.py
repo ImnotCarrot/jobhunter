@@ -491,11 +491,11 @@ def test_profile_form_roundtrip(qtbot) -> None:
     qtbot.addWidget(f)
     data = ProfileConfig().model_dump()
     data["candidate"]["languages"] = [{"lang": "es", "level": "nativo"}]
-    data["search"]["min_salary_eur_year"] = 18000
+    data["search"]["max_years_required"] = 2
     f.set_data(data)
     out = f.get_data()
     assert out["candidate"]["languages"] == [{"lang": "es", "level": "nativo"}]
-    assert out["search"]["min_salary_eur_year"] == 18000
+    assert out["search"]["max_years_required"] == 2
     ProfileConfig.model_validate(out)  # lo que devuelve el formulario siempre valida
 
 
@@ -579,8 +579,8 @@ def test_settings_weights_tab(ui_env, monkeypatch) -> None:
 
     be = ui_env.backend
     state = {"learned": None, "likes": 12, "dislikes": 8}
-    base = {"skills": 0.35, "embedding": 0.2, "seniority": 0.25, "location": 0.1,
-            "language": 0.05, "salary": 0.05}  # fmt: skip
+    base = {"skills": 0.35, "embedding": 0.2, "seniority": 0.26, "location": 0.11,
+            "language": 0.05}  # fmt: skip
 
     def info():
         return {"base": base, "learned": state["learned"], "enabled": True, "likes": state["likes"],
@@ -602,10 +602,10 @@ def test_settings_weights_tab(ui_env, monkeypatch) -> None:
     v = SettingsView(ui_env.ctx)
     ui_env.qtbot.addWidget(v)
     v.refresh_weights()
-    assert v.weights.rowCount() == 6 and v.weights.item(0, 2).text() == "—"
+    assert v.weights.rowCount() == 5 and v.weights.item(0, 2).text() == "—"
     assert v.b_train.isEnabled() and not v.b_reset.isEnabled()
     v.b_train.click()
     ui_env.qtbot.waitUntil(lambda: v.weights.item(3, 2).text() == "0.300", timeout=5000)
-    assert v.weights.item(3, 3).text() == "+0.200" and v.b_reset.isEnabled()
+    assert v.weights.item(3, 3).text() == "+0.190" and v.b_reset.isEnabled()
     v.b_reset.click()
     ui_env.qtbot.waitUntil(lambda: v.weights.item(3, 2).text() == "—", timeout=5000)

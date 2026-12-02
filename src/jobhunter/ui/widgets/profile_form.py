@@ -34,7 +34,7 @@ LABELS = {
     "seniority_target": "Seniority objetivo", "max_years_required": "Máx. años exigidos",
     "work_modes_ok": "Modalidades aceptadas", "locations": "Ubicaciones",
     "remote_countries": "Países válidos para remoto", "onsite_cities": "Ciudades presenciales/híbridas",
-    "languages_ok": "Idiomas de oferta aceptados", "min_salary_eur_year": "Salario mínimo (€/año)",
+    "languages_ok": "Idiomas de oferta aceptados",
     "stack_preferred": "Stack preferido", "stack_avoid": "Stack a evitar",
 }  # fmt: skip
 

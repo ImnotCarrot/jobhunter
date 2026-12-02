@@ -285,3 +285,49 @@ def test_extra_boards_fetch_isolates_scope_errors(http):
 def test_registry_knows_new_boards():
     srcs = build_sources(["getonbrd", "jobicy", "workingnomads", "weworkremotely"], [])
     assert [s.name for s in srcs] == ["getonbrd", "jobicy", "workingnomads", "weworkremotely"]
+
+
+# --------------------------------------------------------------------------- Adzuna
+
+
+def test_adzuna_parse_maps_fields():
+    from jobhunter.sources.adzuna import parse_adzuna
+
+    jobs = parse_adzuna(_json("adzuna.json"), "desarrollador junior")
+    _check(jobs, "adzuna", 4)
+    assert all(j.url.startswith("https://www.adzuna.es/details/") for j in jobs)
+    assert jobs[0].location.startswith("España, ") and jobs[0].scope == "desarrollador junior"
+    assert jobs[0].description_text and jobs[0].extra["truncated_description"] is True
+    assert parse_adzuna({"results": [{"id": 1}]}) == []  # sin título: se ignora
+
+
+@respx.mock
+def test_adzuna_fetch_sends_keys_and_isolates_failures(caplog):
+    from jobhunter.sources.adzuna import AdzunaSource
+
+    route = respx.get("https://api.adzuna.com/v1/api/jobs/es/search/1").mock(
+        side_effect=[httpx.Response(200, json=_json("adzuna.json")), httpx.Response(500)]
+    )
+    src = AdzunaSource("ID123", "KEY456", queries=("a", "b"))
+    ctx = FetchContext(http=HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda s: None))
+    res = list(src.fetch(ctx))
+    assert [r.scope for r in res] == ["a", "b"]
+    assert res[0].ok and len(res[0].jobs) == 4 and not res[0].complete
+    assert not res[1].ok and "KEY456" not in (res[1].error or "")  # la clave no sale en errores
+    assert route.calls[0].request.url.params["app_key"] == "KEY456"
+    assert "KEY456" not in caplog.text
+
+
+def test_adzuna_from_env_requires_keys(monkeypatch, tmp_path):
+    from jobhunter.sources.adzuna import AdzunaSource
+    from jobhunter.sources.base import SourceError
+
+    monkeypatch.setenv("JOBHUNTER_HOME", str(tmp_path))
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    monkeypatch.delenv("ADZUNA_APP_ID", raising=False)
+    monkeypatch.delenv("ADZUNA_APP_KEY", raising=False)
+    with pytest.raises(SourceError, match="ADZUNA_APP_ID"):
+        AdzunaSource.from_env()
+    monkeypatch.setenv("ADZUNA_APP_ID", "a")
+    monkeypatch.setenv("ADZUNA_APP_KEY", "b")
+    assert AdzunaSource.from_env().name == "adzuna"

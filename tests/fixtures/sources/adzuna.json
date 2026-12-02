@@ -1,0 +1,130 @@
+{
+ "count": 176,
+ "results": [
+  {
+   "category": {
+    "label": "Unknown",
+    "tag": "unknown",
+    "__CLASS__": "Adzuna::API::Response::Category"
+   },
+   "company": {
+    "display_name": "Grupo PROEDUCA",
+    "__CLASS__": "Adzuna::API::Response::Company"
+   },
+   "longitude": -4.71154,
+   "id": "5985506277",
+   "salary_is_predicted": "0",
+   "latitude": 41.689913,
+   "__CLASS__": "Adzuna::API::Response::Job",
+   "description": "UNIR, Universidad líder en formación online, está en búsqueda de talento junior para participar en un proyecto innovador en el ámbito de la Ciberseguridad y la Inteligencia Artificial. Si te apasiona la tecnología, la IA generativa y quieres desarrollarte en un entorno donde investigación y aplicación práctica van de la mano, este es tu proyecto. Únete a una institución en crecimiento y expansión internacional y participa en el desarrollo de nuevas soluciones tecnológicas aplicadas a la segurid…",
+   "redirect_url": "https://www.adzuna.es/details/5985506277?utm_medium=api&utm_source=00000000",
+   "title": "Técnico informático Junior para desarrollo de soluciones de IA Agéntica",
+   "location": {
+    "area": [
+     "España",
+     "Castilla y León",
+     "Valladolid",
+     "Santovenia de Pisuerga"
+    ],
+    "__CLASS__": "Adzuna::API::Response::Location",
+    "display_name": "Santovenia de Pisuerga, Valladolid"
+   },
+   "created": "2026-12-02T02:27:15Z"
+  },
+  {
+   "description": "Descripción de la empresa Construidos sobre un gran legado. Impulsados por lo que viene. En El Ranchito, nuestro trabajo cobra vida gracias al talento, la creatividad y la imaginación de nuestras personas. Desde nuestros estudios de Madrid y Barcelona, llevamos algunas de las historias más importantes del cine y la televisión a pantallas de todo el mundo mediante efectos visuales de primer nivel. Como parte de la red de Pitch Black, El Ranchito aporta su distintiva experiencia creativa a una co…",
+   "__CLASS__": "Adzuna::API::Response::Job",
+   "redirect_url": "https://www.adzuna.es/details/5984524127?utm_medium=api&utm_source=00000000",
+   "location": {
+    "area": [
+     "España",
+     "Comunidad de Madrid",
+     "Madrid"
+    ],
+    "display_name": "Madrid, Comunidad de Madrid",
+    "__CLASS__": "Adzuna::API::Response::Location"
+   },
+   "title": "VFX Production Manager",
+   "created": "2026-12-01T12:55:56Z",
+   "category": {
+    "__CLASS__": "Adzuna::API::Response::Category",
+    "tag": "engineering-jobs",
+    "label": "Trabajos en ingeniería"
+   },
+   "salary_max": 65000,
+   "company": {
+    "__CLASS__": "Adzuna::API::Response::Company",
+    "display_name": "El Ranchito"
+   },
+   "longitude": 3.70325,
+   "salary_is_predicted": "0",
+   "latitude": 40.4167,
+   "id": "5984524127",
+   "salary_min": 45000
+  },
+  {
+   "id": "5984519601",
+   "salary_is_predicted": "0",
+   "latitude": 41.3851,
+   "salary_min": 50000,
+   "category": {
+    "tag": "unknown",
+    "__CLASS__": "Adzuna::API::Response::Category",
+    "label": "Unknown"
+   },
+   "company": {
+    "__CLASS__": "Adzuna::API::Response::Company",
+    "display_name": "Michael Page"
+   },
+   "longitude": 2.1734,
+   "salary_max": 70000,
+   "title": "Audit Senior Sector Publico - Barcelona",
+   "location": {
+    "display_name": "Barcelona, Cataluña",
+    "__CLASS__": "Adzuna::API::Response::Location",
+    "area": [
+     "España",
+     "Cataluña",
+     "Barcelona"
+    ]
+   },
+   "created": "2026-12-01T12:51:30Z",
+   "redirect_url": "https://www.adzuna.es/details/5984519601?utm_medium=api&utm_source=00000000",
+   "__CLASS__": "Adzuna::API::Response::Job",
+   "description": "Como Auditor/a Sénior del Sector Público en Barcelona, revisarás información financiera y documentación de entidades del sector público dentro del sector de servicios profesionales. Tu trabajo contribuirá a que los informes de auditoría sean claros, completos y útiles para la toma de decisiones. La organización opera en el sector de servicios profesionales en Madrid. Descripción de la oferta Funciones principales Participación y liderazgo en trabajos de auditoría externa de entidades del sector…"
+  },
+  {
+   "__CLASS__": "Adzuna::API::Response::Job",
+   "redirect_url": "https://www.adzuna.es/details/5984516771?utm_medium=api&utm_source=00000000",
+   "description": "En CAD & BIM SERVICES somos especialistas en metodología BIM, estando presentes en la actualidad en el desarrollo de los principales proyectos de implantación BIM en España. A lo largo de más de 15 años de trayectoria hemos desarrollado más de 1.000 proyectos nacionales e internacionales, lo que ha requerido de equipos multidisciplinares, innovación constante y de la aplicación de las técnicas novedosas en las diferentes áreas. Llevamos a cabo el diseño y cálculo de proyectos, con el trabajo de…",
+   "location": {
+    "display_name": "Madrid, Comunidad de Madrid",
+    "__CLASS__": "Adzuna::API::Response::Location",
+    "area": [
+     "España",
+     "Comunidad de Madrid",
+     "Madrid"
+    ]
+   },
+   "title": "ARQUITECTO SENIOR - MADRID",
+   "created": "2026-12-01T12:49:52Z",
+   "category": {
+    "tag": "engineering-jobs",
+    "__CLASS__": "Adzuna::API::Response::Category",
+    "label": "Trabajos en ingeniería"
+   },
+   "salary_max": 95000,
+   "company": {
+    "display_name": "Cad & Bim Services",
+    "__CLASS__": "Adzuna::API::Response::Company"
+   },
+   "longitude": 3.70325,
+   "latitude": 40.4167,
+   "salary_is_predicted": "0",
+   "id": "5984516771",
+   "salary_min": 70000
+  }
+ ],
+ "mean": 61832.35,
+ "__CLASS__": "Adzuna::API::Response::JobSearchResults"
+}

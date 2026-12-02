@@ -398,9 +398,12 @@ class LetterValidator:
                 if t in self.base.training and not as_training:
                     add("training", f"«{t}» es solo de formación: preséntala como tal "
                                     "(en el ciclo, en clase), no como experiencia")  # fmt: skip
-                elif named and not as_training and not any(t in e.techs for e in named):
+                elif named and not any(t in e.techs for e in named):
                     where = ", ".join(e.label for e in named)
-                    add("entry_tech", f"«{t}» no figura en {where} en tu CV")
+                    # Con lenguaje de formación puede ser legítimo («en clase vi SQL; en X usé
+                    # Java»), pero también una atribución falsa: se avisa en vez de callar.
+                    add("entry_tech", f"«{t}» no figura en {where} en tu CV",
+                        "warning" if as_training else "error")  # fmt: skip
                 continue
             if t in self.offer_tech and (learning or not claims):
                 add(
