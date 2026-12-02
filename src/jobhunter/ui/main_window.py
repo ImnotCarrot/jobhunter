@@ -144,6 +144,7 @@ class MainWindow(QMainWindow):
         bus.openJob.connect(self.show_job)
         bus.openDocuments.connect(self.show_documents)
         self.inbox.jobActivated.connect(bus.openJob.emit)
+        self.inbox.searchRequested.connect(self.sources.search_now)
         self.applications.jobActivated.connect(bus.openJob.emit)
         self.detail.openDocuments.connect(bus.openDocuments.emit)
         runner = ctx.runner
@@ -179,6 +180,11 @@ class MainWindow(QMainWindow):
         self.documents.load(job_id)
         self.nav.setCurrentRow(2)
 
+    def search_on_start(self) -> None:
+        """Búsqueda automática al abrir la app (si `collection.search_on_start`)."""
+        if self.ctx.backend.app_cfg.collection.search_on_start:
+            self.sources.search_now(auto=True)
+
     def refresh_all(self) -> None:
         self.inbox.reload()
         self.applications.refresh()
@@ -204,15 +210,17 @@ class MainWindow(QMainWindow):
         runner = self.ctx.runner
         if runner.busy:
             r = QMessageBox.question(
-                self, "Tareas en marcha",
-                "Hay tareas en segundo plano. ¿Esperar a que terminen y cerrar?",
+                self, "Procesos en segundo plano",
+                "Hay procesos en segundo plano. ¿Estás seguro de que quieres cerrar?",
             )  # fmt: skip
             if r != QMessageBox.StandardButton.Yes:
                 event.ignore()
                 return
+            # Se cancelan las pendientes; la que está en marcha no se puede interrumpir y NO se
+            # espera (bloquearía la interfaz minutos). El proceso termina en `main` (los
+            # pasos del pipeline son idempotentes y reanudables).
             for t in runner.active():
                 runner.cancel(t.id)
-            runner.wait()
         self.detail.save_notes()
         self.ctx.settings.setValue(SESSION_KEY, utcnow().isoformat())
         self.ctx.settings.sync()
