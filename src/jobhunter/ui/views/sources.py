@@ -258,7 +258,10 @@ class SourcesView(QWidget):
         self.errors.setPlainText("\n".join(run.errors) or "Sin errores.")
 
     # ------------------------------------------------------------------ acciones
-    def search_now(self) -> None:
+    def search_now(self, *_: Any, auto: bool = False) -> None:
+        if any(t.name == "Buscar ahora" for t in self.ctx.runner.active()):
+            self.ctx.bus.message.emit("Ya hay una búsqueda en curso", 3000)
+            return
         be = self.ctx.backend
 
         def done(rep: Any) -> None:
@@ -272,7 +275,7 @@ class SourcesView(QWidget):
             self.ctx.bus.message.emit(msg, 10000)
             self.ctx.bus.jobsChanged.emit()
 
-        self.ctx.run("Buscar ahora", lambda p: be.search_now(p), on_done=done)
+        self.ctx.run("Buscar ahora", lambda p: be.search_now(p, auto=auto), on_done=done)
         self.ctx.bus.message.emit("Búsqueda en cola…", 3000)
 
     def discover_company(self) -> None:

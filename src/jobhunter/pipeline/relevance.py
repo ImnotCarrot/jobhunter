@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from jobhunter.config import Search
 from jobhunter.db.models import RemoteType
+from jobhunter.pipeline.geo import outside_europe
 from jobhunter.pipeline.normalize import NormalizedJob, is_spain
 
 # Vocabulario de puestos de desarrollo, además de `search.roles_include`.
@@ -70,6 +71,13 @@ def role_match(title: str, search: Search) -> str | None:
 
 def location_ok(job: NormalizedJob, search: Search) -> tuple[bool, str]:
     loc = job.location or ""
+    if search.locations.europe_only:
+        out = outside_europe(
+            location=job.location, country_code=job.country_code,
+            title=job.title, text=job.description_text, source=job.source,
+        )  # fmt: skip
+        if out:
+            return False, out
     countries = {c.upper() for c in search.locations.remote_countries}
     cities = [_fold(c) for c in search.locations.onsite_cities]
     modes = set(search.work_modes_ok)

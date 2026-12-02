@@ -96,6 +96,7 @@ class InboxModel(QAbstractTableModel):
 
 class InboxView(QWidget):
     jobActivated = Signal(int)
+    searchRequested = Signal()
 
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -115,6 +116,10 @@ class InboxView(QWidget):
         self.first_session.setObjectName("muted")
         top.addWidget(self.first_session)
         top.addWidget(self.counter)
+        self.b_search = QPushButton("Buscar nuevas &ofertas")
+        self.b_search.setToolTip("Recolecta las ofertas nuevas de todas las fuentes (sin repetidas)")
+        self.b_search.clicked.connect(self.searchRequested.emit)
+        top.addWidget(self.b_search)
         lay.addLayout(top)
 
         # filtros

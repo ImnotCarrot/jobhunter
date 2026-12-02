@@ -24,6 +24,7 @@ from typing import Any, Literal
 
 from jobhunter.config import Candidate, MatchingConfig, Search
 from jobhunter.cv.aliases import TechAliases, norm_key
+from jobhunter.pipeline.geo import outside_europe
 from jobhunter.pipeline.junior_filter import required_years
 from jobhunter.pipeline.normalize import is_spain
 from jobhunter.pipeline.requirements import JobRequirements
@@ -463,6 +464,11 @@ def hard_filter(ctx: MatchContext, job: JobView, req: JobRequirements | None) ->
         if w.strip() and _has_word(title, w):
             reasons.append(f"el título contiene «{w}» (roles_exclude_title)")
             break
+    if ctx.search.locations.europe_only and req is not None and req.location:
+        # La ubicación que el LLM leyó en la descripción (la API a veces no trae ninguna).
+        out = outside_europe(extra_location=req.location)
+        if out:
+            reasons.append(out)
     level, _ = effective_seniority(job, req)
     if level in ctx.matching.hard_exclude_seniority:
         reasons.append(f"seniority {level}")

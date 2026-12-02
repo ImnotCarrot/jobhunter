@@ -187,9 +187,13 @@ class Backend:
     def runs(self, limit: int = 50) -> list[jobs.RunRow]:
         return jobs.runs_overview(self.sf, limit)
 
-    def search_now(self, progress: Progress | None = None) -> workflow.SearchReport:  # pesado
+    def search_now(self, progress: Progress | None = None,
+                   auto: bool = False) -> workflow.SearchReport:  # pesado
+        # La búsqueda automática de arranque no repite fuentes recolectadas hace poco.
+        skip = self.app_cfg.collection.startup_min_interval_minutes if auto else 0
         return workflow.search_now(self.sf, self.app_cfg, llm=self.llm(),
-                                   embedder=self.embedder(), progress=progress)  # fmt: skip
+                                   embedder=self.embedder(), skip_recent_minutes=skip,
+                                   progress=progress)  # fmt: skip
 
     def discover_company(self, company: str, site: str = "",
                          progress: Progress | None = None) -> Any:  # pesado (red)
