@@ -9,6 +9,7 @@ from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
 from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -34,6 +35,7 @@ from jobhunter.ui.common import (
     heading,
 )
 
+MAX_AGE_DAYS = 14  # dos semanas
 COLUMNS = ["Pts", "Título", "Empresa", "Fuente", "Ubicación", "Modalidad", "Seniority", "Estado",
            "Valoración", "Vista"]  # fmt: skip
 DATE_CHOICES: list[tuple[str, Any]] = [
@@ -132,6 +134,11 @@ class InboxView(QWidget):
         for w in (self.f_source, self.f_seniority, self.f_remote, self.f_date, self.f_state,
                   self.f_company):  # fmt: skip
             fl.addWidget(w)
+        self.f_recent = QCheckBox(f"Ocultar publicadas hace más de {MAX_AGE_DAYS} días")
+        self.f_recent.setChecked(True)
+        self.f_recent.setAccessibleName("Ocultar ofertas antiguas")
+        self.f_recent.setToolTip("Las ofertas sin fecha de publicación se muestran siempre")
+        fl.addWidget(self.f_recent)
         lay.addLayout(fl)
 
         self.model = InboxModel(self)
@@ -179,6 +186,7 @@ class InboxView(QWidget):
         self._refilter = debounce(self, 250, self.refresh)
         for c in (self.f_source, self.f_seniority, self.f_remote, self.f_date, self.f_state):
             c.currentIndexChanged.connect(self.refresh)
+        self.f_recent.toggled.connect(self.refresh)
         self.f_company.textChanged.connect(self._refilter.start)
         ctx.bus.jobsChanged.connect(self.reload)
 
@@ -207,6 +215,7 @@ class InboxView(QWidget):
             sources=val(self.f_source), seniority=val(self.f_seniority),
             remote=val(self.f_remote), since=since, company=self.f_company.text(),
             states=val(self.f_state),
+            max_age_days=MAX_AGE_DAYS if self.f_recent.isChecked() else None,
         )  # fmt: skip
 
     def show_new_only(self) -> None:

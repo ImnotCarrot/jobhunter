@@ -6,8 +6,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QColor, QGuiApplication, QPalette
+from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from jobhunter.config import ConfigError, Paths, get_paths, load_app_config, load_env
@@ -21,6 +21,45 @@ from jobhunter.ui.worker import TaskRunner
 
 QSS = Path(__file__).with_name("style.qss")
 log = get_logger("ui")
+
+
+APP_ID = "JobHunter.Desktop"
+
+
+def set_windows_app_id() -> None:
+    """Identidad propia en la barra de tareas (si no, Windows agrupa la ventana bajo python.exe)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    except (AttributeError, OSError):
+        pass
+
+
+def make_app_icon() -> QIcon:
+    """Icono de la app dibujado por código: maletín sobre fondo índigo, en varios tamaños."""
+    icon = QIcon()
+    for size in (16, 24, 32, 48, 64, 128, 256):
+        pm = QPixmap(size, size)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        u = size / 64
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#4f46e5"))
+        p.drawRoundedRect(QRectF(2 * u, 2 * u, 60 * u, 60 * u), 14 * u, 14 * u)
+        p.setBrush(QColor("#ffffff"))
+        p.drawRoundedRect(QRectF(14 * u, 24 * u, 36 * u, 26 * u), 5 * u, 5 * u)  # cuerpo
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor("#ffffff"), 4 * u))
+        p.drawRoundedRect(QRectF(24 * u, 15 * u, 16 * u, 11 * u), 3 * u, 3 * u)  # asa
+        p.setPen(QPen(QColor("#4f46e5"), 2.5 * u))
+        p.drawLine(QPointF(14 * u, 35 * u), QPointF(50 * u, 35 * u))
+        p.end()
+        icon.addPixmap(pm)
+    return icon
 
 
 def high_contrast() -> bool:
@@ -126,7 +165,9 @@ def main(argv: list[str] | None = None) -> int:
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
+    set_windows_app_id()
     app = QApplication(argv if argv is not None else sys.argv)
+    app.setWindowIcon(make_app_icon())
     app.setApplicationName("JobHunter")
     app.setOrganizationName("JobHunter")
     apply_style(app)

@@ -6,7 +6,7 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - [x] Fase 1 — Capa LLM local (Ollama), salida estructurada, embeddings, benchmark (2026-11-30)
 - [x] Fase 2 — CV maestro (importar PDF → YAML), esquema, facts (2026-11-30)
 - [x] Fase 3 — Recolección de ofertas, dedup, filtro junior, programación (2026-11-30; Adzuna pendiente de claves)
-- [x] Fase 4 — Análisis y ranking de ofertas (2026-11-30; pendiente la revisión conjunta de 10 ofertas)
+- [x] Fase 4 — Análisis y ranking de ofertas (2026-11-30; revisión del ranking dada por completa el 2026-12-02)
 - [x] Fase 5 — Adaptación del CV + validador + PDF (2026-12-01)
 - [x] Fase 6 — Cover letter (2026-12-01; pendiente tu feedback sobre 3 cartas)
 - [x] Fase 7 — Interfaz de escritorio (PySide6) y seguimiento (2026-12-01)
@@ -180,10 +180,10 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 - **Tarea programada sin instalar**: ejecuta `.\scripts\schedule.ps1 -Install` cuando quieras activarla.
 - Recruitee, Workable, Personio y SmartRecruiters funcionan, pero `companies.yaml` aún no tiene empresas con esos ATS: búscalas con `sources discover "<empresa>"`.
 - Pocas ofertas junior relevantes (4 + 6 unknown): las empresas actuales son sobre todo scale-ups que contratan perfiles senior. Ampliar `companies.yaml` es lo que más ayuda. Arbeitnow y RemoteOK aportan casi nada para España; se pueden desactivar en `enabled_sources` si meten ruido.
-- **Revisión conjunta de 10 ofertas del ranking** (criterio de la Fase 4): pendiente contigo; los pesos y filtros se ajustan en `config/app.yaml` → `matching`.
+- **Revisión del ranking** (criterio de la Fase 4): dada por completa el 2026-12-02 (los resultados son buenos; hay pocas muestras para afinar al 100 %). Los pesos se ajustan en `config/app.yaml` → `matching`.
 - El LLM aún cuela algún concepto como must-have ("Computer Science", "platform engineering") pese al prompt v4: baja un poco la cobertura de skills en ofertas que piden fundamentos más que stack.
 - Solo 18 ofertas pasan el filtro duro y 4 son junior: el cuello de botella sigue siendo la cantidad de ofertas junior en España (ampliar `companies.yaml`).
-- `min_salary_eur_year` está vacío en tu perfil: el componente de salario no cuenta hasta que lo rellenes.
+- `min_salary_eur_year` y el componente de salario del ranking se eliminaron (2026-12-02); su peso 0.05 se repartió: skills 0.37 · embedding 0.21 · seniority 0.26 · location 0.11 · language 0.05.
 - El feedback (like/dislike) ajusta pesos con `jobs weights train` o *Ajustes → Pesos del ranking* (hacen falta ≥10 valoraciones; aún tienes 0).
 - Remotive solo devolvió 15 ofertas en `software-dev`: su API gratuita está muy recortada.
 - **Smart App Control** está activo: bloquea ejecutables/DLL sin firma y sin reputación. Consecuencias y mitigaciones en `docs/DECISIONS.md`. `uv run jobhunter …` y `uv run pytest` **no funcionan**: usar `uv run python -m jobhunter …` y `uv run python -m pytest`.
@@ -220,3 +220,15 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 ## Resumen de la Fase 8: lo que no he podido comprobar
 IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un correo de alerta real: el parseo se probó con HTML sintético), el aviso visual de escritorio, y las claves de Adzuna.
 
+
+## Mantenimiento 2026-12-02
+- Tests 100 % en verde y ruff limpio. DAM terminado en `2026-06` en el maestro (la regla `education_status` ya lo trata como error). `candidate.availability` y `voice.md`: disponibilidad de traslado fuera de Murcia; el vehículo propio solo para Murcia.
+- `enabled_sources` incluye ya getonbrd, jobicy, workingnomads y weworkremotely; añadida Empathy (ashby). Tras `jobs fetch`: 110 relevantes nuevas, 52 puntuadas (antes 18).
+- Quitado `llm/queue.py` (y sus tests). Nuevo `scripts/backup.ps1` (zip de data/, config/ y .env). `entry_tech` ahora avisa (no calla) cuando la frase habla de formación.
+- **Adzuna** implementada (`sources/adzuna.py`, claves en `.env`, 4 tests): 413 ofertas nuevas, 217 puntuadas en total. Sus descripciones llegan recortadas, así que el análisis de seniority/requisitos es menos fiable que en los ATS. `jobs analyze` solo procesa `top_n_for_llm_analysis` (50) por ejecución: quedan ~116 sin análisis LLM; repite `jobs analyze` para completarlas.
+- **Sin implementar a propósito**: Indeed, InfoJobs (sin credenciales OAuth) y Tecnoempleo (sin API/RSS) no se rastrean: CLAUDE.md lo prohíbe. Vía permitida: alertas por email (`jobs import-mail`) y fuente Manual.
+- Pendiente: casos difíciles en el bench de extracción (requieren ofertas reales anonimizadas), cancelar la tarea en curso de la UI (una llamada a Ollama no se interrumpe) y los atajos I/D/L/K, que se dejan solo en la tabla para no dispararse al escribir en los filtros.
+
+## Bandeja e icono (2026-12-02)
+- Bandeja: casilla «Ocultar publicadas hace más de 14 días» (marcada por defecto) → `InboxFilters.max_age_days`, sobre `posted_at`; las ofertas sin fecha se muestran siempre. Sin test específico todavía.
+- Icono propio de la app (maletín índigo dibujado por código en `ui/app.py`) y `AppUserModelID` `JobHunter.Desktop`, para que la barra de tareas no muestre el icono de Python. Comprobar a mano; un acceso anclado puede conservar el icono viejo hasta reanclarlo.
