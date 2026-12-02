@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -198,5 +200,11 @@ def main(argv: list[str] | None = None) -> int:
 
     window.notifier = Notifier(ctx, open_job=open_job, parent=window)
     window.notifier.start()
+    window.search_on_start()
     log.info("ui started")
-    return app.exec()
+    code = app.exec()
+    if ctx.runner.busy:
+        # Hay una tarea que no se puede interrumpir: salir ya en vez de esperar a que acabe.
+        logging.shutdown()
+        os._exit(code)
+    return code
