@@ -26,6 +26,14 @@ class ATSSource:
     def __init__(self, companies: list[Company]) -> None:
         self.companies = companies_for(self.name, companies)
 
+    @property
+    def skip_reason(self) -> str | None:
+        """Motivo para no ejecutar la fuente (sin empresas no hay nada que pedir)."""
+        if self.companies:
+            return None
+        return (f"sin empresas {self.name} en config/companies.yaml "
+                f"(añádelas con `sources discover \"<empresa>\"`)")  # fmt: skip
+
     def fetch_company(
         self, http: HttpClient, slug: str, company_name: str, ctx: FetchContext | None = None
     ) -> CompanyFetch:

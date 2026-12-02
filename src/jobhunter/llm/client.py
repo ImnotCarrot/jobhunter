@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import copy
+import threading
 import time
 from collections.abc import Callable
 from typing import Any, TypeVar
@@ -96,8 +97,17 @@ class OllamaLLMClient:
             host=config.host,
             timeout=httpx.Timeout(config.timeout_s, connect=config.connect_timeout_s),
         )
-        self.last_metrics: CallMetrics | None = None
+        self._local = threading.local()
         self.on_metrics: list[MetricsCallback] = []
+
+    @property
+    def last_metrics(self) -> CallMetrics | None:
+        """Métricas de la última llamada **de este hilo** (el análisis llama en paralelo)."""
+        return getattr(self._local, "metrics", None)
+
+    @last_metrics.setter
+    def last_metrics(self, value: CallMetrics | None) -> None:
+        self._local.metrics = value
 
     # ------------------------------------------------------------------ helpers
 

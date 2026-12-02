@@ -318,7 +318,7 @@ def test_sources_search_now_and_manual_dialog(ui_env, monkeypatch) -> None:
     monkeypatch.setattr(be, "sources_overview", lambda: [SourceRow("greenhouse", True, 5, run)])
     monkeypatch.setattr(be, "runs", lambda limit=50: [run])
     searched: list[int] = []
-    monkeypatch.setattr(be, "search_now", lambda progress=None: (
+    monkeypatch.setattr(be, "search_now", lambda progress=None, auto=False: (
         searched.append(1), progress and progress("Fuente 1/1: greenhouse…"),
         SimpleNamespace(new=3, analyzed=2, scored=9, failed=["remoteok"], mail_new=2,
                         notes=[]))[-1])
@@ -342,7 +342,7 @@ def test_sources_search_now_and_manual_dialog(ui_env, monkeypatch) -> None:
 
     # alertas del correo: tarea aparte en el worker
     mailed: list[int] = []
-    monkeypatch.setattr(be, "import_mail", lambda progress=None: (
+    monkeypatch.setattr(be, "import_mail", lambda progress=None, auto=False: (
         mailed.append(1), SimpleNamespace(summary=lambda: "2 correo(s) leídos"))[-1])
     v.b_mail.click()
     wait_idle(ui_env)
@@ -609,3 +609,65 @@ def test_settings_weights_tab(ui_env, monkeypatch) -> None:
     assert v.weights.item(3, 3).text() == "+0.190" and v.b_reset.isEnabled()
     v.b_reset.click()
     ui_env.qtbot.waitUntil(lambda: v.weights.item(3, 2).text() == "—", timeout=5000)
+
+
+def test_inbox_search_button_and_search_on_start(ui_env, monkeypatch) -> None:
+    from jobhunter.ui.main_window import MainWindow
+
+    be, ctx = ui_env.backend, ui_env.ctx
+    searched: list[int] = []
+    monkeypatch.setattr(be, "search_now", lambda progress=None, auto=False: (
+        searched.append(1),
+        SimpleNamespace(new=1, analyzed=0, scored=0, failed=[], mail_new=0, notes=[]))[-1])
+    win = MainWindow(ctx)
+    ui_env.qtbot.addWidget(win)
+
+    win.inbox.b_search.click()  # botón de la Bandeja
+    wait_idle(ui_env)
+    assert searched == [1]
+
+    ctx.runner.submit("Buscar ahora", lambda p: __import__("time").sleep(0.3), on_done=None,
+                      on_error=None)
+    win.sources.search_now()  # ya hay una en curso: no se encola otra
+    wait_idle(ui_env)
+    assert searched == [1]
+
+    be.app_cfg.collection.search_on_start = False
+    win.search_on_start()
+    wait_idle(ui_env)
+    assert searched == [1]
+    be.app_cfg.collection.search_on_start = True
+    win.search_on_start()
+    wait_idle(ui_env)
+    assert searched == [1, 1]
+
+
+# --------------------------------------------------------------------------- oferta pegada
+
+
+def test_paste_offer_adds_job_and_generates_documents(ui_env, monkeypatch) -> None:
+    calls = fake_docs(ui_env, monkeypatch)
+    # sin red ni LLM: el alta real pasaría por el pipeline completo, aquí basta con la BD
+    monkeypatch.setattr("jobhunter.ui.backend.workflow.rerank", lambda *a, **k: None)
+    v = JobDetailView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+
+    # faltan campos → aviso y nada en cola
+    v.p_title.setText("Junior Developer")
+    v.p_both.click()
+    assert "Falta la empresa" in v.p_msg.text() and not ui_env.ctx.runner.busy
+
+    v.p_company.setText("Acme Soluciones")
+    v.p_text.setPlainText("Buscamos desarrollador junior con Python y SQL para nuestro equipo. " * 3)
+    v.mode.setCurrentIndex(v.mode.findData("full"))  # las opciones se pueden elegir sin oferta cargada
+    v.hint.setText("más breve")
+    v.p_both.click()
+    wait_idle(ui_env)
+    ui_env.qtbot.waitUntil(lambda: len(calls) == 2, timeout=8000)
+    wait_idle(ui_env)
+
+    assert v.job_id is not None and v.detail.title == "Junior Developer"
+    assert v.detail.company == "Acme Soluciones" and v.detail.source == "manual"
+    assert calls == [f"cv:{v.job_id}:full:None:más breve", f"letter:{v.job_id}:más breve"]
+    assert v.p_title.text() == "" and v.p_text.toPlainText() == ""  # formulario limpio
+    assert v.tabs.currentIndex() == 0

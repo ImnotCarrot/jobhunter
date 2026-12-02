@@ -293,7 +293,7 @@ class Collector:
     def run_source(self, source: JobSource, http: HttpClient) -> SourceRunResult:
         name = source.name
         with self.sf() as s:
-            reason = self._too_soon(s, name)
+            reason = getattr(source, "skip_reason", None) or self._too_soon(s, name)
             run = Run(source=name, started_at=self.now())
             s.add(run)
             if reason:

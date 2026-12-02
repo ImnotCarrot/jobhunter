@@ -13,6 +13,7 @@ salvo que Ollama no esté disponible.
 from __future__ import annotations
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -165,21 +166,39 @@ def analyze_jobs(
             s, ctx, model=model, version=version, limit=n, since=since, job_ids=job_ids,
             force=force,
         )  # fmt: skip
-        for i, job in enumerate(jobs, 1):
-            if progress:
-                progress(i, len(jobs), job)
-            system, user, _ = build_extract_messages(llm_job_text(job, max_chars))
+        # Los hilos solo hacen la llamada al LLM (con datos simples); la sesión de BD y los
+        # objetos ORM se tocan únicamente desde este hilo.
+        prompts = {j.id: build_extract_messages(llm_job_text(j, max_chars))[:2] for j in jobs}
+
+        def call(job_id: int) -> tuple[JobRequirements | None, bool, Exception | None]:
+            system, user = prompts[job_id]
             try:
                 req = client.generate_structured(JobRequirements, system, user, task=TASK)
-            except FATAL_ERRORS:
-                s.commit()
-                raise
-            except LLMError as exc:
-                rep.errors.append({"job_id": job.id, "error": str(exc)})
-                log.warning("analyze failed", job_id=job.id, error=type(exc).__name__)
-                continue
+            except Exception as exc:  # noqa: BLE001  (se reparte en el hilo principal)
+                return None, False, exc
             metrics = client.last_metrics
-            cached = bool(metrics and metrics.cached)
+            return req, bool(metrics and metrics.cached), None
+
+        workers = max(1, min(ctx.matching.analysis_workers, len(jobs) or 1))
+        pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="analyze")
+        futures = [pool.submit(call, j.id) for j in jobs]
+        for i, (job, fut) in enumerate(zip(jobs, futures, strict=True), 1):
+            if progress:
+                progress(i, len(jobs), job)
+            req, cached, err = fut.result()
+            if isinstance(err, FATAL_ERRORS):
+                pool.shutdown(wait=False, cancel_futures=True)
+                s.commit()
+                raise err
+            if err is not None:
+                if not isinstance(err, LLMError):
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    s.commit()
+                    raise err
+                rep.errors.append({"job_id": job.id, "error": str(err)})
+                log.warning("analyze failed", job_id=job.id, error=type(err).__name__)
+                continue
+            assert req is not None
             job.requirements = req.model_dump(mode="json")
             job.analysis_meta = {
                 "model": model,
@@ -193,6 +212,7 @@ def analyze_jobs(
             if hard_filter(ctx, JobView.from_job(job), req):
                 rep.excluded_after += 1
             s.commit()
+        pool.shutdown()
     log.info(
         "analyze done", candidates=rep.candidates, fresh=rep.fresh, selected=rep.selected,
         analyzed=rep.analyzed, from_cache=rep.from_cache, errors=len(rep.errors),

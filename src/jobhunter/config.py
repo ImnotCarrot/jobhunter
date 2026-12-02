@@ -133,6 +133,12 @@ class CollectionConfig(_Strict):
     enabled_sources: list[str] = Field(default_factory=lambda: ["manual"])
     # Cada cuántas horas ejecuta `jobs fetch` la tarea programada (scripts/schedule.ps1).
     schedule_hours: int = Field(6, ge=1, le=24)
+    # Al abrir la app de escritorio se lanza «Buscar ahora» (recolectar → analizar → puntuar).
+    search_on_start: bool = True
+    # La búsqueda automática de arranque se salta las fuentes recolectadas hace menos de N
+    # minutos (abrir la app varias veces seguidas no repite 2 min de descargas). El botón
+    # «Buscar nuevas ofertas» y `jobs fetch` siempre recolectan. 0 = no saltar nada.
+    startup_min_interval_minutes: int = Field(60, ge=0)
     deactivate_after_missing_runs: int = Field(3, ge=1)
     # Fuentes paginadas/parciales: inactivar si no se ven en N días.
     stale_after_days: int = Field(30, ge=1)
@@ -171,6 +177,9 @@ class MatchingWeights(_Strict):
 
 class MatchingConfig(_Strict):
     top_n_for_llm_analysis: int = Field(50, ge=1)
+    # Llamadas simultáneas a Ollama al analizar ofertas. Solo acelera si Ollama tiene
+    # OLLAMA_NUM_PARALLEL>1 (medido: 3 en paralelo ≈ 1,4× más rápido que en serie).
+    analysis_workers: int = Field(1, ge=1, le=8)
     weights: MatchingWeights = Field(default_factory=MatchingWeights)
     # Si existe data/learned_weights.json (ver `jobs weights train`), sustituye a `weights`.
     use_learned_weights: bool = True
@@ -350,6 +359,9 @@ class Candidate(_Strict):
 class Locations(_Strict):
     remote_countries: list[str] = Field(default_factory=list)
     onsite_cities: list[str] = Field(default_factory=list)
+    # Límite geográfico: descarta ofertas que exigen estar/residir fuera de Europa, aunque la
+    # API no traiga ubicación (se mira también la descripción).
+    europe_only: bool = True
 
 
 class Search(_Strict):

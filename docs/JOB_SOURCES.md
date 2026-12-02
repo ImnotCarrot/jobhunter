@@ -56,6 +56,9 @@ Uso personal: se guarda siempre la URL original de la oferta y la fuente, y no s
 - `jobs reclassify` recalcula seniority y relevancia tras cambiar `config/profile.yaml`.
 - Programación: `.\scripts\schedule.ps1 -Install` (cada `collection.schedule_hours` horas).
 
+## Límite geográfico
+Solo Europa (`search.locations.europe_only`). Algunas APIs no traen ubicación (Get on Board, Arbeitnow, RemoteOK): `pipeline/geo.py` la deduce del texto. Es una marca de relevancia, no un borrado: `jobs list --all` enseña el motivo («la descripción exige estar en «chile» (fuera de Europa)»).
+
 ## Fuentes excluidas (no implementar)
 LinkedIn, Indeed, Glassdoor: sus términos prohíben la automatización y pueden bloquear mi cuenta. Para ofertas que encuentre ahí uso la **fuente Manual** con el texto pegado (`jobs add --text`). `jobs add --url` tampoco descarga páginas de esos dominios ni de InfoJobs (que tiene API oficial).
 

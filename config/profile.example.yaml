@@ -37,6 +37,7 @@ search:
   locations:
     remote_countries: [ES]  # remoto válido si es para España
     onsite_cities: []       # ciudades/provincias donde puedo ir en persona o híbrido
+    europe_only: true       # descarta ofertas que exigen residir fuera de Europa (también por la descripción)
   languages_ok: [es, en]
   stack_preferred: []       # p. ej. Java, Kotlin, Python, SQL...
   stack_avoid: []

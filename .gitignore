@@ -10,6 +10,7 @@ config/voice.md
 *.db
 *.db-journal
 *.log
+*.bak
 
 # Python / uv
 .venv/
