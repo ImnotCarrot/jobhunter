@@ -104,6 +104,14 @@ QHeaderView::section { padding: 8px; border: none; border-bottom: 1px solid #E2E
         background: #FFFFFF; color: #64748B; font-weight: 600; font-size: 9pt; }
 QTableCornerButton::section { background: #FFFFFF; border: none; }
 
+/* ---- Kanban ---- */
+QListWidget#kanban { border: none; background: transparent; }
+QListWidget#kanban:focus { border: 1px solid #C7D2FE; }
+QListWidget#kanban::item { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px;
+                           margin: 3px 0; padding: 0; }
+QListWidget#kanban::item:hover { border-color: #CBD5E1; background: #F8FAFC; }
+QListWidget#kanban::item:selected { border: 1.5px solid #6366F1; background: #F5F7FF; }
+
 /* ---- Contenedores ---- */
 QTabWidget::pane { border: 1px solid #E2E8F0; border-radius: 10px; background: #FFFFFF; top: -1px; }
 QTabBar { background: transparent; }

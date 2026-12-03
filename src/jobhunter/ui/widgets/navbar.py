@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from jobhunter.ui import theme
 from jobhunter.ui.icons import icon
@@ -37,13 +37,11 @@ class NavBar(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 0, 10, 0)
         lay.setSpacing(2)
-        self.group = QButtonGroup(self)
         self.buttons: list[NavButton] = []
         for i, (label, icon_name) in enumerate(items):
             b = NavButton(label, icon_name)
             b.setToolTip(f"Ctrl+{i + 1}")
             b.clicked.connect(lambda _=False, i=i: self.setCurrentRow(i))
-            self.group.addButton(b)
             self.buttons.append(b)
             lay.addWidget(b)
         lay.addStretch(1)
@@ -55,7 +53,8 @@ class NavBar(QWidget):
     def highlight(self, row: int) -> None:
         """Marca una sección sin navegar (p. ej. la de origen mientras se ve una ficha)."""
         self._row = row
-        self.buttons[row].setChecked(True)
+        for i, button in enumerate(self.buttons):
+            button.setChecked(i == row)
 
     def setCurrentRow(self, row: int) -> None:  # noqa: N802
         self.highlight(row)

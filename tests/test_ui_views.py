@@ -298,7 +298,7 @@ def test_applications_table_kanban_stale_and_move(ui_env, monkeypatch) -> None:
     bg = v.model.data(v.model.index(stale_row, 0), Qt.ItemDataRole.BackgroundRole)
     assert bg is not None  # fila resaltada
 
-    v.b_toggle.setChecked(True)  # Kanban
+    assert v.view_switch.mode() == "kanban"  # vista por defecto
     assert v.columns["applied"].count() == 1 and v.columns["interview"].count() == 1
     assert "sin novedades" in v.columns["applied"].item(0).text()
 
@@ -730,3 +730,23 @@ def test_documents_open_menu_and_inspector(ui_env, monkeypatch) -> None:
     assert len(opened) == 2
     v.tabs.setCurrentIndex(1)  # la carta: el inspector cambia a su validación
     assert v.reports.currentWidget() is v.letter_report_box
+
+
+def test_applications_card_selector_menu_and_toggle(ui_env) -> None:
+    ui_env.backend.set_state(1, "interesting")
+    v = ApplicationsView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.show()
+    v.refresh()
+    assert not v.column_cards["new"].isVisible()
+    lst = v.columns["interesting"]
+    card = lst.itemWidget(lst.item(0))
+    index = card.combo.findData("preparing")
+    card.combo.setCurrentIndex(index)
+    card.combo.activated.emit(index)
+    ui_env.qtbot.waitUntil(lambda: v.columns["preparing"].count() == 1, timeout=3000)
+    moves = v.context_menu(1).actions()[1].menu().actions()
+    next(a for a in moves if a.text() == "Descartada").trigger()
+    assert ui_env.backend.job_detail(1).state == "discarded"
+    v.view_switch.set_mode("table")
+    assert v.stack.currentWidget() is v.table
