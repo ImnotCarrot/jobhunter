@@ -274,3 +274,9 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 ## InfoJobs, API oficial (2026-12-03)
 - `sources/infojobs.py`: listado + detalle solo de las nuevas (máx. 60 por ejecución), mismas consultas que Adzuna. 5 tests con respuestas **sintéticas** hechas a partir de la documentación.
 - **Pendiente de ti**: registrar la app, poner `INFOJOBS_CLIENT_ID`/`INFOJOBS_CLIENT_SECRET` en `.env` y leer las condiciones de uso. Después: verificar con una petición real, grabar fixtures, y añadir `infojobs` a `enabled_sources`.
+
+## Jooble y buzón de alertas (2026-12-03)
+- Fuente `jooble` implementada y activada (4 tests con respuesta real recortada). Aporta poco para España con la clave actual: pedir a Jooble acceso al mercado español respondiendo a su correo.
+- `mail_alerts` activado en `config/app.yaml` (carpeta `INBOX`, buzón dedicado); lectores de Indeed y Tecnoempleo.
+- **Pendiente de ti**: poner la contraseña de aplicación en `JOBHUNTER_IMAP_PASSWORD` (`.env`), dirigir las alertas a ese buzón y probar `jobs import-mail`; el parseo con correos reales está sin comprobar.
+- Grandes empresas: verificados Mercadona Tech (teamtailor/mercadonatech) y Devoteam (smartrecruiters/devoteam), sin añadir. Amazon responde en `amazon.jobs/en/search.json` (sin implementar, términos sin revisar).

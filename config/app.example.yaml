@@ -17,14 +17,15 @@ llm:
     extract_requirements: false
 
 collection:
-  # Fuentes verificadas (ver docs/JOB_SOURCES.md). adzuna necesita ADZUNA_APP_ID/ADZUNA_APP_KEY en .env.
+  # Fuentes verificadas (ver docs/JOB_SOURCES.md). adzuna necesita ADZUNA_APP_ID/ADZUNA_APP_KEY en .env;
+  # jooble necesita JOOBLE_API_KEY.
   enabled_sources: [manual, greenhouse, lever, ashby, recruitee, workable, personio, smartrecruiters, teamtailor, remotive, arbeitnow, remoteok,
                     getonbrd, jobicy, workingnomads, weworkremotely]
   schedule_hours: 6                  # scripts/schedule.ps1 ejecuta `jobs fetch` cada N horas
   deactivate_after_missing_runs: 3   # ATS/listados completos: inactivar tras N ejecuciones sin verla
   stale_after_days: 30               # fuentes paginadas: inactivar si no se ve en N días
-  min_interval_minutes: { remotive: 360 }   # Remotive pide máx. 4 peticiones/día
-  max_pages: { arbeitnow: 2, adzuna: 2 }
+  min_interval_minutes: { remotive: 360, jooble: 360 }   # Remotive: máx. 4/día · Jooble: 100/día
+  max_pages: { arbeitnow: 2, adzuna: 2, jooble: 2 }
   domain_delay_s: 1.0                # pausa mínima entre peticiones al mismo dominio
   http_timeout_s: 30
   http_max_retries: 3
@@ -80,10 +81,10 @@ mail_alerts:
   host: "imap.gmail.com"
   port: 993
   folder: "JobAlerts"             # carpeta o etiqueta donde llegan las alertas
-  senders: [linkedin.com, infojobs.net]   # solo remitentes que contengan estos textos
+  senders: [linkedin.com, infojobs.net, indeed.com, tecnoempleo.com]   # solo remitentes que contengan estos textos
   lookback_days: 14
   max_messages: 100
-  # extra_link_patterns: ['tecnoempleo\.com/.*-rf-']   # regex de enlaces de oferta de otras webs
+  # extra_link_patterns: ['empleo\.example\.com/oferta/\d+']   # regex de enlaces de otras webs
 
 notifications:
   # Resumen diario: notificación de escritorio con las ofertas nuevas y la mejor puntuada.

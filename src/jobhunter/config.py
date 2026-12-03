@@ -138,9 +138,13 @@ class CollectionConfig(_Strict):
     stale_after_days: int = Field(30, ge=1)
     user_agent: str = DEFAULT_USER_AGENT
     # Intervalo mínimo entre ejecuciones por fuente (p. ej. Remotive pide máx. 4/día).
-    min_interval_minutes: dict[str, int] = Field(default_factory=lambda: {"remotive": 360})
+    min_interval_minutes: dict[str, int] = Field(default_factory=lambda: {
+        "remotive": 360, "jooble": 360
+    })
     # Páginas máximas por fuente paginada.
-    max_pages: dict[str, int] = Field(default_factory=lambda: {"arbeitnow": 2, "adzuna": 2})
+    max_pages: dict[str, int] = Field(default_factory=lambda: {
+        "arbeitnow": 2, "adzuna": 2, "jooble": 2
+    })
     # Segundos mínimos entre peticiones al mismo dominio.
     domain_delay_s: float = Field(1.0, ge=0)
     http_timeout_s: float = Field(30, gt=0)
@@ -288,7 +292,9 @@ class MailAlertsConfig(_Strict):
     port: int = Field(993, ge=1, le=65535)
     folder: str = "JobAlerts"          # carpeta o etiqueta (Gmail: la etiqueta es una carpeta)
     # Solo se leen mensajes cuyo remitente contenga alguno de estos textos (vacío = todos).
-    senders: list[str] = Field(default_factory=lambda: ["linkedin.com", "infojobs.net"])
+    senders: list[str] = Field(default_factory=lambda: [
+        "linkedin.com", "infojobs.net", "indeed.com", "tecnoempleo.com"
+    ])
     lookback_days: int = Field(14, ge=1, le=90)
     max_messages: int = Field(100, ge=1, le=500)
     # Regex adicionales (sobre la URL) para reconocer enlaces de oferta de otras webs.

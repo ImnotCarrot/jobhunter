@@ -387,3 +387,9 @@ Decidido contigo: PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor 
 - RSS público por empresa, sin dependencias nuevas (`xml.etree`). Paginación con `per_page`/`offset` (tope 10 páginas).
 - Workday queda pendiente: endpoint no documentado y con límite estricto. Factorial descartado: solo HTML.
 - `Retry-After: 0` se trata como ausente (backoff normal).
+
+## Jooble y alertas de Indeed/Tecnoempleo (2026-12-03)
+- Jooble por su API oficial, sin dependencias nuevas. La clave va en la ruta: `safe_url` la oculta en logs y errores. «Kingdom of Spain» se normaliza a «Spain».
+- InfoJobs: la API ya no se concede a particulares (según el usuario); la fuente queda sin activar.
+- Alertas: enlaces de Indeed (`jk`) y Tecnoempleo (`/rf-…`) reconocidos sin abrirlos. Probado solo con enlaces sintéticos.
+- El RSS de Tecnoempleo no se usa porque su robots.txt lo prohíbe.

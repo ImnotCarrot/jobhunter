@@ -25,9 +25,9 @@ Todas verificadas el **2026-11-30** con una petición real (User-Agent `JobHunte
 | Working Nomads | tablero remoto, JSON | no | 2026-12-01: 200 JSON (`/api/exposed_jobs/`, ~36 ofertas, se filtra `Development`). robots.txt sin restricciones. Sin nivel de seniority | **implementada** (`workingnomads`) |
 | We Work Remotely | tablero remoto, RSS | no | 2026-12-01: 200 RSS (`/categories/remote-programming-jobs.rss`, 25 ofertas). robots.txt permite todo salvo zonas privadas. Título «Empresa: Puesto» | **implementada** (`weworkremotely`) |
 | Himalayas | tablero remoto, API | no | 2026-12-01: 200 JSON, 119 330 ofertas de todas las áreas (sanidad, etc.) con paginación por cursor | **descartada**: sin filtro útil para desarrollo junior; mucho volumen y ruido |
-| Tecnoempleo | tablero ES | — | 2026-12-01: `/rss.php` → 404; no se ha encontrado API ni RSS público | **descartada** (usar alertas por email o Manual) |
+| Tecnoempleo | tablero ES | — | 2026-12-03: `/alertas-empleo-rss.php` → 200 RSS, pero **robots.txt lo prohíbe** (`Disallow`) para todos | **no implementada** (usar alertas por email o Manual) |
 | Adzuna (ES) | agregador API | sí (gratuita) | 2026-12-02: 200 JSON con claves (`results[]`, `count`); descripción recortada (~500 car.), `redirect_url` a la ficha de Adzuna, sin seniority ni modalidad. Primera pasada: 502 traídas, 413 nuevas, 223 relevantes; segunda: 0 nuevas | **implementada** (`adzuna`, 6 consultas × 2 páginas de 50, últimos 30 días) |
-| Jooble | agregador API | sí | 2026-12-01: 403 (desafío Cloudflare) sin clave; la clave se pide por formulario | **descartada**: necesita clave que no tenemos |
+| Jooble | agregador API | sí (por formulario) | 2026-12-03: `POST jooble.org/api/{clave}` → 200 JSON (`totalCount`, `jobs[]`). La clave solo cubre `jooble.org` (sobre todo EE. UU.): con `location: Spain`, 14 ofertas para «developer»; «España»/«Madrid» → 0; `es.jooble.org` → 403. Fragmento de ~300 car. Cupo: 100 peticiones/día. Primera pasada: 20 nuevas, 6 relevantes | **implementada** (`jooble`, 4 consultas × 2 páginas máx., intervalo 6 h) |
 | InfoJobs | API oficial | sí (app: Client ID + secret, HTTP Basic) | 2026-12-03: `/api/9/offer`, `/api/7/offer/{id}` y `/api/1/dictionary/subcategory` → 401 «Client credentials not valid» sin claves. Documentación: listado y detalle son operaciones públicas (sin OAuth de usuario). Registro tras iniciar sesión; no pude leer las condiciones de uso (enlace vacío sin sesión) | **implementada** (`infojobs`) **sin verificar con claves**; no activada |
 | Teamtailor | ATS RSS público | no | 2026-12-03: `{empresa}.teamtailor.com/jobs.rss` → 200 RSS (probado con `seedtag`, `paack`, `civitatis`, `pccomponentes`, `knowmadmood`, `odilo`: 148 ofertas); 404 si no existe. robots.txt de `*` no veta el feed (`Content-Signal: ai-train=no, ai-input=yes`). 100 ofertas por defecto; `per_page` y `offset` funcionan. Primera pasada: 196 ofertas, 48 relevantes, 10 junior/unknown; segunda: 0 nuevas | **implementada** (`teamtailor`, 5 empresas) |
 | Workday | ATS, JSON de la web de empleo | no | 2026-12-03: `POST {host}/wday/cxs/{tenant}/{site}/jobs` → 200 JSON y detalle con `jobDescription` (Santander, BBVA, Amadeus). robots.txt por empresa permite `/{site}/` (no menciona `/wday/`). No es una API documentada y limita con 429 enseguida | **verificada, sin implementar** (ritmo muy bajo si se hace) |
@@ -53,6 +53,7 @@ Uso personal: se guarda siempre la URL original de la oferta y la fuente, y no s
 - Working Nomads: `https://www.workingnomads.com/api/exposed_jobs/`
 - We Work Remotely: `https://weworkremotely.com/categories/remote-programming-jobs.rss`
 - Adzuna: `https://api.adzuna.com/v1/api/jobs/es/search/{page}?app_id=…&app_key=…&what=…&results_per_page=50&max_days_old=30&sort_by=date`
+- Jooble: `POST https://jooble.org/api/{clave}` con `{"keywords", "location": "Spain", "page"}`
 
 ## Cómo se recolecta (Fase 3)
 - `jobhunter jobs fetch [--source X]`. Una fila en `runs` por fuente con `status` (ok/partial/failed/skipped), `stats` y `errors`. Un fallo de una fuente, de una empresa o de una oferta concreta se registra y no detiene el resto.
@@ -109,7 +110,7 @@ Orden implementado: título (senior/lead/staff… → senior; mid/II/III → mid
 Se define en `config/profile.yaml` (roles, stack preferido, ubicaciones, modalidades, idiomas). Las fuentes lo usan para construir sus consultas.
 
 ## Alertas de email (Fase 8)
-Lectura IMAP de solo lectura de mis propias alertas (`mail_alerts` en app.yaml, `jobs import-mail`): se da de alta título, empresa, enlace y ubicación en la fuente Manual sin abrir ningún enlace. Ver DECISIONS (8.1).
+Lectura IMAP de solo lectura de mis propias alertas (`mail_alerts` en app.yaml, `jobs import-mail`; reconoce enlaces de LinkedIn, InfoJobs, Indeed y Tecnoempleo): se da de alta título, empresa, enlace y ubicación en la fuente Manual sin abrir ningún enlace. Ver DECISIONS (8.1).
 
 ## Ideas posteriores (opcionales)
 - Resumen diario por Telegram (el de escritorio ya existe).

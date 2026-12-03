@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import time
 import zlib
 from collections.abc import Callable
@@ -33,6 +34,8 @@ RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 # Parámetros que nunca se guardan en la caché ni en los logs.
 SECRET_PARAMS = frozenset({"app_id", "app_key", "api_key", "apikey", "key", "token"})
 MAX_RETRY_AFTER_S = 120.0
+# Jooble lleva la clave en la ruta, no en un parámetro.
+SECRET_PATH = re.compile(r"^(/api/)[^/]+")
 
 
 class HttpStatusError(SourceError):
@@ -46,7 +49,10 @@ def safe_url(url: str) -> str:
     parts = urlsplit(url)
     query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
              if k.lower() not in SECRET_PARAMS]  # fmt: skip
-    return urlunsplit(parts._replace(query=urlencode(query)))
+    path = parts.path
+    if (parts.hostname or "").endswith("jooble.org"):
+        path = SECRET_PATH.sub(r"\1***", path)
+    return urlunsplit(parts._replace(path=path, query=urlencode(query)))
 
 
 @dataclass

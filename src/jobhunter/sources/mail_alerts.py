@@ -20,6 +20,7 @@ from datetime import date, timedelta
 from email.message import Message
 from email.policy import default as default_policy
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 
 from jobhunter.config import MailAlertsConfig
 from jobhunter.pipeline.dedup import canonical_url
@@ -28,6 +29,10 @@ from jobhunter.sources.base import RawJob, SourceError
 # (sitio, regex sobre la URL, función URL → URL canónica)
 _LINKEDIN = re.compile(r"linkedin\.com/(?:comm/)?jobs/view/(?:[\w-]*?-)?(\d{6,})", re.I)
 _INFOJOBS = re.compile(r"infojobs\.net/[^?#\s]*?of-i[0-9a-f]{8,}", re.I)
+_TECNOEMPLEO = re.compile(r"tecnoempleo\.com/[^?#\s]*?/rf-[0-9a-z]{8,}", re.I)
+# Indeed: `jk` identifica la oferta; los enlaces patrocinados (`pagead`) pueden no traerlo.
+_INDEED = re.compile(r"//(?:[\w-]+\.)*indeed\.com/(?:rc/clk|viewjob|pagead/clk)[^\s]*", re.I)
+_INDEED_JK = re.compile(r"[?&]jk=([0-9a-f]{16})", re.I)
 
 NOISE = re.compile(
     r"^(ver (la )?oferta|view job|apply|aplicar|solicitud sencilla|easy apply|"
@@ -52,6 +57,13 @@ def _site_url(href: str, extra: list[re.Pattern[str]]) -> tuple[str, str] | None
         return "linkedin", f"https://www.linkedin.com/jobs/view/{m.group(1)}"
     if m := _INFOJOBS.search(href):
         return "infojobs", canonical_url("https://" + m.group(0).split("//")[-1]) or href
+    if m := _TECNOEMPLEO.search(href):
+        return "tecnoempleo", "https://www." + m.group(0)
+    if _INDEED.search(href):
+        parts = urlsplit(href)
+        if jk := _INDEED_JK.search(href):
+            return "indeed", f"https://{parts.netloc}/viewjob?jk={jk.group(1)}"
+        return "indeed", canonical_url(href) or href
     for pat in extra:
         if pat.search(href):
             return "other", canonical_url(href) or href

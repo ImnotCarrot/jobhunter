@@ -39,7 +39,7 @@ class MailImportResult:
 
 def credentials() -> tuple[str, str]:
     env = load_env()
-    if not env.imap_user or env.imap_password is None:
+    if not env.imap_user or not env.imap_password or not env.imap_password.get_secret_value():
         raise MailAlertsError(
             "Faltan JOBHUNTER_IMAP_USER y JOBHUNTER_IMAP_PASSWORD en .env (contraseña de "
             "aplicación, no la principal)."
