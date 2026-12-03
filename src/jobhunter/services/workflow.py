@@ -69,7 +69,7 @@ def search_now(
     progress: Progress | None = None,
 ) -> SearchReport:
     rep = SearchReport()
-    if app_cfg.mail_alerts.enabled:
+    if app_cfg.mail_alerts.enabled and not only:  # una fuente suelta no relee el correo
         # Un fallo del buzón (credenciales, red) no impide el resto de la búsqueda.
         from jobhunter.services.mail_alerts import MailAlertsError, import_alerts
 

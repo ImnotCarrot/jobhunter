@@ -61,6 +61,8 @@ QPushButton#chip { border: 1px solid #C7D2FE; border-radius: 14px; padding: 4px 
 QPushButton#chip:hover { background: #E0E7FF; }
 QPushButton#chip:disabled { background: #F1F5F9; border-color: #E2E8F0; color: #94A3B8; }
 QToolButton#menu { padding-right: 26px; }
+QToolButton#rowAction { padding: 3px; margin: 4px 6px; border-color: #E2E8F0; }
+QToolButton#rowAction:focus { padding: 2px; }
 QToolButton::menu-indicator { subcontrol-position: right center; subcontrol-origin: padding; right: 8px; }
 QFrame#segmented { background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 9px; }
 QPushButton#segment { border: 1px solid transparent; background: transparent; padding: 4px 14px;
