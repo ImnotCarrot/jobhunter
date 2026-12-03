@@ -1,20 +1,18 @@
-"""Candidaturas: tabla o tablero Kanban por estado, con versiones de CV/carta y avisos."""
+"""Candidaturas: tablero Kanban (o tabla) por estado, con versiones de CV/carta y avisos."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPoint, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QComboBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QListWidget,
     QListWidgetItem,
-    QPushButton,
+    QMenu,
     QScrollArea,
     QStackedWidget,
     QTableView,
@@ -31,10 +29,17 @@ from jobhunter.ui.common import (
     fmt_dt,
     heading,
 )
+from jobhunter.ui.theme import STATE_TONE, score_tone
+from jobhunter.ui.widgets.badge import Badge
+from jobhunter.ui.widgets.card import Card
+from jobhunter.ui.widgets.kanban import KanbanCard, KanbanList
+from jobhunter.ui.widgets.pill_delegate import TONE_ROLE, PillDelegate
+from jobhunter.ui.widgets.segmented import SegmentedControl
 
 COLUMNS = ["Pts", "Oferta", "Empresa", "Estado", "CV", "Carta", "CV enviado", "Carta enviada",
            "Enviada el", "Última novedad", ""]  # fmt: skip
-STALE_BRUSH = QBrush(QColor(255, 193, 7, 90))
+STALE_BRUSH = QBrush(QColor(255, 193, 7, 60))
+COLUMN_WIDTH = 224
 
 
 def doc_label(d: Any) -> str:
@@ -74,37 +79,15 @@ class ApplicationsModel(QAbstractTableModel):
                 doc_label(r.sent_cv), doc_label(r.sent_letter), fmt_dt(r.applied_at, False),
                 fmt_dt(r.updated_at, False), "⚠ sin novedades" if r.stale else "",
             ][col]  # fmt: skip
+        if role == TONE_ROLE and col == 0:
+            return score_tone(r.score)
+        if role == TONE_ROLE and col == 3:
+            return STATE_TONE.get(r.state, "neutral")
         if role == Qt.ItemDataRole.BackgroundRole and r.stale:
             return STALE_BRUSH
         if role == Qt.ItemDataRole.ToolTipRole and r.stale:
             return "Enviada sin novedades: conviene hacer seguimiento."
         return None
-
-
-class KanbanList(QListWidget):
-    """Columna del tablero: acepta tarjetas arrastradas desde otras columnas."""
-
-    cardDropped = Signal(int, str)  # job_id, estado destino
-
-    def __init__(self, state: str, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.state = state
-        self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
-        self.setDefaultDropAction(Qt.DropAction.MoveAction)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.setAccessibleName(f"Columna {STATE_NAME[state]}")
-        self.setWordWrap(True)
-        self.setMinimumWidth(190)
-
-    def dropEvent(self, event: Any) -> None:  # noqa: N802
-        src = event.source()
-        if isinstance(src, KanbanList) and src is not self and src.currentItem() is not None:
-            jid = src.currentItem().data(Qt.ItemDataRole.UserRole)
-            event.setDropAction(Qt.DropAction.IgnoreAction)
-            event.ignore()
-            self.cardDropped.emit(jid, self.state)  # la vista recarga desde la BD
-            return
-        event.ignore()
 
 
 class ApplicationsView(QWidget):
@@ -114,15 +97,16 @@ class ApplicationsView(QWidget):
         super().__init__(parent)
         self.ctx = ctx
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 14, 20, 14)
-        lay.setSpacing(10)
+        lay.setContentsMargins(20, 16, 20, 14)
+        lay.setSpacing(12)
         top = QHBoxLayout()
         top.addWidget(heading("Candidaturas"))
+        self.status = QLabel()
+        self.status.setObjectName("muted")
+        top.addWidget(self.status)
         top.addStretch(1)
-        self.b_toggle = QPushButton("Ver como &Kanban")
-        self.b_toggle.setCheckable(True)
-        self.b_toggle.toggled.connect(self._toggle)
-        top.addWidget(self.b_toggle)
+        self.view_switch = SegmentedControl([("kanban", "Kanban"), ("table", "Tabla")])
+        top.addWidget(self.view_switch)
         lay.addLayout(top)
         self.alert = QLabel()
         self.alert.setObjectName("alert")
@@ -131,75 +115,100 @@ class ApplicationsView(QWidget):
         lay.addWidget(self.alert)
 
         self.stack = QStackedWidget()
+        self.stack.addWidget(self._build_board())
+        self.stack.addWidget(self._build_table())
+        self.view_switch.changed.connect(
+            lambda mode: self.stack.setCurrentIndex(int(mode == "table")))
         lay.addWidget(self.stack, 1)
+        hint = QLabel("Arrastra una tarjeta o usa su selector para cambiar de estado. "
+                      "Intro abre la ficha; el clic derecho muestra más acciones.")  # fmt: skip
+        hint.setObjectName("muted")
+        lay.addWidget(hint)
+        ctx.bus.jobsChanged.connect(self.refresh)
 
-        # tabla
+    # ------------------------------------------------------------------ construcción
+    def _build_table(self) -> QTableView:
         self.model = ApplicationsModel(self)
         self.table = QTableView()
         self.table.setModel(self.model)
+        self.table.setItemDelegate(PillDelegate(self.table))
         self.table.setAccessibleName("Candidaturas")
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setAlternatingRowColors(True)
         self.table.setTabKeyNavigation(False)
         self.table.verticalHeader().setVisible(False)
-        self.table.verticalHeader().setDefaultSectionSize(32)
+        self.table.verticalHeader().setDefaultSectionSize(40)
         self.table.setShowGrid(False)
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table.doubleClicked.connect(lambda *_: self._open_selected())
-        self.stack.addWidget(self.table)
+        self._context_menu_on(self.table)
+        sc = QShortcut(QKeySequence("Return"), self.table)
+        sc.setContext(Qt.ShortcutContext.WidgetShortcut)
+        sc.activated.connect(self._open_selected)
+        return self.table
 
-        # kanban
+    def _build_board(self) -> QScrollArea:
         self.columns: dict[str, KanbanList] = {}
+        self.column_cards: dict[str, Card] = {}
+        self.column_counts: dict[str, Badge] = {}
         board = QWidget()
-        bl = QHBoxLayout(board)
+        row = QHBoxLayout(board)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
         for value, label in STATE_CHOICES:
-            col = QVBoxLayout()
-            title = QLabel(label)
-            title.setObjectName("h2")
-            col.addWidget(title)
+            card = Card(label, padding=8)
+            card.setMinimumWidth(COLUMN_WIDTH)
+            count = Badge("0")
+            card.actions.addWidget(count)
             lst = KanbanList(value)
             lst.cardDropped.connect(self._move)
-            lst.itemActivated.connect(lambda it: self.jobActivated.emit(it.data(Qt.ItemDataRole.UserRole)))
+            lst.itemActivated.connect(
+                lambda it: self.jobActivated.emit(it.data(Qt.ItemDataRole.UserRole)))
+            self._context_menu_on(lst)
+            card.body.addWidget(lst, 1)
             self.columns[value] = lst
-            col.addWidget(lst, 1)
-            bl.addLayout(col)
+            self.column_cards[value] = card
+            self.column_counts[value] = count
+            row.addWidget(card, 1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(board)
         scroll.setAccessibleName("Tablero Kanban")
-        self.stack.addWidget(scroll)
+        return scroll
 
-        # mover con teclado (alternativa al arrastre)
-        row = QHBoxLayout()
-        self.b_open = QPushButton("&Abrir ficha")
-        self.b_open.clicked.connect(self._open_selected)
-        self.move_to = QComboBox()
-        self.move_to.setAccessibleName("Nuevo estado")
+    def _context_menu_on(self, widget: Any) -> None:
+        widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        widget.customContextMenuRequested.connect(
+            lambda pos, w=widget: self._show_menu(w, pos))
+
+    def context_menu(self, job_id: int) -> QMenu:
+        menu = QMenu(self)
+        menu.addAction("Abrir ficha", lambda: self.jobActivated.emit(job_id))
+        moves = menu.addMenu("Mover a…")
         for value, label in STATE_CHOICES:
-            self.move_to.addItem(label, value)
-        self.b_move = QPushButton("&Mover a este estado")
-        self.b_move.clicked.connect(self._move_selected)
-        row.addWidget(self.b_open)
-        row.addStretch(1)
-        row.addWidget(QLabel("Cambiar estado:"))
-        row.addWidget(self.move_to)
-        row.addWidget(self.b_move)
-        lay.addLayout(row)
-        sc = QShortcut(QKeySequence("Return"), self.table)
-        sc.setContext(Qt.ShortcutContext.WidgetShortcut)
-        sc.activated.connect(self._open_selected)
+            moves.addAction(label, lambda v=value: self._move(job_id, v))
+        return menu
 
-        ctx.bus.jobsChanged.connect(self.refresh)
+    def _show_menu(self, widget: Any, pos: QPoint) -> None:
+        index = widget.indexAt(pos)
+        if not index.isValid():
+            return
+        widget.setCurrentIndex(index)
+        if widget is self.table:
+            job_id = self.model.rows[index.row()].job_id
+        else:
+            job_id = index.data(Qt.ItemDataRole.UserRole)
+        self.context_menu(job_id).exec(widget.viewport().mapToGlobal(pos))
 
     # ------------------------------------------------------------------ datos
     def refresh(self) -> None:
         keep = self.selected_job()
         rows = self.ctx.backend.applications()
         self.model.set_rows(rows)
+        self.status.setText(f"{len(rows)} candidatura(s)")
         for lst in self.columns.values():
             lst.clear()
         for r in rows:
@@ -210,10 +219,19 @@ class ApplicationsView(QWidget):
                 text += "\n⚠ sin novedades"
             it = QListWidgetItem(text)
             it.setData(Qt.ItemDataRole.UserRole, r.job_id)
-            if r.stale:
-                it.setBackground(STALE_BRUSH)
-            it.setToolTip(f"{r.title} — {r.company}\nCV: {doc_label(r.cv)} · Carta: {doc_label(r.letter)}")
-            self.columns[r.state].addItem(it)
+            it.setToolTip(f"#{r.job_id} {r.title} — {r.company}\n"
+                          f"CV: {doc_label(r.cv)} · Carta: {doc_label(r.letter)}")  # fmt: skip
+            lst = self.columns[r.state]
+            lst.addItem(it)
+            card = KanbanCard(r)
+            card.stateChosen.connect(lambda state, jid=r.job_id: self._move(jid, state))
+            lst.setItemWidget(it, card)
+            if r.job_id == keep:
+                lst.setCurrentItem(it)
+        for state, lst in self.columns.items():
+            self.column_counts[state].setText(str(lst.count()))
+            lst.fit_cards()
+        self.column_cards["new"].setVisible(self.columns["new"].count() > 0)
         stale = [r for r in rows if r.stale]
         days = self.ctx.backend.stale_days
         self.alert.setVisible(bool(stale))
@@ -227,11 +245,9 @@ class ApplicationsView(QWidget):
                     self.table.selectRow(i)
 
     def selected_job(self) -> int | None:
-        if self.stack.currentIndex() == 1:
-            for lst in self.columns.values():
-                if lst.currentItem() is not None and lst.hasFocus():
-                    return lst.currentItem().data(Qt.ItemDataRole.UserRole)
-            for lst in self.columns.values():
+        if self.view_switch.mode() == "kanban":
+            lists = sorted(self.columns.values(), key=lambda w: not w.hasFocus())
+            for lst in lists:
                 if lst.currentItem() is not None:
                     return lst.currentItem().data(Qt.ItemDataRole.UserRole)
             return None
@@ -239,19 +255,10 @@ class ApplicationsView(QWidget):
         return self.model.rows[idx.row()].job_id if idx.isValid() else None
 
     # ------------------------------------------------------------------ acciones
-    def _toggle(self, on: bool) -> None:
-        self.stack.setCurrentIndex(1 if on else 0)
-        self.b_toggle.setText("Ver como &tabla" if on else "Ver como &Kanban")
-
     def _open_selected(self, *_: Any) -> None:
         jid = self.selected_job()
         if jid is not None:
             self.jobActivated.emit(jid)
-
-    def _move_selected(self) -> None:
-        jid = self.selected_job()
-        if jid is not None:
-            self._move(jid, self.move_to.currentData())
 
     def _move(self, job_id: int, state: str) -> None:
         try:
