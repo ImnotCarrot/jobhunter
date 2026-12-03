@@ -369,3 +369,10 @@ Decidido contigo: PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor 
 - **Kanban**: se mantiene `QListWidget` (arrastre) con una tarjeta por item; «Nueva» solo aparece si tiene candidaturas. La rueda no cambia el selector de la tarjeta.
 - **Pills en tablas** con delegates (`PillDelegate`, `InboxDelegate`) en vez de widgets por celda, por rendimiento.
 - Alto contraste: igual que antes, no se aplica la hoja de estilos.
+
+## 2026-12-03 · Una sola instancia de la app de escritorio
+
+- `ui/single_instance.py`: `QLockFile` (`data/ui.lock`, recupera cerrojos de procesos muertos) decide quién es la instancia; el segundo arranque la avisa por `QLocalServer` y termina. Sin dependencias nuevas (`QtNetwork` viene en `pyside6-essentials`).
+- No contradice «sin puertos ni servidores»: en Windows es una tubería con nombre limitada al usuario (`UserAccessOption`), sin red.
+- El nombre depende de la carpeta `data/`: otro `JOBHUNTER_HOME` es otra instancia.
+- `--digest` con la app abierta termina sin hacer nada (la app abierta ya avisa del resumen). Por eso `digest.ps1 -Now` no muestra nada si la app está abierta.

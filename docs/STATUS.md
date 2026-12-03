@@ -255,3 +255,7 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 ## Icono de la barra de tareas (2026-12-03)
 - A veces la ventana salía sin icono: el proceso se identificaba como `JobHunter.Desktop`, pero el acceso directo no llevaba ese AppUserModelID. `.\scripts\shortcut.ps1` crea los accesos del Escritorio y del menú Inicio y se lo graba (`ui/shortcut.py`, ctypes, sin dependencias). 1 test.
 - **Pendiente de ti**: abrir la app varias veces y confirmar que el icono sale siempre; si tenías un anclaje a la barra de tareas, desánclalo y vuelve a anclarlo.
+
+## Una sola instancia (2026-12-03)
+- Abrir la app con ella ya abierta no crea otra ventana: trae al frente la existente (restaurada si estaba minimizada). 4 tests nuevos y prueba con dos procesos reales (plataforma offscreen).
+- **Pendiente de ti**: comprobar en tu escritorio que la ventana salta al frente. Cierra antes la app que tengas abierta: una instancia anterior a este cambio no se detecta.
