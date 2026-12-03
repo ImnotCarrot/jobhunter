@@ -81,7 +81,7 @@ QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox, QSpinBox, QDateEdit {
     selection-background-color: #C7D2FE; selection-color: #0F172A; }
 QLineEdit:disabled, QPlainTextEdit:disabled, QComboBox:disabled { background: #F1F5F9; color: #94A3B8; }
 QTextBrowser#reading { border: 1px solid transparent; padding: 0; font-size: 10.5pt; color: #1E293B; }
-QTextBrowser#reading:focus { border: 1px solid #6366F1; }
+QTextBrowser#reading:focus { border: 1px solid #E2E8F0; }
 QComboBox { min-height: 20px; padding-right: 24px; }
 QComboBox[active="true"], QLineEdit[active="true"] { border: 1px solid #6366F1; background: #EEF2FF; }
 QComboBox::drop-down { border: none; width: 24px; }

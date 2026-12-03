@@ -203,7 +203,7 @@ class InboxView(QWidget):
         self.f_remote = self._combo("Modalidad", [("Toda modalidad", None)] + [
             (v, k) for k, v in REMOTE_NAME.items()])  # fmt: skip
         self.f_date = self._combo("Fecha", DATE_CHOICES)
-        self.f_state = self._combo("Estado", [("Activas (sin descartadas)", None)] + [
+        self.f_state = self._combo("Estado", [("Sin descartadas", None)] + [
             (label, value) for value, label in STATE_CHOICES])  # fmt: skip
         self._combos = (self.f_source, self.f_seniority, self.f_remote, self.f_date, self.f_state)
         self.f_company = QLineEdit()

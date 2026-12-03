@@ -82,7 +82,9 @@ class DocumentsView(QWidget):
         current = None
         for jid, label, has_cv, has_letter in jobs:
             tags = " · ".join(t for t, ok in (("CV", has_cv), ("Carta", has_letter)) if ok)
-            it = QListWidgetItem(f"#{jid}  {label}\n{tags}")
+            title, _, company = label.rpartition(" — ")
+            it = QListWidgetItem(f"{title or label}\n{company}\n#{jid} · {tags}")
+            it.setToolTip(label)
             it.setData(Qt.ItemDataRole.UserRole, jid)
             self.job_list.addItem(it)
             if jid == self.job_id:
@@ -112,7 +114,8 @@ class DocumentsView(QWidget):
         lay.addWidget(heading("Generados", 2))
         self.job_list = QListWidget()
         self.job_list.setAccessibleName("Ofertas con documentos generados")
-        self.job_list.setWordWrap(True)
+        self.job_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.job_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.job_list.currentItemChanged.connect(self._pick_job)
         lay.addWidget(self.job_list, 1)
         return side

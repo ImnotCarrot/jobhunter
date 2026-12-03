@@ -49,8 +49,13 @@ class ScoreBreakdown(QWidget):
             return
         score = bd.get("score")
         self.total.set("—" if score is None else f"{score:.0f}", score_tone(score))
+        # una sola frase (las barras ya detallan el resto); el resumen completo va en el tooltip
+        full = bd.get("summary", "")
+        skills = ((bd.get("components") or {}).get("skills") or {}).get("text")
+        headline = skills or (full.splitlines() or [""])[0]
         extra = [f"× {m['factor']}: {m['reason']}" for m in bd.get("multipliers") or []]
-        self.summary.setText("\n".join(filter(None, [bd.get("summary", ""), *extra])))
+        self.summary.setText("\n".join(filter(None, [headline, *extra])))
+        self.summary.setToolTip(full)
         for row, (name, c) in enumerate((bd.get("components") or {}).items()):
             value = c.get("value")
             pct = None if value is None else round(100 * value)
