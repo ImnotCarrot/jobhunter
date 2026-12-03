@@ -393,3 +393,7 @@ PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor local ni puertos, 
 - InfoJobs: la API ya no se concede a particulares (comprobado a mano); la fuente queda sin activar.
 - Alertas: enlaces de Indeed (`jk`) y Tecnoempleo (`/rf-…`) reconocidos sin abrirlos. Probado solo con enlaces sintéticos.
 - El RSS de Tecnoempleo no se usa porque su robots.txt lo prohíbe.
+
+## Grandes empresas (2026-12-03)
+- Capgemini por su API `llm/v1`, permitida en robots.txt; sin dependencias nuevas. El detalle se pide siempre (pocas decenas) porque el nivel de experiencia solo viene ahí.
+- Amazon descartada por sus condiciones de uso. NTT DATA exigiría renderizar miles de fichas: no se hace.
