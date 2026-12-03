@@ -103,6 +103,29 @@ def test_parse_extra_pattern_and_no_links() -> None:
     assert j.site == "other" and j.company == "Foo SL"
 
 
+@pytest.mark.parametrize(("href", "site", "url"), [
+    ("https://es.indeed.com/rc/clk/dl?jk=0123456789abcdef&from=ja&tk=zzz", "indeed",
+     "https://es.indeed.com/viewjob?jk=0123456789abcdef"),
+    ("https://www.tecnoempleo.com/dev-junior-acme/java/rf-7c3a1b7c524c03e86c49?utm_source=a",
+     "tecnoempleo", "https://www.tecnoempleo.com/dev-junior-acme/java/rf-7c3a1b7c524c03e86c49"),
+])
+def test_parse_indeed_and_tecnoempleo(href: str, site: str, url: str) -> None:
+    (j,) = parse_html(f'<a href="{href}">Dev Junior</a><p>Foo SL</p><p>Murcia</p>')
+    assert (j.site, j.url) == (site, url)
+    assert (j.title, j.company, j.location) == ("Dev Junior", "Foo SL", "Murcia")
+
+
+def test_empty_password_counts_as_missing(monkeypatch) -> None:
+    from pydantic import SecretStr
+
+    from jobhunter.services.mail_alerts import credentials
+
+    env = type("E", (), {"imap_user": USER, "imap_password": SecretStr("")})()
+    monkeypatch.setattr("jobhunter.services.mail_alerts.load_env", lambda: env)
+    with pytest.raises(MailAlertsError, match="JOBHUNTER_IMAP_PASSWORD"):
+        credentials()
+
+
 def test_raw_job_is_deterministic() -> None:
     (j, _) = parse_html((FIX / "linkedin_alert.html").read_text(encoding="utf-8"))
     assert to_raw_job(j) == to_raw_job(j)
