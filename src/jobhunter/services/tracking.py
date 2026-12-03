@@ -95,6 +95,7 @@ class InboxRow:
     posted_at: datetime | None
     state: str
     feedback: str | None
+    summary: str = ""  # resumen del desglose de la puntuación
 
 
 @dataclass
@@ -218,6 +219,7 @@ def inbox(sf: sessionmaker[Session], f: InboxFilters | None = None) -> list[Inbo
                     _aware(job.first_seen_at), _aware(job.posted_at),
                     (app.state if app else ApplicationState.NEW).value,
                     job.user_feedback.value if job.user_feedback else None,
+                    str(bd.get("summary") or ""),
                 )  # fmt: skip
             )
             if len(rows) >= f.limit:
