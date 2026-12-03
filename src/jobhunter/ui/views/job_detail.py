@@ -110,6 +110,7 @@ def breakdown_html(bd: dict[str, Any] | None) -> str:
 
 class JobDetailView(QWidget):
     openDocuments = Signal(int)
+    backRequested = Signal()
 
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -120,6 +121,10 @@ class JobDetailView(QWidget):
         lay.setContentsMargins(20, 14, 20, 14)
         lay.setSpacing(10)
 
+        self.b_back = QPushButton("← Volver")
+        self.b_back.setObjectName("ghost")
+        self.b_back.clicked.connect(self.backRequested.emit)
+        lay.addWidget(self.b_back, 0, Qt.AlignmentFlag.AlignLeft)
         self.title = heading("Oferta")
         self.meta = QLabel()
         self.meta.setObjectName("muted")

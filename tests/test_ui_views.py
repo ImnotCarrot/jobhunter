@@ -188,7 +188,7 @@ def test_full_flow_new_job_cv_letter_review_ready(ui_env, monkeypatch) -> None:
     # 5. marcar como lista sin tocar la terminal
     w.documents.b_ready.click()
     assert ui_env.backend.job_detail(1).state == "ready"
-    w.nav.setCurrentRow(3)
+    w.nav.setCurrentRow(2)
     assert [r.state for r in w.applications.model.rows] == ["ready"]
 
 
@@ -444,8 +444,7 @@ def test_keyboard_navigation_and_focus(ui_env) -> None:
     w = MainWindow(ui_env.ctx)
     ui_env.qtbot.addWidget(w)
     activate(ui_env, w)
-    for i, page in enumerate((w.inbox, w.detail, w.documents, w.applications, w.sources,
-                              w.settings)):  # fmt: skip
+    for i, page in enumerate((w.inbox, w.documents, w.applications, w.sources, w.settings)):
         ui_env.qtbot.keyClick(w, Qt.Key(Qt.Key.Key_1 + i), Qt.KeyboardModifier.ControlModifier)
         assert w.stack.currentWidget() is page, f"Ctrl+{i + 1}"
 
@@ -671,3 +670,30 @@ def test_paste_offer_adds_job_and_generates_documents(ui_env, monkeypatch) -> No
     assert calls == [f"cv:{v.job_id}:full:None:más breve", f"letter:{v.job_id}:más breve"]
     assert v.p_title.text() == "" and v.p_text.toPlainText() == ""  # formulario limpio
     assert v.tabs.currentIndex() == 0
+
+
+# --------------------------------------------------------------------------- navegación
+
+
+def test_detail_opens_from_origin_and_goes_back(ui_env) -> None:
+    w = MainWindow(ui_env.ctx)
+    ui_env.qtbot.addWidget(w)
+    activate(ui_env, w)
+    w.nav.setCurrentRow(2)
+    w.show_job(1)
+    assert w.stack.currentWidget() is w.detail and w.nav.currentRow() == 2
+    w.detail.b_back.click()
+    assert w.stack.currentWidget() is w.applications
+    w.show_job(1)
+    ui_env.qtbot.keyClick(w.detail.desc, Qt.Key.Key_Escape)
+    assert w.stack.currentWidget() is w.applications
+
+
+def test_sidebar_counts_follow_changes(ui_env) -> None:
+    w = MainWindow(ui_env.ctx)
+    ui_env.qtbot.addWidget(w)
+    pending, active = ui_env.backend.nav_counts()
+    assert active == 0 and pending > 0
+    ui_env.backend.set_state(1, "interesting")
+    ui_env.ctx.bus.jobsChanged.emit()
+    assert w.nav.buttons[2].badge.text() == "1"

@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QDockWidget,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -21,15 +22,21 @@ from PySide6.QtWidgets import (
 
 from jobhunter.db.base import utcnow
 from jobhunter.ui.common import AppContext
+from jobhunter.ui.icons import make_app_icon
 from jobhunter.ui.views.applications import ApplicationsView
 from jobhunter.ui.views.documents import DocumentsView
-from jobhunter.ui.views.inbox import InboxView
+from jobhunter.ui.views.inbox import MAX_AGE_DAYS, InboxView
 from jobhunter.ui.views.job_detail import JobDetailView
 from jobhunter.ui.views.settings import SettingsView
 from jobhunter.ui.views.sources import SourcesView
+from jobhunter.ui.widgets.navbar import NavBar
 from jobhunter.ui.worker import STATE_LABELS, TaskState
 
-PAGES = ["Bandeja", "Oferta", "Documentos", "Candidaturas", "Fuentes", "Ajustes"]
+# (etiqueta, icono). La ficha de oferta no está en el menú: se abre desde Bandeja o Candidaturas.
+PAGES = [("Bandeja", "inbox"), ("Documentos", "file-text"), ("Candidaturas", "kanban"),
+         ("Fuentes", "rss"), ("Ajustes", "settings")]  # fmt: skip
+NAV_INBOX, NAV_DOCUMENTS, NAV_APPLICATIONS = 0, 1, 2
+INBOX_LIMIT = 500
 SESSION_KEY = "last_session_at"
 
 
@@ -43,7 +50,7 @@ class TaskPanel(QWidget):
         self.list = QListWidget()
         self.list.setAccessibleName("Tareas en segundo plano")
         lay.addWidget(self.list)
-        self.b_cancel = QPushButton("&Cancelar la tarea en cola")
+        self.b_cancel = QPushButton("Cancelar la tarea en cola")
         self.b_cancel.clicked.connect(self.cancel_selected)
         lay.addWidget(self.b_cancel)
         ctx.runner.queueChanged.connect(self.refresh)
@@ -75,30 +82,12 @@ class MainWindow(QMainWindow):
 
         central = QWidget()
         row = QHBoxLayout(central)
-        self.nav = QListWidget()
-        self.nav.setObjectName("nav")
-        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.nav.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.nav.setAccessibleName("Navegación")
-        for i, name in enumerate(PAGES, 1):
-            it = QListWidgetItem(name)
-            it.setToolTip(f"Ctrl+{i}")
-            self.nav.addItem(it)
-        self.stack = QStackedWidget()
-        panel = QWidget()
-        panel.setObjectName("navPanel")
-        panel.setFixedWidth(210)
-        pl = QVBoxLayout(panel)
-        pl.setContentsMargins(0, 0, 0, 8)
-        pl.setSpacing(0)
-        app_title = QLabel("JobHunter")
-        app_title.setObjectName("appTitle")
-        pl.addWidget(app_title)
-        pl.addWidget(self.nav, 1)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
-        row.addWidget(panel)
+        self.nav = NavBar(PAGES)
+        self.stack = QStackedWidget()
+        self.stack.setObjectName("pages")
+        row.addWidget(self._build_sidebar())
         row.addWidget(self.stack, 1)
         self.setCentralWidget(central)
 
@@ -108,9 +97,10 @@ class MainWindow(QMainWindow):
         self.applications = ApplicationsView(ctx)
         self.sources = SourcesView(ctx)
         self.settings = SettingsView(ctx)
-        for page in (self.inbox, self.detail, self.documents, self.applications, self.sources,
-                     self.settings):  # fmt: skip
+        self.sections = [self.inbox, self.documents, self.applications, self.sources, self.settings]
+        for page in (*self.sections, self.detail):
             self.stack.addWidget(page)
+        self._origin = NAV_INBOX
         self.nav.currentRowChanged.connect(self._go)
 
         # tareas
@@ -121,16 +111,20 @@ class MainWindow(QMainWindow):
         self.dock.hide()
 
         sb = self.statusBar()
+        sb.setSizeGripEnabled(False)
         self.progress = QProgressBar()
         self.progress.setRange(0, 1)
         self.progress.setValue(0)
-        self.progress.setMaximumWidth(160)
+        self.progress.setFixedWidth(120)
         self.progress.setTextVisible(False)
         self.progress.setVisible(False)  # solo se muestra mientras hay tareas
         self.progress.setAccessibleName("Progreso de las tareas")
         self.task_label = QLabel("Sin tareas")
         self.task_label.setAccessibleName("Tarea actual")
-        self.b_tasks = QPushButton("&Tareas")
+        self.task_label.setMaximumWidth(460)
+        self.b_tasks = QPushButton("Tareas")
+        self.b_tasks.setObjectName("ghost")
+        self.b_tasks.setToolTip("Ver la cola de tareas (Ctrl+T)")
         self.b_tasks.setCheckable(True)
         self.b_tasks.toggled.connect(self.dock.setVisible)
         self.dock.visibilityChanged.connect(self.b_tasks.setChecked)
@@ -143,42 +137,81 @@ class MainWindow(QMainWindow):
         bus.message.connect(lambda text, ms: self.statusBar().showMessage(text, ms))
         bus.openJob.connect(self.show_job)
         bus.openDocuments.connect(self.show_documents)
+        bus.jobsChanged.connect(self.update_counts)
         self.inbox.jobActivated.connect(bus.openJob.emit)
         self.inbox.searchRequested.connect(self.sources.search_now)
         self.applications.jobActivated.connect(bus.openJob.emit)
         self.detail.openDocuments.connect(bus.openDocuments.emit)
+        self.detail.backRequested.connect(self.go_back)
         runner = ctx.runner
         runner.queueChanged.connect(self._update_progress)
-        runner.taskProgress.connect(lambda info, msg: self.task_label.setText(f"{info.name}: {msg}"))
+        runner.taskProgress.connect(lambda info, msg: self._set_task_text(f"{info.name}: {msg}"))
 
         for i in range(len(PAGES)):
             sc = QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self)
             sc.activated.connect(lambda i=i: self.nav.setCurrentRow(i))
+        for key in ("Esc", "Alt+Left"):
+            sc = QShortcut(QKeySequence(key), self.detail)
+            sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            sc.activated.connect(self.go_back)
         QShortcut(QKeySequence("F5"), self).activated.connect(self.refresh_all)
         QShortcut(QKeySequence("Ctrl+T"), self).activated.connect(self.b_tasks.toggle)
 
-        self.nav.setCurrentRow(0)
+        self.nav.setCurrentRow(NAV_INBOX)
         self.refresh_all()
         self.inbox.table.setFocus()
+
+    def _build_sidebar(self) -> QFrame:
+        panel = QFrame()
+        panel.setObjectName("sidebar")
+        panel.setFixedWidth(220)
+        lay = QVBoxLayout(panel)
+        lay.setContentsMargins(0, 18, 0, 10)
+        lay.setSpacing(14)
+        brand = QHBoxLayout()
+        brand.setContentsMargins(20, 0, 20, 0)
+        brand.setSpacing(10)
+        logo = QLabel()
+        logo.setPixmap(make_app_icon().pixmap(28, 28))
+        title = QLabel("JobHunter")
+        title.setObjectName("appTitle")
+        brand.addWidget(logo)
+        brand.addWidget(title, 1)
+        lay.addLayout(brand)
+        lay.addWidget(self.nav, 1)
+        return panel
 
     # ------------------------------------------------------------------ navegación
     def _go(self, row: int) -> None:
         if row < 0:
             return
-        self.stack.setCurrentIndex(row)
-        page = self.stack.currentWidget()
+        if self.stack.currentWidget() is self.detail:
+            self.detail.save_notes()
+        page = self.sections[row]
+        self.stack.setCurrentWidget(page)
         if page is self.applications:
             self.applications.refresh()
         elif page is self.sources:
             self.sources.refresh()
 
+    def _open_detail(self) -> None:
+        if self.stack.currentWidget() is not self.detail:
+            self._origin = max(self.nav.currentRow(), 0)
+        self.stack.setCurrentWidget(self.detail)
+        self.nav.highlight(self._origin)
+
+    def go_back(self) -> None:
+        """Desde la ficha, vuelve a la vista de la que se vino."""
+        self.nav.setCurrentRow(self._origin)
+
     def show_job(self, job_id: int) -> None:
         self.detail.load(job_id)
-        self.nav.setCurrentRow(1)
+        self._open_detail()
+        self.detail.desc.setFocus()
 
     def show_documents(self, job_id: int) -> None:
         self.documents.load(job_id)
-        self.nav.setCurrentRow(2)
+        self.nav.setCurrentRow(NAV_DOCUMENTS)
 
     def search_on_start(self) -> None:
         """Búsqueda automática al abrir la app (si `collection.search_on_start`)."""
@@ -189,21 +222,32 @@ class MainWindow(QMainWindow):
         self.inbox.reload()
         self.applications.refresh()
         self.sources.refresh()
+        self.update_counts()
+
+    def update_counts(self) -> None:
+        pending, active = self.ctx.backend.nav_counts(MAX_AGE_DAYS)
+        self.nav.set_count(NAV_INBOX, pending, limit=INBOX_LIMIT)
+        self.nav.set_count(NAV_APPLICATIONS, active)
 
     # ------------------------------------------------------------------ progreso
+    def _set_task_text(self, text: str) -> None:
+        metrics = self.task_label.fontMetrics()
+        self.task_label.setText(metrics.elidedText(text, Qt.TextElideMode.ElideRight, 440))
+        self.task_label.setToolTip(text)
+
     def _update_progress(self) -> None:
         active = self.ctx.runner.active()
         self.progress.setVisible(bool(active))
         if not active:
             self.progress.setRange(0, 1)
             self.progress.setValue(1)
-            self.task_label.setText("Sin tareas")
-            self.b_tasks.setText("&Tareas")
+            self._set_task_text("Sin tareas")
+            self.b_tasks.setText("Tareas")
             return
         self.progress.setRange(0, 0)  # indeterminada: hay trabajo en marcha
         running = next((t for t in active if t.state == TaskState.RUNNING), active[0])
-        self.task_label.setText(f"{running.name}: {running.message or 'trabajando…'}")
-        self.b_tasks.setText(f"&Tareas ({len(active)})")
+        self._set_task_text(f"{running.name}: {running.message or 'trabajando…'}")
+        self.b_tasks.setText(f"Tareas ({len(active)})")
 
     # ------------------------------------------------------------------ cierre
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
