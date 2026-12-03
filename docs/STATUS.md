@@ -270,3 +270,7 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 - Arreglo: `Retry-After: 0` ya no reintenta sin pausa; Workable va a 5 s por petición.
 - Workable nos limitó (HTTP 429) durante la prueba: la búsqueda de empresas en Workable quedó incompleta y Plain Concepts aún no se ha recolectado.
 - Revisados y no implementados: Workday (funciona, no documentado, limita enseguida) y Factorial (sin feed, descartado). Devoteam (SmartRecruiters) no se añadió.
+
+## InfoJobs, API oficial (2026-12-03)
+- `sources/infojobs.py`: listado + detalle solo de las nuevas (máx. 60 por ejecución), mismas consultas que Adzuna. 5 tests con respuestas **sintéticas** hechas a partir de la documentación.
+- **Pendiente de ti**: registrar la app, poner `INFOJOBS_CLIENT_ID`/`INFOJOBS_CLIENT_SECRET` en `.env` y leer las condiciones de uso. Después: verificar con una petición real, grabar fixtures, y añadir `infojobs` a `enabled_sources`.

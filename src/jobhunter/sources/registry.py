@@ -41,6 +41,12 @@ def _adzuna(_companies: list[Company]) -> JobSource:
     return AdzunaSource.from_env()
 
 
+def _infojobs(_companies: list[Company]) -> JobSource:
+    from jobhunter.sources.infojobs import InfoJobsSource
+
+    return InfoJobsSource.from_env()
+
+
 SOURCE_FACTORIES: dict[str, Callable[[list[Company]], JobSource]] = {
     **{name: (lambda companies, cls=cls: cls(companies)) for name, cls in ATS_SOURCES.items()},
     "remotive": lambda _c: RemotiveSource(),
@@ -51,10 +57,14 @@ SOURCE_FACTORIES: dict[str, Callable[[list[Company]], JobSource]] = {
     "workingnomads": lambda _c: WorkingNomadsSource(),
     "weworkremotely": lambda _c: WeWorkRemotelySource(),
     "adzuna": _adzuna,
+    "infojobs": _infojobs,
 }
 
 # Variables de `.env` que exige cada fuente con clave.
-REQUIRED_KEYS: dict[str, tuple[str, ...]] = {"adzuna": ("ADZUNA_APP_ID", "ADZUNA_APP_KEY")}
+REQUIRED_KEYS: dict[str, tuple[str, ...]] = {
+    "adzuna": ("ADZUNA_APP_ID", "ADZUNA_APP_KEY"),
+    "infojobs": ("INFOJOBS_CLIENT_ID", "INFOJOBS_CLIENT_SECRET"),
+}
 # Fuentes registradas cuyo módulo todavía no existe (vacío: todas implementadas).
 _MODULES: dict[str, str] = {}
 
