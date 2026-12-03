@@ -38,6 +38,7 @@ from jobhunter.ui.common import (
 from jobhunter.ui.icons import icon
 from jobhunter.ui.widgets.card import Card, Collapsible
 from jobhunter.ui.widgets.chips import ChipRow
+from jobhunter.ui.widgets.complete_bar import CompleteBar
 from jobhunter.ui.widgets.hint_edit import HintEdit
 from jobhunter.ui.widgets.paste_offer import PasteOfferForm
 from jobhunter.ui.widgets.score_bars import COMPONENT_NAME, ScoreBreakdown
@@ -210,6 +211,8 @@ class JobDetailView(QWidget):
         self.b_paste.setIcon(icon("clipboard", theme.MUTED))
         self.b_paste.setCheckable(True)
         card.actions.addWidget(self.b_paste)
+        self.complete_bar = CompleteBar(self.ctx)
+        card.body.addWidget(self.complete_bar)
         self.tabs = QStackedWidget()
         self.desc = QTextBrowser()
         self.desc.setObjectName("reading")
@@ -226,6 +229,8 @@ class JobDetailView(QWidget):
         card.body.addWidget(self.tabs, 1)
         self.b_paste.toggled.connect(lambda on: self.tabs.setCurrentIndex(int(on)))
         self.tabs.currentChanged.connect(lambda i: self.b_paste.setChecked(i == 1))
+        self.tabs.currentChanged.connect(
+            lambda i: self.complete_bar.set_job(None if i == 1 else self.detail))
         return card
 
     def _build_side(self) -> QScrollArea:
@@ -363,6 +368,7 @@ class JobDetailView(QWidget):
     def new_paste(self) -> None:
         """Ficha vacía en modo «pegar oferta»."""
         self.save_notes()
+        self.complete_bar.set_job(None)
         self.job_id, self.detail = None, None
         self._loading = True
         self.id_label.clear()
@@ -395,6 +401,7 @@ class JobDetailView(QWidget):
         self.company.setText(d.company)
         self.badges.set_chips(self._header_chips(d))
         self._set_description(d.description or "(sin descripción)")
+        self.complete_bar.set_job(d)
         self.breakdown.set_breakdown(d.breakdown)
         self.req_chips.set_chips(requirement_chips(d))
         self.req.setHtml(requirements_html(d.requirements, d.analysis_meta))

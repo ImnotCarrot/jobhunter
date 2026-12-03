@@ -14,6 +14,7 @@ from jobhunter.config import AppConfig, ConfigError, Search, load_profile
 from jobhunter.db.base import utcnow
 from jobhunter.db.models import Job, Run, Seniority
 from jobhunter.pipeline.collect import Collector, SourceRunResult
+from jobhunter.pipeline.complete import extract_full_description
 from jobhunter.sources.companies import load_companies
 from jobhunter.sources.http import build_http_client
 from jobhunter.sources.registry import KNOWN_SOURCES, NON_FETCH_SOURCES, build_sources, source_note
@@ -93,6 +94,46 @@ def add_manual_job(
     j = out.job
     return ManualAddResult(j.id, out.kind, j.title, j.company, j.seniority.value,
                            j.seniority_reason or "", j.relevance_reason or "")  # fmt: skip
+
+
+@dataclass
+class CompleteResult:
+    job_id: int
+    title: str
+    chars_before: int
+    chars_after: int
+    seniority: str
+    relevant: bool
+    relevance_reason: str
+
+
+def complete_description(
+    sf: sessionmaker[Session],
+    app_cfg: AppConfig,
+    job_id: int,
+    text: str,
+    *,
+    force: bool = False,
+    dry_run: bool = False,
+) -> CompleteResult:
+    """Completa la descripción recortada de una oferta con el texto copiado por mí.
+
+    Lanza `CompletionError` si el texto no es de esa oferta (salvo `force`) o no aporta nada.
+    `dry_run` solo comprueba el texto.
+    """
+    with sf() as s:
+        job = s.get(Job, job_id)
+        if job is None:
+            raise ValueError(f"No existe la oferta #{job_id}.")
+        before = job.description_text or ""
+        full = extract_full_description(text, before, job.title, force=force)
+        if not dry_run:
+            Collector(sf, app_cfg, load_search()).complete_description(s, job, full)
+        res = CompleteResult(job.id, job.title, len(before), len(full), job.seniority.value,
+                             bool(job.is_relevant), job.relevance_reason or "")  # fmt: skip
+        if not dry_run:
+            s.commit()
+        return res
 
 
 _SINCE = re.compile(r"^\s*(\d+)\s*([mhdw])\s*$", re.I)

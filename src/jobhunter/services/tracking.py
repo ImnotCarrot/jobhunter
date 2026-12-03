@@ -153,6 +153,7 @@ class JobDetail:
     breakdown: dict[str, Any] | None
     offer_language: str = "es"
     documents: list[DocInfo] = field(default_factory=list)
+    truncated: bool = False  # la fuente solo dio un recorte (o nada) de la descripción
 
     def latest(self, kind: str) -> DocInfo | None:
         docs = [d for d in self.documents if d.kind == kind]
@@ -271,6 +272,7 @@ def job_detail(sf: sessionmaker[Session], job_id: int) -> JobDetail:
             dict(j.score_breakdown) if j.score_breakdown else None,
             offer_lang(JobInfo(j.id, j.title, j.company, j.description_text or "", req)),
             docs,
+            bool((j.source_meta or {}).get("truncated_description")) or not j.description_text,
         )  # fmt: skip
 
 

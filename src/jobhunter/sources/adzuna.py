@@ -3,8 +3,10 @@
 - Endpoint: `https://api.adzuna.com/v1/api/jobs/es/search/{página}` con `app_id` y `app_key`
   (`ADZUNA_APP_ID` / `ADZUNA_APP_KEY` en `.env`; nunca se escriben en logs ni en la caché,
   ver `http.SECRET_PARAMS`).
-- La descripción llega recortada (~500 caracteres) y `redirect_url` lleva a la ficha de
-  Adzuna, que redirige a la oferta original. Se guarda esa URL y la fuente; uso personal.
+- La descripción llega recortada (~500 caracteres), también en el detalle
+  `jobs/es/ad/{adref}`, y la web responde 403 a clientes automáticos: no se rastrea. La
+  completa la copio yo desde el navegador (`pipeline/complete.py`).
+- `redirect_url` lleva a la ficha de Adzuna. Se guarda esa URL y la fuente; uso personal.
 - Un scope por consulta (`what`); si una falla, las demás siguen.
 """
 

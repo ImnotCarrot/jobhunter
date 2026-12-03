@@ -585,6 +585,43 @@ def jobs_list(
         console.print(f"[dim]{len(jobs)} oferta(s). Detalle: jobhunter jobs show <id>[/]")
 
 
+@jobs_app.command("complete")
+def jobs_complete(
+    job_id: int = typer.Argument(..., help="Id de la oferta."),
+    file: Annotated[
+        str | None,
+        typer.Option("--file", "-f", help="Fichero con el texto (si no, se lee de la entrada)."),
+    ] = None,
+    force: bool = typer.Option(False, "--force", help="Aceptar aunque el comienzo no coincida."),
+) -> None:
+    """Completa una descripción recortada (Adzuna) con el texto que copio de mi navegador."""
+    from pathlib import Path
+
+    from rich.markup import escape
+
+    from jobhunter.llm.factory import get_llm_client
+    from jobhunter.services.workflow import complete_and_analyze
+
+    app_cfg = _load_app_or_exit()
+    sf = _db_or_exit()
+    text = Path(file).read_text(encoding="utf-8") if file else sys.stdin.read()
+    db_url = get_paths().db_url
+    try:
+        rep = complete_and_analyze(
+            sf, app_cfg, job_id, text, force=force,
+            llm=get_llm_client(app_cfg, db_url=db_url) if app_cfg.llm.generation_model else None,
+            embedder=get_llm_client(app_cfg, use_db_cache=False),
+        )  # fmt: skip
+    except ValueError as exc:
+        console.print(f"[red]✗[/] {escape(str(exc))}")
+        raise typer.Exit(1) from None
+    r = rep.result
+    console.print(f"[green]✓[/] #{r.job_id} {escape(r.title)}: "
+                  f"{r.chars_before} → {r.chars_after} caracteres · seniority {r.seniority}")
+    for note in rep.notes:
+        console.print(f"  [yellow]![/] {escape(note)}")
+
+
 @jobs_app.command("show")
 def jobs_show(job_id: int = typer.Argument(..., help="Id de la oferta.")) -> None:
     """Ficha completa de una oferta."""

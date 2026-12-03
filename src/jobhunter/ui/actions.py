@@ -29,6 +29,21 @@ def generate_cv(ctx: AppContext, job_id: int, mode: str | None, lang: str | None
     ctx.bus.message.emit(f"CV de #{job_id} en cola…", 3000)
 
 
+def complete_description(ctx: AppContext, job_id: int, text: str, force: bool = False) -> None:
+    def task(progress: Any) -> Any:
+        return ctx.backend.complete_description(job_id, text, force=force, progress=progress)
+
+    def done(rep: Any) -> None:
+        msg = f"#{job_id}: descripción completa guardada ({rep.result.chars_after} caracteres)"
+        if rep.notes:
+            msg += f" · {rep.notes[0]}"
+        ctx.bus.message.emit(msg, 8000)
+        ctx.bus.documentsChanged.emit(job_id)  # recarga la ficha si está abierta
+        ctx.bus.jobsChanged.emit()
+
+    ctx.run(f"Oferta completa · #{job_id}", task, on_done=done)
+
+
 def generate_letter(
     ctx: AppContext, job_id: int, mode: str | None, lang: str | None, hint: str
 ) -> None:

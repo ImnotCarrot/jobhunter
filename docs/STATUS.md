@@ -259,3 +259,7 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 ## Una sola instancia (2026-12-03)
 - Abrir la app con ella ya abierta no crea otra ventana: trae al frente la existente (restaurada si estaba minimizada). 4 tests nuevos y prueba con dos procesos reales (plataforma offscreen).
 - **Pendiente de ti**: comprobar en tu escritorio que la ventana salta al frente. Cierra antes la app que tengas abierta: una instancia anterior a este cambio no se detecta.
+
+## Ofertas completas de Adzuna (2026-12-03)
+- La API y la web de Adzuna no permiten obtener la oferta completa de forma automática (ver JOB_SOURCES). Nueva captura asistida: «Abrir y completar» en la ficha y `jobs complete <id>`. Tests en `tests/test_complete.py`.
+- **Pendiente de ti**: probarlo con una oferta real (no he podido ver la página de Adzuna: si al copiar entra texto sobrante o no reconoce la oferta, pásame un ejemplo para ajustar los cortes).

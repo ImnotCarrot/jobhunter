@@ -18,8 +18,19 @@ from jobhunter.llm.errors import LLMError
 from jobhunter.log import get_logger
 from jobhunter.pipeline.analyze import analyze_jobs
 from jobhunter.pipeline.collect import SourceRunResult
-from jobhunter.services.jobs import enabled_fetch_sources, fetch_jobs
-from jobhunter.services.ranking import RankReport, build_match_context, load_profile_data, rank_jobs
+from jobhunter.services.jobs import (
+    CompleteResult,
+    complete_description,
+    enabled_fetch_sources,
+    fetch_jobs,
+)
+from jobhunter.services.ranking import (
+    RankingError,
+    RankReport,
+    build_match_context,
+    load_profile_data,
+    rank_jobs,
+)
 
 log = get_logger("workflow")
 
@@ -56,6 +67,46 @@ def rerank(
         progress("Puntuando ofertas…")
     return rank_jobs(sf, ctx, cv=data.cv, embedder=embedder,
                      embed_model=app_cfg.llm.embedding_model, cache=LLMCache(sf))  # fmt: skip
+
+
+@dataclass
+class CompletionReport:
+    result: CompleteResult
+    analyzed: bool = False
+    notes: list[str] = field(default_factory=list)
+
+
+def complete_and_analyze(
+    sf: sessionmaker[Session],
+    app_cfg: AppConfig,
+    job_id: int,
+    text: str,
+    *,
+    llm: LLMClient | None,
+    embedder: LLMClient | None = None,
+    force: bool = False,
+    progress: Progress | None = None,
+) -> CompletionReport:
+    """Guarda la descripción completa, reanaliza esa oferta y vuelve a puntuar."""
+    if progress:
+        progress("Guardando la descripción completa…")
+    rep = CompletionReport(complete_description(sf, app_cfg, job_id, text, force=force))
+    try:
+        if llm is not None:
+            if progress:
+                progress("Analizando la oferta completa…")
+            ctx = build_match_context(app_cfg, load_profile_data())
+            try:
+                a = analyze_jobs(sf, llm, ctx, job_ids=[job_id])
+                rep.analyzed = bool(a.analyzed)
+                rep.notes += [e["error"] for e in a.errors]
+            except LLMError as exc:
+                rep.notes.append(f"Sin análisis LLM ({exc}); se puntúa por reglas.")
+                embedder = None
+        rerank(sf, app_cfg, embedder=embedder, progress=progress)
+    except RankingError as exc:  # la descripción ya está guardada
+        rep.notes.append(str(exc))
+    return rep
 
 
 def search_now(
