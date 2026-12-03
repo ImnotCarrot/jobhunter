@@ -188,7 +188,8 @@ class HttpClient:
     def _retry_wait(self, attempt: int, resp: httpx.Response | None) -> float:
         if resp is not None:
             ra = resp.headers.get("retry-after")
-            if ra and ra.strip().isdigit():
+            # `Retry-After: 0` (lo manda Workable) no puede significar reintentar sin pausa.
+            if ra and ra.strip().isdigit() and int(ra) > 0:
                 return min(float(ra.strip()), MAX_RETRY_AFTER_S)
         return min(self._backoff * (2**attempt) + random.uniform(0, self._backoff), 30.0)
 
@@ -298,6 +299,10 @@ def build_http_client(collection_cfg: Any, session_factory: Any | None = None) -
         timeout_s=collection_cfg.http_timeout_s,
         max_retries=collection_cfg.http_max_retries,
         domain_delay_s=collection_cfg.domain_delay_s,
-        domain_delays={"www.arbeitnow.com": max(2.0, collection_cfg.domain_delay_s)},
+        domain_delays={
+            "www.arbeitnow.com": max(2.0, collection_cfg.domain_delay_s),
+            # Workable corta con 429 tras unas decenas de peticiones seguidas (2026-12-03).
+            "apply.workable.com": max(5.0, collection_cfg.domain_delay_s),
+        },
         cache=DbCache(session_factory) if session_factory else None,
     )
