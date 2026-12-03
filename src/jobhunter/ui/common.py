@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QMessageBox,
+    QStyledItemDelegate,
     QTreeWidget,
     QTreeWidgetItem,
     QWidget,
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from jobhunter.services.tracking import STATE_LABELS, STATES
 from jobhunter.ui.backend import Backend
+from jobhunter.ui.widgets.badge import paint_pill
 from jobhunter.ui.worker import TaskRunner
 
 STATE_CHOICES: list[tuple[str, str]] = [(s.value, STATE_LABELS[s]) for s in STATES]
@@ -103,10 +105,19 @@ def debounce(parent: QObject, ms: int, fn: Any) -> QTimer:
     return t
 
 
+class SeverityDelegate(QStyledItemDelegate):
+    def paint(self, painter: Any, option: Any, index: Any) -> None:
+        sev = index.data(Qt.ItemDataRole.UserRole)
+        tone = "danger" if sev == "error" else "warning"
+        rect = option.rect
+        paint_pill(painter, rect.left() + 6, rect.center().y() + 1,
+                   str(index.data(Qt.ItemDataRole.DisplayRole)), tone, option.font)  # fmt: skip
+
+
 class ViolationList(QTreeWidget):
     """Informe de validación: gravedad, regla, motivo y frase."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, compact: bool = False) -> None:
         super().__init__(parent)
         self.setColumnCount(4)
         self.setHeaderLabels(["Gravedad", "Regla", "Motivo", "Texto"])
@@ -119,6 +130,10 @@ class ViolationList(QTreeWidget):
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.setItemDelegateForColumn(0, SeverityDelegate(self))
+        if compact:  # regla y texto quedan en el detalle de la fila seleccionada
+            self.setColumnHidden(1, True)
+            self.setColumnHidden(3, True)
 
     def set_violations(self, items: Iterable[Any]) -> int:
         """Acepta `Violation` o dicts (de report.json). Devuelve el número de filas."""
@@ -131,7 +146,7 @@ class ViolationList(QTreeWidget):
                                    d.get("reason", ""), d.get("text", "")])  # fmt: skip
             row.setData(0, Qt.ItemDataRole.UserRole, sev)
             for col in range(4):
-                row.setToolTip(col, row.text(col))
+                row.setToolTip(col, f"[{row.text(1)}] {row.text(2)}\n{row.text(3)}")
             if sev == "error":
                 row.setForeground(0, self.palette().brush(self.foregroundRole()))
                 font = row.font(0)

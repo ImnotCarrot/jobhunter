@@ -7,20 +7,23 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QSplitter,
+    QStackedWidget,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from jobhunter.ui import actions
+from jobhunter.ui import actions, theme
 from jobhunter.ui.common import (
     STATE_NAME,
     AppContext,
@@ -31,7 +34,11 @@ from jobhunter.ui.common import (
     open_path,
     report_violations,
 )
+from jobhunter.ui.icons import icon
+from jobhunter.ui.widgets.card import Card
+from jobhunter.ui.widgets.hint_edit import HintEdit
 from jobhunter.ui.widgets.pdf_view import PdfPanel
+from jobhunter.ui.widgets.segmented import SegmentedControl
 
 KIND_NAME = {"summary": "Resumen", "bullet": "Bullet", "description": "Proyecto"}
 
@@ -47,96 +54,16 @@ class DocumentsView(QWidget):
         self._cur_path: str | None = None
         self._letter_orig = ""
 
-        body = QWidget()
-        lay = QVBoxLayout(body)
-        lay.setContentsMargins(20, 14, 20, 14)
-        lay.setSpacing(10)
-        self.title = heading("Documentos")
-        self.subtitle = QLabel("Elige una oferta de la lista o genera un CV desde la ficha de la oferta.")
-        self.subtitle.setObjectName("muted")
-        lay.addWidget(self.title)
-        lay.addWidget(self.subtitle)
-
-        split = QSplitter(Qt.Orientation.Vertical)
-        lay.addWidget(split, 1)
-        self.tabs = QTabWidget()
-        split.addWidget(self.tabs)
-
-        self.cv_pdf = PdfPanel("CV en PDF")
-        self.letter_pdf = PdfPanel("Carta en PDF")
-        self.diff = QPlainTextEdit()
-        self.diff.setReadOnly(True)
-        self.diff.setAccessibleName("Diferencias con el CV maestro")
-        self.tabs.addTab(self.cv_pdf, "&CV")
-        self.tabs.addTab(self.letter_pdf, "Car&ta")
-        self.tabs.addTab(self.diff, "&Diff con el CV maestro")
-        self.tabs.addTab(self._build_cv_editor(), "Editar CV (&1)")
-        self.tabs.addTab(self._build_letter_editor(), "Editar carta (&2)")
-
-        self.reports = QTabWidget()
-        self.cv_report = ViolationList()
-        self.letter_report = ViolationList()
-        self.cv_report_box = self._report_tab(self.cv_report)
-        self.letter_report_box = self._report_tab(self.letter_report)
-        self.reports.addTab(self.cv_report_box, "Validación del CV")
-        self.reports.addTab(self.letter_report_box, "Validación de la carta")
-        split.addWidget(self.reports)
-        split.setSizes([480, 200])
-
-        # barra de acciones
-        bar = QHBoxLayout()
-        self.mode = QComboBox()
-        self.mode.setAccessibleName("Modo del CV")
-        self.mode.addItem("light", "light")
-        self.mode.addItem("full", "full")
-        self.hint = QLineEdit()
-        self.hint.setPlaceholderText("Indicación para regenerar («más breve», «destaca PlayMatch»…)")
-        self.hint.setAccessibleName("Indicación para regenerar")
-        self.b_regen_cv = QPushButton("Regenerar C&V")
-        self.b_regen_cv.clicked.connect(self.regenerate_cv)
-        self.b_regen_letter = QPushButton("Regenerar car&ta")
-        self.b_regen_letter.clicked.connect(self.regenerate_letter)
-        bar.addWidget(QLabel("Modo CV:"))
-        bar.addWidget(self.mode)
-        bar.addWidget(self.hint, 1)
-        bar.addWidget(self.b_regen_cv)
-        bar.addWidget(self.b_regen_letter)
-        lay.addLayout(bar)
-
-        bar2 = QHBoxLayout()
-        self.b_folder = QPushButton("Abrir &carpeta")
-        self.b_folder.clicked.connect(self.open_folder)
-        self.b_open_cv = QPushButton("Abrir CV (PDF)")
-        self.b_open_cv.clicked.connect(lambda: self._open("cv_pdf"))
-        self.b_open_letter = QPushButton("Abrir carta (PDF)")
-        self.b_open_letter.clicked.connect(lambda: self._open("letter_pdf"))
-        self.b_open_docx = QPushButton("Abrir carta (DOCX)")
-        self.b_open_docx.clicked.connect(lambda: self._open("letter_docx"))
-        self.b_ready = QPushButton("Marcar como &lista")
-        self.b_ready.clicked.connect(self.mark_ready)
-        for b in (self.b_folder, self.b_open_cv, self.b_open_letter, self.b_open_docx):
-            bar2.addWidget(b)
-        bar2.addStretch(1)
-        bar2.addWidget(self.b_ready)
-        lay.addLayout(bar2)
-
-        # lista lateral de ofertas con documentos generados
-        side = QWidget()
-        sv = QVBoxLayout(side)
-        sv.setContentsMargins(20, 14, 0, 14)
-        sv.addWidget(heading("Generados"))
-        self.job_list = QListWidget()
-        self.job_list.setAccessibleName("Ofertas con documentos generados")
-        self.job_list.currentItemChanged.connect(self._pick_job)
-        sv.addWidget(self.job_list, 1)
         outer = QHBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        hsplit = QSplitter(Qt.Orientation.Horizontal)
-        hsplit.addWidget(side)
-        hsplit.addWidget(body)
-        hsplit.setSizes([280, 900])
-        hsplit.setStretchFactor(1, 1)
-        outer.addWidget(hsplit)
+        outer.setContentsMargins(20, 16, 20, 14)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.setChildrenCollapsible(False)
+        split.addWidget(self._build_list())
+        split.addWidget(self._build_center())
+        split.addWidget(self._build_inspector())
+        split.setStretchFactor(1, 1)
+        split.setSizes([240, 640, 330])
+        outer.addWidget(split)
 
         def on_changed(jid: int) -> None:
             self.refresh_list()
@@ -177,21 +104,151 @@ class DocumentsView(QWidget):
         self.refresh_list()
 
     # ------------------------------------------------------------------ construcción
+    def _build_list(self) -> QWidget:
+        side = QWidget()
+        side.setMinimumWidth(200)
+        lay = QVBoxLayout(side)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(heading("Generados", 2))
+        self.job_list = QListWidget()
+        self.job_list.setAccessibleName("Ofertas con documentos generados")
+        self.job_list.setWordWrap(True)
+        self.job_list.currentItemChanged.connect(self._pick_job)
+        lay.addWidget(self.job_list, 1)
+        return side
+
+    def _build_center(self) -> QWidget:
+        body = QWidget()
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        top = QHBoxLayout()
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        self.title = heading("Documentos")
+        self.subtitle = QLabel("Elige una oferta de la lista o genera un CV desde su ficha.")
+        self.subtitle.setObjectName("muted")
+        self.subtitle.setWordWrap(True)
+        titles.addWidget(self.title)
+        titles.addWidget(self.subtitle)
+        top.addLayout(titles, 1)
+
+        self.b_files = QToolButton()
+        self.b_files.setObjectName("menu")
+        self.b_files.setText("Abrir")
+        self.b_files.setIcon(icon("folder"))
+        self.b_files.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.b_files.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.b_files.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        menu = QMenu(self.b_files)
+        self.a_folder = menu.addAction("Abrir carpeta", self.open_folder)
+        self.a_open_cv = menu.addAction("CV (PDF)", lambda: self._open("cv_pdf"))
+        self.a_open_letter = menu.addAction("Carta (PDF)", lambda: self._open("letter_pdf"))
+        self.a_open_docx = menu.addAction("Carta (DOCX)", lambda: self._open("letter_docx"))
+        self.b_files.setMenu(menu)
+        self.b_ready = QPushButton("Marcar como lista")
+        self.b_ready.setObjectName("primary")
+        self.b_ready.setIcon(icon("check", "#FFFFFF"))
+        self.b_ready.clicked.connect(self.mark_ready)
+        top.addWidget(self.b_files, 0, Qt.AlignmentFlag.AlignTop)
+        top.addWidget(self.b_ready, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addLayout(top)
+
+        self.tabs = QTabWidget()
+        self.cv_pdf = PdfPanel("CV en PDF")
+        self.letter_pdf = PdfPanel("Carta en PDF")
+        self.diff = QPlainTextEdit()
+        self.diff.setReadOnly(True)
+        self.diff.setAccessibleName("Diferencias con el CV maestro")
+        self.tabs.addTab(self.cv_pdf, "CV")
+        self.tabs.addTab(self.letter_pdf, "Carta")
+        self.tabs.addTab(self.diff, "Diff con el maestro")
+        self.tabs.addTab(self._build_cv_editor(), "Editar CV")
+        self.tabs.addTab(self._build_letter_editor(), "Editar carta")
+        # al cambiar de documento, el inspector muestra su validación
+        self.tabs.currentChanged.connect(
+            lambda i: self.report_switch.set_mode("letter" if i in (1, 4) else "cv"))
+        lay.addWidget(self.tabs, 1)
+        return body
+
+    def _build_inspector(self) -> QFrame:
+        panel = QFrame()
+        panel.setMinimumWidth(320)
+        panel.setMaximumWidth(380)
+        lay = QVBoxLayout(panel)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+
+        validation = Card("Validación", padding=14)
+        self.report_switch = SegmentedControl([("cv", "CV"), ("letter", "Carta")])
+        validation.actions.addWidget(self.report_switch)
+        self.reports = QStackedWidget()
+        self.cv_report = ViolationList(compact=True)
+        self.letter_report = ViolationList(compact=True)
+        self.cv_report_box = self._report_tab(self.cv_report)
+        self.letter_report_box = self._report_tab(self.letter_report)
+        self.reports.addWidget(self.cv_report_box)
+        self.reports.addWidget(self.letter_report_box)
+        self.report_switch.changed.connect(
+            lambda key: self.reports.setCurrentIndex(int(key == "letter")))
+        validation.body.addWidget(self.reports, 1)
+        lay.addWidget(validation, 1)
+
+        regen = Card("Regenerar", padding=14)
+        row = QHBoxLayout()
+        caption = QLabel("Modo CV")
+        caption.setObjectName("muted")
+        self.mode = QComboBox()
+        self.mode.setAccessibleName("Modo del CV")
+        self.mode.addItem("light", "light")
+        self.mode.addItem("full", "full")
+        row.addWidget(caption)
+        row.addWidget(self.mode, 1)
+        regen.body.addLayout(row)
+        self.hint = HintEdit("Indicación («más breve», «destaca PlayMatch»…)",
+                             "Indicación para regenerar")  # fmt: skip
+        regen.body.addWidget(self.hint)
+        buttons = QHBoxLayout()
+        self.b_regen_cv = QPushButton("Regenerar CV")
+        self.b_regen_cv.setIcon(icon("refresh", theme.TEXT_BODY))
+        self.b_regen_cv.clicked.connect(self.regenerate_cv)
+        self.b_regen_letter = QPushButton("Regenerar carta")
+        self.b_regen_letter.setIcon(icon("refresh", theme.TEXT_BODY))
+        self.b_regen_letter.clicked.connect(self.regenerate_letter)
+        buttons.addWidget(self.b_regen_cv)
+        buttons.addWidget(self.b_regen_letter)
+        regen.body.addLayout(buttons)
+        lay.addWidget(regen)
+        return panel
+
     def _report_tab(self, lst: ViolationList) -> QWidget:
         w = QWidget()
         v = QVBoxLayout(w)
+        v.setContentsMargins(0, 0, 0, 0)
         label = QLabel("Sin informe.")
         label.setObjectName("summary")
+        label.setWordWrap(True)
+        detail = QLabel()
+        detail.setObjectName("muted")
+        detail.setWordWrap(True)
+        detail.setTextFormat(Qt.TextFormat.PlainText)
+        detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lst.currentItemChanged.connect(
+            lambda cur, _prev: detail.setText(cur.toolTip(0) if cur is not None else ""))
         v.addWidget(label)
-        v.addWidget(lst)
+        v.addWidget(lst, 1)
+        v.addWidget(detail)
         w.summary = label  # type: ignore[attr-defined]
         return w
 
     def _build_cv_editor(self) -> QWidget:
         w = QWidget()
         v = QVBoxLayout(w)
-        v.addWidget(QLabel(
-            "Edita el resumen o un bullet. La revalidación es un aviso: tú respondes de lo que escribes."))
+        intro = QLabel(
+            "Edita el resumen o un bullet. La revalidación es un aviso: tú respondes de lo que escribes.")  # fmt: skip
+        intro.setWordWrap(True)
+        intro.setObjectName("muted")
+        v.addWidget(intro)
         split = QSplitter(Qt.Orientation.Horizontal)
         self.cv_list = QListWidget()
         self.cv_list.setAccessibleName("Textos editables del CV")
@@ -203,7 +260,7 @@ class DocumentsView(QWidget):
         self.cv_text.setAccessibleName("Texto del CV")
         self.cv_live = ViolationList()
         self.cv_live.setAccessibleName("Avisos del texto editado")
-        self.b_export_cv = QPushButton("Exportar CV &editado")
+        self.b_export_cv = QPushButton("Exportar CV editado")
         self.b_export_cv.setObjectName("primary")
         self.b_export_cv.clicked.connect(self.export_cv)
         rv.addWidget(self.cv_text, 2)
@@ -228,7 +285,7 @@ class DocumentsView(QWidget):
         self.letter_live = ViolationList()
         self.letter_live.setAccessibleName("Avisos de la carta editada")
         self.letter_words = QLabel()
-        self.b_export_letter = QPushButton("Guardar y e&xportar carta")
+        self.b_export_letter = QPushButton("Guardar y exportar carta")
         self.b_export_letter.setObjectName("primary")
         self.b_export_letter.clicked.connect(self.export_letter)
         v.addWidget(self.letter_text, 2)
@@ -241,17 +298,18 @@ class DocumentsView(QWidget):
 
     # ------------------------------------------------------------------ carga
     def _enable(self, on: bool) -> None:
-        for w in (self.b_regen_cv, self.b_regen_letter, self.b_folder, self.b_open_cv,
-                  self.b_open_letter, self.b_open_docx, self.b_ready, self.mode, self.hint):  # fmt: skip
+        for w in (self.b_regen_cv, self.b_regen_letter, self.b_files, self.a_folder, self.a_open_cv,
+                  self.a_open_letter, self.a_open_docx, self.b_ready, self.mode, self.hint):  # fmt: skip
             w.setEnabled(on)
 
     def load(self, job_id: int) -> None:
         be = self.ctx.backend
         self.job_id = job_id
         d = be.job_detail(job_id)
-        self.title.setText(f"Documentos · #{d.job_id} {d.title} — {d.company}")
+        self.title.setText(d.title)
         cv, letter = d.latest("cv"), d.latest("letter")
         self.subtitle.setText(
+            f"#{d.job_id} · {d.company} · "
             f"CV: {cv.label if cv else 'sin generar'} · Carta: {letter.label if letter else 'sin generar'}"
             f" · Estado: {STATE_NAME.get(d.state, d.state)}")  # fmt: skip
         files = be.output_files(job_id)
@@ -263,13 +321,14 @@ class DocumentsView(QWidget):
         self._show_report(self.letter_report, self.letter_report_box, reps["letter"], "carta")
         self._load_cv_editor()
         self._load_letter_editor()
-        for key, b in (("cv_pdf", self.b_open_cv), ("letter_pdf", self.b_open_letter),
-                       ("letter_docx", self.b_open_docx)):  # fmt: skip
+        for key, b in (("cv_pdf", self.a_open_cv), ("letter_pdf", self.a_open_letter),
+                       ("letter_docx", self.a_open_docx)):  # fmt: skip
             b.setEnabled(files.get(key) is not None)
         ok, why = be.can_mark_ready(job_id)
         self.b_ready.setEnabled(ok and d.state != "ready")
         self.b_ready.setToolTip(why or "Marca la candidatura como lista para enviar")
-        for w in (self.b_regen_cv, self.b_regen_letter, self.b_folder, self.mode, self.hint):
+        for w in (self.b_regen_cv, self.b_regen_letter, self.b_files, self.a_folder, self.mode,
+                  self.hint):  # fmt: skip
             w.setEnabled(True)
 
     def _show_report(self, lst: ViolationList, box: QWidget, report: dict | None, what: str) -> None:
