@@ -28,8 +28,10 @@ _ATS_LINKS: dict[str, re.Pattern[str]] = {
     "workable": re.compile(r"apply\.workable\.com/([\w-]+)", re.I),
     "personio": re.compile(r"([\w-]+)\.jobs\.personio\.(?:de|com)", re.I),
     "smartrecruiters": re.compile(r"(?:careers|jobs)\.smartrecruiters\.com/([\w-]+)", re.I),
+    "teamtailor": re.compile(r"([\w-]+)\.teamtailor\.com", re.I),
 }
-_NOT_SLUGS = frozenset({"www", "api", "embed", "careers", "jobs", "j", "app", "static", "cdn"})
+_NOT_SLUGS = frozenset({"www", "api", "embed", "careers", "jobs", "j", "app", "static", "cdn",
+                        "career", "scripts", "images", "assets-aws", "tt"})
 CAREER_PATHS = ("", "/careers", "/jobs", "/empleo", "/trabaja-con-nosotros")
 
 

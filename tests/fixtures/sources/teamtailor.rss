@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+  <channel>
+    <title>Seedtag</title>
+    <description>Open Roles</description>
+    <link>https://seedtag.teamtailor.com/jobs</link>
+    <item>
+      <title>Senior Go Engineer</title>
+      <description>&lt;p&gt;We build &lt;strong&gt;services&lt;/strong&gt; in Go.&lt;/p&gt;</description>
+      <pubDate>Mon, 16 Nov 2026 11:56:22 +0100</pubDate>
+      <link>https://jobs.seedtag.com/jobs/8747016-senior-go-engineer</link>
+      <remoteStatus>fully</remoteStatus>
+      <guid>e26cdc73-7e42-4cad-81ee-c22e6371992e</guid>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Madrid</tt:name>
+          <tt:address>C. del Marqués de Valdeiglesias, 6</tt:address>
+          <tt:zip>28004</tt:zip>
+          <tt:city>Madrid</tt:city>
+          <tt:country>Spain</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>Amsterdam</tt:name>
+          <tt:address>Burgemeester Stramanweg 97C</tt:address>
+          <tt:zip>1191 EA</tt:zip>
+          <tt:city>Ouderkerk aan de Amstel</tt:city>
+          <tt:country>Netherlands</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>Barcelona</tt:name>
+          <tt:address>Seedtag Barcelona</tt:address>
+          <tt:zip>08014</tt:zip>
+          <tt:city>Barcelona</tt:city>
+          <tt:country>Spain</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>Brussels</tt:name>
+          <tt:address>Mix Brussels</tt:address>
+          <tt:zip>1170</tt:zip>
+          <tt:city>Watermael-Boitsfort</tt:city>
+          <tt:country>Belgium</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>Düsseldorf</tt:name>
+          <tt:address/>
+          <tt:zip/>
+          <tt:city>Dusseldorf</tt:city>
+          <tt:country>Germany</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>Hamburg</tt:name>
+          <tt:address>Wework</tt:address>
+          <tt:zip>20095</tt:zip>
+          <tt:city>Hamburg</tt:city>
+          <tt:country>Germany</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>London</tt:name>
+          <tt:address>Woolyard - GPE</tt:address>
+          <tt:zip>SE1 3UD</tt:zip>
+          <tt:city>London</tt:city>
+          <tt:country>United Kingdom</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>Milan</tt:name>
+          <tt:address>Ripa di Porta Ticinese, 63/A</tt:address>
+          <tt:zip>20143</tt:zip>
+          <tt:city>Milano</tt:city>
+          <tt:country>Italy</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>Paris</tt:name>
+          <tt:address>50 Rue de Paradis</tt:address>
+          <tt:zip>75010</tt:zip>
+          <tt:city>Paris</tt:city>
+          <tt:country>France</tt:country>
+        </tt:location>
+      </tt:locations>
+      <tt:department>Tech</tt:department>
+      <tt:role/>
+    </item>
+    <item>
+      <title>Client Success Manager</title>
+      <description>&lt;p&gt;We build &lt;strong&gt;services&lt;/strong&gt; in Go.&lt;/p&gt;</description>
+      <pubDate>Fri, 13 Nov 2026 17:22:54 +0100</pubDate>
+      <link>https://jobs.seedtag.com/jobs/8743590-client-success-manager</link>
+      <remoteStatus>hybrid</remoteStatus>
+      <guid>1d77a93d-3008-4136-a676-7e6fc8fde853</guid>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Mexico City</tt:name>
+          <tt:address>Av. P.º de la Reforma 333-piso 5 oficina 508</tt:address>
+          <tt:zip>06500</tt:zip>
+          <tt:city>Ciudad de México</tt:city>
+          <tt:country>Mexico</tt:country>
+        </tt:location>
+      </tt:locations>
+      <tt:department>Sales</tt:department>
+      <tt:role>Client Success Manager</tt:role>
+    </item>
+  </channel>
+</rss>
