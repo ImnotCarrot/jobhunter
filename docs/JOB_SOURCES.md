@@ -32,6 +32,9 @@ Todas verificadas el **2026-11-30** con una petición real (User-Agent `JobHunte
 | Teamtailor | ATS RSS público | no | 2026-12-03: `{empresa}.teamtailor.com/jobs.rss` → 200 RSS (probado con `seedtag`, `paack`, `civitatis`, `pccomponentes`, `knowmadmood`, `odilo`: 148 ofertas); 404 si no existe. robots.txt de `*` no veta el feed (`Content-Signal: ai-train=no, ai-input=yes`). 100 ofertas por defecto; `per_page` y `offset` funcionan. Primera pasada: 196 ofertas, 48 relevantes, 10 junior/unknown; segunda: 0 nuevas | **implementada** (`teamtailor`, 5 empresas) |
 | Workday | ATS, JSON de la web de empleo | no | 2026-12-03: `POST {host}/wday/cxs/{tenant}/{site}/jobs` → 200 JSON y detalle con `jobDescription` (Santander, BBVA, Amadeus). robots.txt por empresa permite `/{site}/` (no menciona `/wday/`). No es una API documentada y limita con 429 enseguida | **verificada, sin implementar** (ritmo muy bajo si se hace) |
 | Factorial | HTML | no | 2026-12-03: sin feed JSON/XML/RSS (`jobs.rss` y `job_postings.json` → 404); solo `sitemap.xml` y fichas HTML. `factorial.factorialhr.es/robots.txt` → `Disallow: /` | **descartada** |
+| Capgemini | API de su web para clientes automáticos | no | 2026-12-03: `/wp-json/llm/v1/jobs?country_code=es-es` → 200 JSON (58 ofertas) y detalle con texto completo. robots.txt: `Allow: /wp-json/llm/v1/`. Condiciones §6: copia para uso personal y no comercial. Primera pasada: 58 traídas, 56 nuevas, 1 relevante; segunda: 0 nuevas | **implementada** (`capgemini`, solo España) |
+| Amazon | web de empleo propia | — | 2026-12-03: `amazon.jobs/en/search.json` → 200 JSON, pero las condiciones enlazadas desde amazon.jobs (atoz.amazon/conditions-of-use) prohíben recoger ofertas y usar robots | **descartada** (alertas por email o Manual) |
+| NTT DATA EMEAL | portal Salesforce | — | 2026-12-03: sitemap de ofertas (4577 URL), pero las fichas solo se pintan con JavaScript; sin API pública ni condiciones legibles | **no implementada** |
 
 Uso personal: se guarda siempre la URL original de la oferta y la fuente, y no se redistribuye nada.
 
@@ -53,6 +56,7 @@ Uso personal: se guarda siempre la URL original de la oferta y la fuente, y no s
 - Working Nomads: `https://www.workingnomads.com/api/exposed_jobs/`
 - We Work Remotely: `https://weworkremotely.com/categories/remote-programming-jobs.rss`
 - Adzuna: `https://api.adzuna.com/v1/api/jobs/es/search/{page}?app_id=…&app_key=…&what=…&results_per_page=50&max_days_old=30&sort_by=date`
+- Capgemini: `https://www.capgemini.com/wp-json/llm/v1/jobs?country_code=es-es&page=N&size=50` y `/jobs/{id}`
 - Jooble: `POST https://jooble.org/api/{clave}` con `{"keywords", "location": "Spain", "page"}`
 
 ## Cómo se recolecta (Fase 3)

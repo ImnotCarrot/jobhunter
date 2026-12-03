@@ -1,0 +1,44 @@
+{
+ "list": {
+  "count": 2,
+  "total_pages": 1,
+  "items": [
+   {
+    "id": "215286-es_ES+sap_btp",
+    "title": "Strategy and Transformation Consultant",
+    "location": "Barcelona, Malaga, Valencia, Madrid",
+    "country_code": "es-es",
+    "contract_type": "Permanente",
+    "brand": "Capgemini Invent",
+    "department": "",
+    "html_url": "https://www.capgemini.com/jobs/215286-es_ES+sap_btp/",
+    "llm_url": "https://www.capgemini.com/wp-json/llm/v1/jobs/215286-es_ES+sap_btp"
+   },
+   {
+    "id": "609879-es_ES+sap_btp",
+    "title": "Ingeniero/a Aviación Safety",
+    "location": "Madrid",
+    "country_code": "es-es",
+    "contract_type": "Permanente",
+    "brand": "Capgemini Engineering",
+    "department": "",
+    "html_url": "https://www.capgemini.com/jobs/609879-es_ES+sap_btp/",
+    "llm_url": "https://www.capgemini.com/wp-json/llm/v1/jobs/609879-es_ES+sap_btp"
+   }
+  ]
+ },
+ "detail": {
+  "id": "215286-es_ES+sap_btp",
+  "title": "Strategy and Transformation Consultant",
+  "content": "At Capgemini Invent, we believe difference drives change. As inventive transformation consultants, we blend our strategic, creative and scientific capabilities, collaborating closely with clients to deliver cutting-edge solutions. Join us to drive transformation tailored to our client's challenges of today and tomorrow. Informed and validated by science and data. Superpowered by creativity and design. All underpinned by technology created with purpose.\nAbout Capgemini Invent\nAt Capgemini Invent, we drive change through inventive transformation consulting, blending strategic, creative, and scientific capabilities to deliver cutting-edge solutions. Join us to tailor transformations to our clients' challenges, validated by science and data, powered by creativity and design, and underpinned by purposeful technology.\nOur consulting strategy is collaborative, partnering with our clients to innovate and transform their business, enabling them to navigate today, while plotting a course for the future. From visionary CEOs seeking the next market disruptor to CMOs reimagining engagement, we connect each CxO with project management consultants to energize their organization’s evolution: from ideation to prototype to scalable products, services, and experience.\nAs part of Capgemini, we strive to be a partner tirelessly challenging and transforming the status quo, driving growth, and helping clients get the future they want.\nRole Overview:\nAs a Consultant at Capgemini Invent, you will wor",
+  "location": "Barcelona, Malaga, Valencia, Madrid",
+  "country_code": "es-es",
+  "contract_type": "Permanente",
+  "experience_level": "Profesionales con experiencia",
+  "brand": "Capgemini Invent",
+  "professional_communities": [
+   "Strategy & Transformation"
+  ],
+  "canonical_url": "https://www.capgemini.com/jobs/215286-es_ES+sap_btp/"
+ }
+}

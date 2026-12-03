@@ -14,6 +14,7 @@ from jobhunter.sources.boards_extra import (
     WeWorkRemotelySource,
     WorkingNomadsSource,
 )
+from jobhunter.sources.capgemini import CapgeminiSource
 from jobhunter.sources.companies import Company
 from jobhunter.sources.greenhouse import GreenhouseSource
 from jobhunter.sources.lever import LeverSource
@@ -62,6 +63,7 @@ SOURCE_FACTORIES: dict[str, Callable[[list[Company]], JobSource]] = {
     "jobicy": lambda _c: JobicySource(),
     "workingnomads": lambda _c: WorkingNomadsSource(),
     "weworkremotely": lambda _c: WeWorkRemotelySource(),
+    "capgemini": lambda _c: CapgeminiSource(),
     "adzuna": _adzuna,
     "infojobs": _infojobs,
     "jooble": _jooble,

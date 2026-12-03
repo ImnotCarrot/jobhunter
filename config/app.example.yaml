@@ -18,9 +18,9 @@ llm:
 
 collection:
   # Fuentes verificadas (ver docs/JOB_SOURCES.md). adzuna necesita ADZUNA_APP_ID/ADZUNA_APP_KEY en .env;
-  # jooble necesita JOOBLE_API_KEY.
+  # jooble necesita JOOBLE_API_KEY. capgemini (España) no necesita clave.
   enabled_sources: [manual, greenhouse, lever, ashby, recruitee, workable, personio, smartrecruiters, teamtailor, remotive, arbeitnow, remoteok,
-                    getonbrd, jobicy, workingnomads, weworkremotely]
+                    getonbrd, jobicy, workingnomads, weworkremotely, capgemini]
   schedule_hours: 6                  # scripts/schedule.ps1 ejecuta `jobs fetch` cada N horas
   deactivate_after_missing_runs: 3   # ATS/listados completos: inactivar tras N ejecuciones sin verla
   stale_after_days: 30               # fuentes paginadas: inactivar si no se ve en N días
