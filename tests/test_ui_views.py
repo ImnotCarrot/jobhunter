@@ -697,3 +697,20 @@ def test_sidebar_counts_follow_changes(ui_env) -> None:
     ui_env.backend.set_state(1, "interesting")
     ui_env.ctx.bus.jobsChanged.emit()
     assert w.nav.buttons[2].badge.text() == "1"
+
+
+def test_inbox_quick_view_follows_selection_and_clears_filters(ui_env) -> None:
+    v = InboxView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.reload()
+    v.table.selectRow(0)
+    assert v.quick.title.text() == v.model.rows[0].title
+    v.table.selectRow(1)
+    assert v.quick.title.text() == v.model.rows[1].title
+    assert not v.b_clear.isEnabled()
+    v.f_source.setCurrentIndex(v.f_source.findData("lever"))
+    assert v.b_clear.isEnabled() and v.f_source.property("active")
+    v.b_clear.click()
+    assert v.f_source.currentIndex() == 0 and len(v.model.rows) == 3
+    v.f_company.setText("no existe")
+    ui_env.qtbot.waitUntil(lambda: v.quick.pages.currentIndex() == 0, timeout=3000)

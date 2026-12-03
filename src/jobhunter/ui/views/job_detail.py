@@ -316,6 +316,12 @@ class JobDetailView(QWidget):
                   self.b_letter, self.b_docs, self.b_ready):  # fmt: skip
             w.setEnabled(on)
 
+    def focus_generate(self) -> None:
+        self.b_cv.setFocus()
+
+    def new_paste(self) -> None:
+        self.tabs.setCurrentWidget(self.paste_tab)
+
     def load(self, job_id: int) -> None:
         if self.job_id is not None and self.job_id != job_id:
             self.save_notes()

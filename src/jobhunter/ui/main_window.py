@@ -140,6 +140,8 @@ class MainWindow(QMainWindow):
         bus.jobsChanged.connect(self.update_counts)
         self.inbox.jobActivated.connect(bus.openJob.emit)
         self.inbox.searchRequested.connect(self.sources.search_now)
+        self.inbox.prepareRequested.connect(self.prepare_job)
+        self.inbox.pasteRequested.connect(self.paste_job)
         self.applications.jobActivated.connect(bus.openJob.emit)
         self.detail.openDocuments.connect(bus.openDocuments.emit)
         self.detail.backRequested.connect(self.go_back)
@@ -208,6 +210,15 @@ class MainWindow(QMainWindow):
         self.detail.load(job_id)
         self._open_detail()
         self.detail.desc.setFocus()
+
+    def prepare_job(self, job_id: int) -> None:
+        self.show_job(job_id)
+        self.detail.focus_generate()
+
+    def paste_job(self) -> None:
+        self.detail.new_paste()
+        self._open_detail()
+        self.detail.p_title.setFocus()
 
     def show_documents(self, job_id: int) -> None:
         self.documents.load(job_id)
