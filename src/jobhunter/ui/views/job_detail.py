@@ -403,7 +403,7 @@ class JobDetailView(QWidget):
             self.notes.setPlainText(d.notes)
         self.state.setCurrentIndex(max(self.state.findData(d.state), 0))
         self.lang.setItemText(
-            0, f"Idioma de la oferta ({LANG_NAME.get(d.offer_language, d.offer_language)})")
+            0, f"De la oferta ({LANG_NAME.get(d.offer_language, d.offer_language)})")
         self.b_like.setChecked(d.feedback == "like")
         self.b_dislike.setChecked(d.feedback == "dislike")
         self._loading = False
