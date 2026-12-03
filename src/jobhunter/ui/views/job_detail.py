@@ -1,27 +1,27 @@
-"""Detalle de oferta: descripción, requisitos, desglose de puntuación, notas y generación."""
+"""Ficha de oferta: lectura a la izquierda; encaje, generación y notas a la derecha."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QTextBlockFormat, QTextCursor
 from PySide6.QtWidgets import (
     QComboBox,
-    QFormLayout,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QPlainTextEdit,
     QPushButton,
-    QTabWidget,
+    QScrollArea,
+    QSplitter,
+    QStackedWidget,
     QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
 
 from jobhunter.services.tracking import JobDetail
-from jobhunter.ui import actions
+from jobhunter.ui import actions, theme
 from jobhunter.ui.common import (
     REMOTE_NAME,
     SENIORITY_NAME,
@@ -35,10 +35,16 @@ from jobhunter.ui.common import (
     heading,
     open_url,
 )
+from jobhunter.ui.icons import icon
+from jobhunter.ui.widgets.card import Card, Collapsible
+from jobhunter.ui.widgets.chips import ChipRow
+from jobhunter.ui.widgets.hint_edit import HintEdit
+from jobhunter.ui.widgets.paste_offer import PasteOfferForm
+from jobhunter.ui.widgets.score_bars import COMPONENT_NAME, ScoreBreakdown
 
 LANG_NAME = {"es": "español", "en": "inglés"}
-COMPONENT_NAME = {"skills": "Skills", "embedding": "Similitud con tu CV", "seniority": "Seniority",
-                  "location": "Ubicación", "language": "Idioma", "salary": "Salario"}  # fmt: skip
+SKILL_STATUS = {"have": ("Lo cubres", "success"), "training": ("Solo de formación", "info"),
+                "related": ("Parecido", "warning"), "missing": ("Te falta", "danger")}  # fmt: skip
 
 
 def requirements_html(req: dict[str, Any] | None, meta: dict[str, Any] | None) -> str:
@@ -108,6 +114,21 @@ def breakdown_html(bd: dict[str, Any] | None) -> str:
     return "".join(out)
 
 
+def requirement_chips(d: JobDetail) -> list[tuple[str, str, str]]:
+    """Requisitos clave como chips; con desglose, coloreados según si los cubres."""
+    out: list[tuple[str, str, str]] = []
+    bd = d.breakdown or {}
+    for key, kind in (("must_have", "Imprescindible"), ("nice_to_have", "Deseable")):
+        for status, (label, tone) in SKILL_STATUS.items():
+            out += [(x, tone, f"{kind} · {label}") for x in (bd.get(key) or {}).get(status, [])]
+    if out:
+        return out
+    req = d.requirements or {}
+    for key, kind in (("must_have_skills", "Imprescindible"), ("nice_to_have_skills", "Deseable")):
+        out += [(x, "neutral", kind) for x in req.get(key, [])]
+    return out
+
+
 class JobDetailView(QWidget):
     openDocuments = Signal(int)
     backRequested = Signal()
@@ -117,73 +138,115 @@ class JobDetailView(QWidget):
         self.ctx = ctx
         self.job_id: int | None = None
         self.detail: JobDetail | None = None
+        self._loading = False
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 14, 20, 14)
         lay.setSpacing(10)
+        lay.addLayout(self._build_header())
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.setChildrenCollapsible(False)
+        split.addWidget(self._build_reading())
+        split.addWidget(self._build_side())
+        split.setStretchFactor(0, 62)
+        split.setStretchFactor(1, 38)
+        split.setSizes([620, 380])
+        lay.addWidget(split, 1)
+        ctx.bus.documentsChanged.connect(lambda jid: jid == self.job_id and self.load(jid))
+        self._set_enabled(False)
 
-        self.b_back = QPushButton("← Volver")
+    # ------------------------------------------------------------------ construcción
+    def _build_header(self) -> QVBoxLayout:
+        lay = QVBoxLayout()
+        lay.setSpacing(6)
+        top = QHBoxLayout()
+        self.b_back = QPushButton("Volver")
         self.b_back.setObjectName("ghost")
+        self.b_back.setIcon(icon("arrow-left", theme.MUTED))
+        self.b_back.setToolTip("Atajo: Esc")
         self.b_back.clicked.connect(self.backRequested.emit)
-        lay.addWidget(self.b_back, 0, Qt.AlignmentFlag.AlignLeft)
-        self.title = heading("Oferta")
-        self.meta = QLabel()
-        self.meta.setObjectName("muted")
-        self.meta.setWordWrap(True)
-        self.meta.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        lay.addWidget(self.title)
-        lay.addWidget(self.meta)
-
-        row = QHBoxLayout()
-        self.b_link = QPushButton("&Abrir oferta original")
+        self.id_label = QLabel()
+        self.id_label.setObjectName("muted")
+        top.addWidget(self.b_back)
+        top.addWidget(self.id_label)
+        top.addStretch(1)
+        self.b_link = QPushButton("Abrir oferta original")
+        self.b_link.setIcon(icon("external-link"))
         self.b_link.setAccessibleDescription("Abre el enlace en el navegador del sistema")
         self.b_link.clicked.connect(self._open_link)
         self.state = QComboBox()
         self.state.setAccessibleName("Estado de la candidatura")
+        self.state.setMinimumWidth(130)
         for value, label in STATE_CHOICES:
             self.state.addItem(label, value)
         self.state.activated.connect(self._change_state)
-        self.b_like = QPushButton("&Like")
-        self.b_like.clicked.connect(lambda: self._rate("like"))
-        self.b_dislike = QPushButton("Dis&like")
-        self.b_dislike.clicked.connect(lambda: self._rate("dislike"))
-        row.addWidget(self.b_link)
-        row.addWidget(QLabel("Estado:"))
-        row.addWidget(self.state)
-        row.addWidget(self.b_like)
-        row.addWidget(self.b_dislike)
-        row.addStretch(1)
-        lay.addLayout(row)
+        self.b_like = self._feedback_button("Like", "thumbs-up", "like")
+        self.b_dislike = self._feedback_button("Dislike", "thumbs-down", "dislike")
+        for w in (self.b_link, self.state, self.b_like, self.b_dislike):
+            top.addWidget(w)
+        lay.addLayout(top)
+        self.title = heading("Oferta")
+        self.company = QLabel()
+        self.company.setObjectName("company")
+        self.company.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.badges = ChipRow()
+        lay.addWidget(self.title)
+        lay.addWidget(self.company)
+        lay.addWidget(self.badges)
+        return lay
 
-        self.tabs = QTabWidget()
+    def _feedback_button(self, name: str, icon_name: str, value: str) -> QPushButton:
+        b = QPushButton()
+        b.setIcon(icon(icon_name))
+        b.setToolTip(name)
+        b.setAccessibleName(name)
+        b.setCheckable(True)
+        b.clicked.connect(lambda: self._rate(value))
+        return b
+
+    def _build_reading(self) -> Card:
+        card = Card("Descripción")
+        self.b_paste = QPushButton("Pegar oferta nueva")
+        self.b_paste.setObjectName("ghost")
+        self.b_paste.setIcon(icon("clipboard", theme.MUTED))
+        self.b_paste.setCheckable(True)
+        card.actions.addWidget(self.b_paste)
+        self.tabs = QStackedWidget()
         self.desc = QTextBrowser()
+        self.desc.setObjectName("reading")
         self.desc.setAccessibleName("Descripción de la oferta")
         self.desc.setOpenExternalLinks(False)
-        self.req = QTextBrowser()
-        self.req.setAccessibleName("Requisitos analizados")
-        self.score = QTextBrowser()
-        self.score.setAccessibleName("Desglose de la puntuación")
-        self.tabs.addTab(self.desc, "&Descripción")
-        self.tabs.addTab(self.req, "&Requisitos")
-        self.tabs.addTab(self.score, "&Puntuación")
+        self.tabs.addWidget(self.desc)
         # Oferta pegada a mano (InfoJobs, Tecnoempleo, Indeed… no se pueden recolectar).
-        self.paste_tab = QWidget()
-        self._build_paste_tab(self.paste_tab)
-        self.tabs.addTab(self.paste_tab, "Pe&gar oferta")
-        lay.addWidget(self.tabs, 3)
+        self.paste_tab = PasteOfferForm()
+        self.paste_tab.submitted.connect(lambda cv, letter: self._submit_paste(cv=cv, letter=letter))
+        for name in ("p_title", "p_company", "p_url", "p_text", "p_msg", "p_add", "p_cv",
+                     "p_letter", "p_both"):  # fmt: skip
+            setattr(self, name, getattr(self.paste_tab, name))
+        self.tabs.addWidget(self.paste_tab)
+        card.body.addWidget(self.tabs, 1)
+        self.b_paste.toggled.connect(lambda on: self.tabs.setCurrentIndex(int(on)))
+        self.tabs.currentChanged.connect(lambda i: self.b_paste.setChecked(i == 1))
+        return card
 
-        notes_box = QGroupBox("Notas")
-        nl = QVBoxLayout(notes_box)
-        self.notes = QPlainTextEdit()
-        self.notes.setAccessibleName("Notas de la candidatura")
-        self.notes.setFixedHeight(70)
-        nl.addWidget(self.notes)
-        lay.addWidget(notes_box)
-        self._save_notes = debounce(self, 800, self.save_notes)
-        self.notes.textChanged.connect(self._on_notes_edit)
-        self._loading = False
+    def _build_side(self) -> QScrollArea:
+        inner = QWidget()
+        col = QVBoxLayout(inner)
+        col.setContentsMargins(0, 0, 4, 0)
+        col.setSpacing(10)
 
-        gen = QGroupBox("Documentos")
-        gl = QHBoxLayout(gen)
+        fit = Card("Encaje y requisitos")
+        self.breakdown = ScoreBreakdown()
+        self.req_chips = ChipRow()
+        self.score = self._detail_browser("Desglose de la puntuación")
+        self.req = self._detail_browser("Requisitos analizados")
+        fit.body.addWidget(self.breakdown)
+        fit.body.addWidget(self.req_chips)
+        fit.body.addWidget(Collapsible("Detalle de la puntuación", self.score))
+        fit.body.addWidget(Collapsible("Requisitos analizados", self.req))
+        col.addWidget(fit)
+
+        gen = Card("Generar documentos")
+        selectors = QHBoxLayout()
         self.mode = QComboBox()
         self.mode.setAccessibleName("Modo del CV")
         self.mode.addItem("light (solo ordenar)", "light")
@@ -193,87 +256,68 @@ class JobDetailView(QWidget):
         self.lang.addItem("Idioma de la oferta", None)
         self.lang.addItem("Español", "es")
         self.lang.addItem("Inglés", "en")
-        self.hint = QLineEdit()
-        self.hint.setPlaceholderText("Indicación / nota (opcional): «más breve», nombre del recruiter…")
-        self.hint.setAccessibleName("Indicación o nota para el CV y la carta")
-        self.hint.setMinimumWidth(260)
-        self.b_cv = QPushButton("Generar &CV")
-        self.b_cv.clicked.connect(self.generate_cv)
-        self.b_letter = QPushButton("Generar car&ta")
-        self.b_letter.setObjectName("primary")
+        for label, combo in (("Modo", self.mode), ("Idioma", self.lang)):
+            combo.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(10)
+            box = QVBoxLayout()
+            caption = QLabel(label)
+            caption.setObjectName("muted")
+            box.addWidget(caption)
+            box.addWidget(combo)
+            selectors.addLayout(box, 1)
+        gen.body.addLayout(selectors)
+        self.hint = HintEdit("Indicación / nota (opcional): «más breve», nombre del recruiter…",
+                             "Indicación o nota para el CV y la carta")  # fmt: skip
+        gen.body.addWidget(self.hint)
+        self.doc_status = ChipRow()
+        gen.body.addWidget(self.doc_status)
+        self.b_cv = QPushButton("Generar CV")
+        self.b_letter = QPushButton("Generar carta")
+        self.b_docs = QPushButton("Ver documentos")
+        self.b_ready = QPushButton("Marcar como lista")
         self.b_cv.setObjectName("primary")
+        self.b_letter.setObjectName("primary")
+        self.b_cv.clicked.connect(self.generate_cv)
         self.b_letter.clicked.connect(self.generate_letter)
-        self.b_docs = QPushButton("Ver docu&mentos")
         self.b_docs.clicked.connect(lambda: self.job_id and self.openDocuments.emit(self.job_id))
-        self.b_ready = QPushButton("Marcar como &lista")
         self.b_ready.clicked.connect(self.mark_ready)
-        for w in (QLabel("Modo:"), self.mode, QLabel("Idioma:"), self.lang):
-            gl.addWidget(w)
-        gl.addWidget(self.hint, 1)
-        for b in (self.b_cv, self.b_letter, self.b_docs, self.b_ready):
-            gl.addWidget(b)
-        lay.addWidget(gen)
-        self.doc_status = QLabel()
-        lay.addWidget(self.doc_status)
+        for pair in ((self.b_cv, self.b_letter), (self.b_docs, self.b_ready)):
+            row = QHBoxLayout()
+            for b in pair:
+                row.addWidget(b, 1)
+            gen.body.addLayout(row)
+        col.addWidget(gen)
 
-        ctx.bus.documentsChanged.connect(lambda jid: jid == self.job_id and self.load(jid))
-        self._set_enabled(False)
+        notes = Card("Notas personales")
+        self.notes = QPlainTextEdit()
+        self.notes.setAccessibleName("Notas de la candidatura")
+        self.notes.setPlaceholderText("Apuntes rápidos sobre la oferta…")
+        self.notes.setTabChangesFocus(True)
+        self.notes.setFixedHeight(90)
+        notes.body.addWidget(self.notes)
+        col.addWidget(notes)
+        col.addStretch(1)
+        self._save_notes = debounce(self, 800, self.save_notes)
+        self.notes.textChanged.connect(self._on_notes_edit)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(340)
+        scroll.setWidget(inner)
+        return scroll
+
+    @staticmethod
+    def _detail_browser(name: str) -> QTextBrowser:
+        browser = QTextBrowser()
+        browser.setAccessibleName(name)
+        browser.setMinimumHeight(240)
+        return browser
 
     # ------------------------------------------------------------------ oferta pegada
-    def _build_paste_tab(self, page: QWidget) -> None:
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(12, 10, 12, 10)
-        lay.setSpacing(8)
-        intro = QLabel(
-            "Para ofertas de InfoJobs, Tecnoempleo, Indeed, LinkedIn… (no se recolectan solas): "
-            "pega aquí el texto de la oferta y genera el CV y la carta. El modo, el idioma y la "
-            "indicación son los de la barra «Documentos» de abajo.")  # fmt: skip
-        intro.setWordWrap(True)
-        intro.setObjectName("muted")
-        lay.addWidget(intro)
-        form = QFormLayout()
-        self.p_title = QLineEdit()
-        self.p_title.setPlaceholderText("Título exacto del puesto")
-        self.p_title.setAccessibleName("Título del puesto")
-        self.p_company = QLineEdit()
-        self.p_company.setPlaceholderText("Nombre exacto de la empresa")
-        self.p_company.setAccessibleName("Empresa")
-        self.p_url = QLineEdit()
-        self.p_url.setPlaceholderText("Enlace de la oferta (opcional; no se descarga)")
-        self.p_url.setAccessibleName("Enlace de la oferta (opcional)")
-        form.addRow("&Puesto *:", self.p_title)
-        form.addRow("&Empresa *:", self.p_company)
-        form.addRow("E&nlace:", self.p_url)
-        lay.addLayout(form)
-        self.p_text = QPlainTextEdit()
-        self.p_text.setPlaceholderText("Pega aquí la descripción completa de la oferta…")
-        self.p_text.setAccessibleName("Descripción de la oferta pegada")
-        lay.addWidget(self.p_text, 1)
-        self.p_msg = QLabel()
-        self.p_msg.setWordWrap(True)
-        lay.addWidget(self.p_msg)
-        row = QHBoxLayout()
-        self.p_add = QPushButton("Solo &añadir")
-        self.p_cv = QPushButton("Añadir y generar C&V")
-        self.p_letter = QPushButton("Añadir y generar carta")
-        self.p_both = QPushButton("Añadir y generar &ambos")
-        self.p_both.setObjectName("primary")
-        self.p_add.clicked.connect(lambda: self._submit_paste(cv=False, letter=False))
-        self.p_cv.clicked.connect(lambda: self._submit_paste(cv=True, letter=False))
-        self.p_letter.clicked.connect(lambda: self._submit_paste(cv=False, letter=True))
-        self.p_both.clicked.connect(lambda: self._submit_paste(cv=True, letter=True))
-        row.addStretch(1)
-        for b in (self.p_add, self.p_cv, self.p_letter, self.p_both):
-            row.addWidget(b)
-        lay.addLayout(row)
-
-    def _paste_buttons(self, on: bool) -> None:
-        for b in (self.p_add, self.p_cv, self.p_letter, self.p_both):
-            b.setEnabled(on)
-
     def paste_values(self) -> dict[str, str]:
-        return {"title": self.p_title.text().strip(), "company": self.p_company.text().strip(),
-                "url": self.p_url.text().strip(), "text": self.p_text.toPlainText().strip()}  # fmt: skip
+        return self.paste_tab.values()
 
     def _submit_paste(self, *, cv: bool, letter: bool) -> None:
         v = self.paste_values()
@@ -284,14 +328,11 @@ class JobDetailView(QWidget):
             return
         mode, lang, hint = self._options()
         self.p_msg.setText("Añadiendo la oferta…")
-        self._paste_buttons(False)
+        self.paste_tab.set_busy(True)
 
         def done(res: Any) -> None:
-            self._paste_buttons(True)
-            self.p_msg.setText("")
-            for w in (self.p_title, self.p_company, self.p_url):
-                w.clear()
-            self.p_text.clear()
+            self.paste_tab.set_busy(False)
+            self.paste_tab.clear()
             self.ctx.bus.message.emit(f"{res.verb}: #{res.job_id} {res.title} — {res.company}", 6000)
             self.ctx.bus.jobsChanged.emit()
             self.load(res.job_id)
@@ -302,7 +343,7 @@ class JobDetailView(QWidget):
                 actions.generate_letter(self.ctx, res.job_id, mode, lang, hint)
 
         def failed(err: str) -> None:
-            self._paste_buttons(True)
+            self.paste_tab.set_busy(False)
             self.p_msg.setText(f"✗ {err}")
 
         be = self.ctx.backend
@@ -320,43 +361,92 @@ class JobDetailView(QWidget):
         self.b_cv.setFocus()
 
     def new_paste(self) -> None:
+        """Ficha vacía en modo «pegar oferta»."""
+        self.save_notes()
+        self.job_id, self.detail = None, None
+        self._loading = True
+        self.id_label.clear()
+        self.title.setText("Nueva oferta")
+        self.company.clear()
+        self.badges.set_chips([])
+        self.desc.clear()
+        self.breakdown.set_breakdown(None)
+        self.req_chips.set_chips([])
+        self.score.clear()
+        self.req.clear()
+        self.notes.clear()
+        self.doc_status.set_chips([])
+        self.lang.setItemText(0, "Idioma de la oferta")
+        self.b_like.setChecked(False)
+        self.b_dislike.setChecked(False)
+        self._loading = False
+        self._set_enabled(False)
         self.tabs.setCurrentWidget(self.paste_tab)
 
     def load(self, job_id: int) -> None:
-        if self.job_id is not None and self.job_id != job_id:
+        changed = self.job_id != job_id
+        if changed:
             self.save_notes()
         d = self.ctx.backend.job_detail(job_id)
         self.job_id, self.detail = job_id, d
         self._loading = True
-        self.title.setText(f"#{d.job_id} {d.title} — {d.company}")
-        parts = [d.location or "ubicación desconocida", REMOTE_NAME.get(d.remote_type, ""),
-                 f"seniority {SENIORITY_NAME.get(d.seniority, d.seniority)}"
-                 + (f" ({d.seniority_reason})" if d.seniority_reason else ""),
-                 f"oferta en {LANG_NAME.get(d.offer_language, d.offer_language)}",
-                 f"fuente {d.source}", f"publicada {fmt_dt(d.posted_at, False)}",
-                 f"vista {fmt_dt(d.first_seen_at, False)}"]  # fmt: skip
-        if d.feedback:
-            parts.append("tu valoración: " + ("👍" if d.feedback == "like" else "👎"))
-        self.meta.setText(" · ".join(p for p in parts if p))
-        self.desc.setPlainText(d.description or "(sin descripción)")
+        self.id_label.setText(f"#{d.job_id}")
+        self.title.setText(d.title)
+        self.company.setText(d.company)
+        self.badges.set_chips(self._header_chips(d))
+        self._set_description(d.description or "(sin descripción)")
+        self.breakdown.set_breakdown(d.breakdown)
+        self.req_chips.set_chips(requirement_chips(d))
         self.req.setHtml(requirements_html(d.requirements, d.analysis_meta))
         self.score.setHtml(breakdown_html(d.breakdown))
-        self.notes.setPlainText(d.notes)
+        if changed or self.notes.toPlainText() != d.notes and not self._save_notes.isActive():
+            self.notes.setPlainText(d.notes)
         self.state.setCurrentIndex(max(self.state.findData(d.state), 0))
         self.lang.setItemText(
             0, f"Idioma de la oferta ({LANG_NAME.get(d.offer_language, d.offer_language)})")
+        self.b_like.setChecked(d.feedback == "like")
+        self.b_dislike.setChecked(d.feedback == "dislike")
         self._loading = False
         self._set_enabled(True)
+        if changed:
+            self.tabs.setCurrentIndex(0)
         self._refresh_docs()  # después: decide si «Marcar como lista» está disponible
+
+    @staticmethod
+    def _header_chips(d: JobDetail) -> list[tuple[str, str, str]]:
+        chips = [(d.location or "Ubicación desconocida", "neutral", "Ubicación")]
+        if d.remote_type != "unknown":
+            chips.append((REMOTE_NAME.get(d.remote_type, d.remote_type),
+                          theme.REMOTE_TONE.get(d.remote_type, "neutral"), "Modalidad"))  # fmt: skip
+        seniority = "—" if d.seniority == "unknown" else SENIORITY_NAME.get(d.seniority, d.seniority)
+        chips.append((f"Seniority: {seniority}", theme.SENIORITY_TONE.get(d.seniority, "neutral"),
+                      d.seniority_reason or "Seniority"))  # fmt: skip
+        chips += [
+            (f"En {LANG_NAME.get(d.offer_language, d.offer_language)}", "neutral", "Idioma"),
+            (d.source, "neutral", "Fuente"),
+            (f"Publicada {fmt_dt(d.posted_at, False)}", "neutral", "Fecha de publicación"),
+            (f"Vista {fmt_dt(d.first_seen_at, False)}", "neutral", "Vista por primera vez"),
+        ]
+        return chips
+
+    def _set_description(self, text: str) -> None:
+        self.desc.setPlainText(text)
+        cursor = self.desc.textCursor()
+        cursor.select(QTextCursor.SelectionType.Document)
+        fmt = QTextBlockFormat()
+        fmt.setLineHeight(135.0, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+        cursor.mergeBlockFormat(fmt)
 
     def _refresh_docs(self) -> None:
         d = self.detail
         if d is None:
             return
-        cv, letter = d.latest("cv"), d.latest("letter")
-        self.doc_status.setText(
-            f"CV: {cv.label if cv else 'sin generar'} · Carta: {letter.label if letter else 'sin generar'}"
-        )
+        chips = []
+        for kind, name in (("cv", "CV"), ("letter", "Carta")):
+            doc = d.latest(kind)
+            chips.append((f"{name}: {doc.label if doc else 'sin generar'}",
+                          "success" if doc else "neutral", ""))  # fmt: skip
+        self.doc_status.set_chips(chips)
         ok, why = self.ctx.backend.can_mark_ready(d.job_id)
         self.b_ready.setEnabled(ok and d.state != "ready")
         self.b_ready.setToolTip(why or "Marca la candidatura como lista para enviar")
