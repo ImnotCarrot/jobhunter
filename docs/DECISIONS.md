@@ -358,3 +358,14 @@ Decidido contigo: PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor 
 - **No toca la configuración**: se guarda en `data/learned_weights.json` (versión, nº de ejemplos, acierto, pesos antes/después, coeficientes). `build_match_context` lo aplica si existe y `matching.use_learned_weights` (por defecto true); un fichero inválido se ignora. Restablecer = borrar el fichero (`jobs weights reset` o botón en Ajustes) y re-puntuar. Los multiplicadores y filtros duros no se aprenden.
 - Entrenar/restablecer desde la app corre en el worker y re-puntúa (embeddings cacheados). Los tests desactivan la lectura del fichero real con una fixture autouse.
 
+
+## 2026-12-03 · Rediseño de la interfaz de escritorio
+
+- **Sin dependencias nuevas**: `qtawesome` no estaba en el proyecto; los iconos son SVG propios (`ui/assets/icons/`, trazo `currentColor`) pintados con `QtSvg`, que ya viene en `pyside6-essentials`.
+- **Navegación**: «Oferta» sale del menú (no tiene sentido sin una oferta elegida) y los atajos pasan a Ctrl+1…5. La ficha recuerda la vista de origen.
+- **Sin `QButtonGroup` exclusivo** en el menú y el control segmentado: Qt deja sin foco por Tab a los botones no marcados.
+- **Diagnóstico sin autoejecución**: la prueba de GPU carga el modelo y ocuparía el único worker; hay un estado vacío con «Comprobar ahora».
+- **Ejecutar una sola fuente** (`Backend.search_now(only=…)`): no relee las alertas del correo, pero sí analiza y re-puntúa.
+- **Kanban**: se mantiene `QListWidget` (arrastre) con una tarjeta por item; «Nueva» solo aparece si tiene candidaturas. La rueda no cambia el selector de la tarjeta.
+- **Pills en tablas** con delegates (`PillDelegate`, `InboxDelegate`) en vez de widgets por celda, por rendimiento.
+- Alto contraste: igual que antes, no se aplica la hoja de estilos.

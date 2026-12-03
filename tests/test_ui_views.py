@@ -404,7 +404,7 @@ def test_settings_doctor_model_and_profile(ui_env, monkeypatch) -> None:
     v.show()
     v.b_doctor.click()
     ui_env.qtbot.waitUntil(lambda: v.doctor.rowCount() == 2, timeout=5000)
-    assert v.doctor.item(1, 1).text().startswith("⚠") and v.doctor.item(1, 3).text() == "Actualiza el driver"
+    assert v.doctor.item(1, 1).text() == "Aviso" and v.doctor.item(1, 3).text() == "Actualiza el driver"
     assert "1 aviso" in v.doctor_status.text()
 
     v.b_models.click()
@@ -773,3 +773,25 @@ def test_sources_run_single_source_and_error_panel(ui_env, monkeypatch) -> None:
     assert not v.detail_card.isVisible()
     v.runs.selectRow(0)
     assert v.detail_card.isVisible() and "404" in v.errors.toPlainText()
+
+
+def test_no_mnemonic_ampersands_in_visible_texts(ui_env) -> None:
+    from PySide6.QtWidgets import QAbstractButton, QTabBar
+
+    w = MainWindow(ui_env.ctx)
+    ui_env.qtbot.addWidget(w)
+    texts = [b.text() for b in w.findChildren(QAbstractButton)]
+    texts += [bar.tabText(i) for bar in w.findChildren(QTabBar) for i in range(bar.count())]
+    assert texts and not [x for x in texts if "&" in x]
+
+
+def test_settings_empty_state_and_connection_badge(ui_env, monkeypatch) -> None:
+    def broken(progress=None):
+        raise RuntimeError("sin Ollama")
+
+    monkeypatch.setattr(ui_env.backend, "list_models", broken)
+    v = SettingsView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    assert v.doctor_pages.currentWidget() is v.doctor_empty and v.conn.text() == "Sin comprobar"
+    v.b_models.click()
+    ui_env.qtbot.waitUntil(lambda: v.conn.tone == "danger", timeout=5000)

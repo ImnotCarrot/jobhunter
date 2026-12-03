@@ -148,6 +148,14 @@ Actualizar al terminar cada fase (qué está hecho, qué falta, problemas conoci
 - `.\scripts\run.ps1` abre la ventana «JobHunter» (proceso respondiendo) con la BD real: 18 ofertas en la bandeja y los PDF de las tres ofertas de las fases 5–6 cargados en el visor.
 - Pendiente de ti (no se puede automatizar): recorrerla con Ollama real (generar un CV y una carta desde la ficha), y probarla al 150 % de escala y con un tema de alto contraste.
 
+## Rediseño de la interfaz (2026-12-03)
+- Tema claro Slate/Indigo (`ui/theme.py` + `ui/style.qss`), iconos SVG propios (`ui/assets/icons/`) y widgets base: `Badge`, `Card`, `ScoreBreakdown`, `ChipRow`, `SegmentedControl`, `NavBar`.
+- Menú de 220 px con contadores: **Bandeja · Documentos · Candidaturas · Fuentes · Ajustes** (Ctrl+1…5). La ficha de oferta ya no está en el menú: se abre desde Bandeja o Candidaturas y vuelve con «Volver», Esc o Alt+←.
+- Bandeja maestro-detalle con vista rápida y «Limpiar filtros»; ficha en dos columnas; Documentos con visor a toda altura, menú «Abrir» e inspector; Candidaturas en Kanban por defecto (arrastre, selector en la tarjeta y clic derecho); Fuentes en dos columnas con ejecución individual (no relee el correo); Ajustes en tarjetas.
+- Sin aceleradores `&` ni `QGroupBox`.
+- **Comprobado**: suite completa y ruff en verde; capturas de cada vista con la BD real. **Pendiente de ti**: recorrerla con `.\scripts\run.ps1` (arrastre en el Kanban, visor PDF, Ollama real, escala 150 % y alto contraste), que no se puede automatizar.
+- Limitaciones: «Pegar oferta nueva» da de alta una oferta; no edita la descripción de una existente (no hay servicio para ello).
+
 ## Estado real del CV maestro (2026-11-30)
 - Importado de mi PDF con `qwen3.6:35b-a3b` y revisado conmigo: verificación cruzada PDF↔YAML, sin nada inventado.
 - Correcciones: periodos de un empleo anterior, carné en `extras`, limpieza de skills y falsas alarmas de fechas.

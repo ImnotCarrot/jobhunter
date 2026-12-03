@@ -15,7 +15,6 @@ from pydantic import BaseModel
 from PySide6.QtWidgets import (
     QCheckBox,
     QFormLayout,
-    QGroupBox,
     QHBoxLayout,
     QLineEdit,
     QPlainTextEdit,
@@ -23,6 +22,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from jobhunter.ui.widgets.card import Card
 
 LABELS = {
     "candidate": "Datos personales", "search": "Búsqueda", "full_name": "Nombre completo",
@@ -61,7 +62,7 @@ class ProfileForm(QWidget):
         self._get: Getter
         self._set: Setter
         root = QWidget()
-        box, self._get, self._set = self._build_model(model, top=True)
+        box, self._get, self._set = self._build_model(model)
         lay = QVBoxLayout(root)
         lay.addWidget(box)
         lay.addStretch(1)
@@ -81,27 +82,31 @@ class ProfileForm(QWidget):
         return self._get()
 
     # ------------------------------------------------------------------ construcción
-    def _build_model(self, cls: type[BaseModel], top: bool = False) -> tuple[QWidget, Getter, Setter]:
+    def _build_model(self, cls: type[BaseModel],
+                     title: str | None = None) -> tuple[QWidget, Getter, Setter]:  # fmt: skip
+        """Sin `title` es la raíz (tarjetas apiladas); con él, una tarjeta con su formulario."""
+        top = title is None
         container: QWidget
+        lay: Any
         if top:
             container = QWidget()
-            lay: Any = QVBoxLayout(container)
+            lay = QVBoxLayout(container)
         else:
-            container = QGroupBox()
-            lay = QFormLayout(container)
+            container = Card(title, padding=14)
+            lay = QFormLayout()
+            container.body.addLayout(lay)
         fields: dict[str, tuple[Getter, Setter]] = {}
         for name, info in cls.model_fields.items():
             tp, _optional = _unwrap_optional(info.annotation)
             widget, g, s = self._build_field(name, tp)
-            if isinstance(widget, QGroupBox):
-                widget.setTitle(_label(name))
+            if isinstance(widget, Card):
                 lay.addWidget(widget) if top else lay.addRow(widget)
             else:
                 if isinstance(lay, QFormLayout):
                     lay.addRow(_label(name) + ":", widget)
                 else:
-                    sub = QGroupBox(_label(name))
-                    QVBoxLayout(sub).addWidget(widget)
+                    sub = Card(_label(name), padding=14)
+                    sub.body.addWidget(widget)
                     lay.addWidget(sub)
             fields[name] = (g, s)
 
@@ -119,7 +124,7 @@ class ProfileForm(QWidget):
     def _build_field(self, name: str, tp: Any) -> tuple[QWidget, Getter, Setter]:
         origin = get_origin(tp)
         if isinstance(tp, type) and issubclass(tp, BaseModel):
-            return self._build_model(tp)
+            return self._build_model(tp, _label(name))
         if origin is list:
             (item,) = get_args(tp)
             item, _ = _unwrap_optional(item)

@@ -6,12 +6,12 @@ from typing import Any
 
 from PySide6.QtWidgets import (
     QComboBox,
-    QGroupBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QPlainTextEdit,
     QPushButton,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -21,9 +21,13 @@ from PySide6.QtWidgets import (
 
 from jobhunter.config import ConfigError, ProfileConfig
 from jobhunter.ui.common import AppContext, debounce, error_box, heading
+from jobhunter.ui.widgets.badge import Badge
+from jobhunter.ui.widgets.card import Card, EmptyState
+from jobhunter.ui.widgets.pill_delegate import TONE_ROLE, PillDelegate
 from jobhunter.ui.widgets.profile_form import ProfileForm
 
-STATUS_TEXT = {"ok": "✓ Correcto", "warn": "⚠ Aviso", "fail": "✗ Error", "skip": "– Omitido"}
+STATUS_TEXT = {"ok": "Correcto", "warn": "Aviso", "fail": "Error", "skip": "Omitido"}
+STATUS_TONE = {"ok": "success", "warn": "warning", "fail": "danger", "skip": "neutral"}
 
 
 class SettingsView(QWidget):
@@ -31,32 +35,53 @@ class SettingsView(QWidget):
         super().__init__(parent)
         self.ctx = ctx
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 14, 20, 14)
-        lay.setSpacing(10)
+        lay.setContentsMargins(20, 16, 20, 14)
+        lay.setSpacing(12)
         lay.addWidget(heading("Ajustes y diagnóstico"))
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("pageTabs")
         lay.addWidget(self.tabs, 1)
-        self.tabs.addTab(self._build_doctor(), "&Diagnóstico y modelo")
-        self.tabs.addTab(self._build_profile(), "&Perfil de búsqueda")
-        self.tabs.addTab(self._build_weights(), "P&esos del ranking")
+        self.tabs.addTab(self._build_doctor(), "Diagnóstico y modelo")
+        self.tabs.addTab(self._build_profile(), "Perfil de búsqueda")
+        self.tabs.addTab(self._build_weights(), "Pesos del ranking")
 
     # ------------------------------------------------------------------ doctor + modelo
-    def _build_doctor(self) -> QWidget:
+    @staticmethod
+    def _page() -> tuple[QWidget, QVBoxLayout]:
         w = QWidget()
         v = QVBoxLayout(w)
-        row = QHBoxLayout()
-        self.b_doctor = QPushButton("&Volver a comprobar")
-        self.b_doctor.clicked.connect(self.run_doctor)
+        v.setContentsMargins(0, 12, 0, 0)
+        v.setSpacing(12)
+        return w, v
+
+    def _build_doctor(self) -> QWidget:
+        w, v = self._page()
+        v.addWidget(self._build_model_card())
+        card = Card("Diagnóstico del sistema")
         self.doctor_status = QLabel("Sin comprobar todavía.")
-        row.addWidget(self.b_doctor)
-        row.addWidget(self.doctor_status, 1)
-        v.addLayout(row)
+        self.doctor_status.setObjectName("muted")
+        self.doctor_status.setWordWrap(True)
+        self.b_doctor = QPushButton("Volver a comprobar")
+        self.b_doctor.clicked.connect(self.run_doctor)
+        card.actions.addWidget(self.b_doctor)
+        card.body.addWidget(self.doctor_status)
+        self.doctor_pages = QStackedWidget()
+        self.doctor_empty = EmptyState(
+            "settings", "Aún no se ha comprobado el sistema",
+            "Revisa Python, la configuración, Ollama, los modelos, la GPU, Chromium y la base "
+            "de datos. La prueba de GPU carga el modelo, por eso no se lanza sola.")  # fmt: skip
+        self.b_first_check = QPushButton("Comprobar ahora")
+        self.b_first_check.setObjectName("primary")
+        self.b_first_check.clicked.connect(self.run_doctor)
+        self.doctor_empty.actions.addWidget(self.b_first_check)
+        self.doctor_pages.addWidget(self.doctor_empty)
         self.doctor = QTableWidget(0, 4)
         self.doctor.setHorizontalHeaderLabels(["Comprobación", "Resultado", "Detalle", "Qué hacer"])
         self.doctor.setAccessibleName("Resultado del diagnóstico")
         self.doctor.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.doctor.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.doctor.setAlternatingRowColors(True)
+        self.doctor.setItemDelegate(PillDelegate(self.doctor))
+        self.doctor.setShowGrid(False)
         self.doctor.setWordWrap(True)
         self.doctor.verticalHeader().setVisible(False)
         h = self.doctor.horizontalHeader()
@@ -64,26 +89,36 @@ class SettingsView(QWidget):
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
         h.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        v.addWidget(self.doctor, 1)
+        self.doctor_pages.addWidget(self.doctor)
+        card.body.addWidget(self.doctor_pages, 1)
+        v.addWidget(card, 1)
+        return w
 
-        box = QGroupBox("Modelo de generación activo")
-        bl = QHBoxLayout(box)
+    def _build_model_card(self) -> Card:
+        card = Card("Modelo de generación (Ollama)")
+        self.conn = Badge("Sin comprobar")
+        self.conn.setAccessibleName("Estado de la conexión con Ollama")
+        card.actions.addWidget(self.conn)
+        row = QHBoxLayout()
         self.model_combo = QComboBox()
         self.model_combo.setAccessibleName("Modelo de generación")
         self.model_combo.setEditable(False)
-        self.model_combo.setMinimumWidth(260)
-        self.b_models = QPushButton("&Cargar modelos de Ollama")
+        self.model_combo.setMinimumWidth(280)
+        self.b_models = QPushButton("Cargar modelos")
         self.b_models.clicked.connect(self.load_models)
-        self.b_use_model = QPushButton("&Usar este modelo")
+        self.b_use_model = QPushButton("Aplicar modelo")
+        self.b_use_model.setObjectName("primary")
         self.b_use_model.clicked.connect(self.use_model)
+        row.addWidget(self.model_combo, 1)
+        row.addWidget(self.b_models)
+        row.addWidget(self.b_use_model)
+        card.body.addLayout(row)
         self.model_label = QLabel()
-        bl.addWidget(self.model_combo)
-        bl.addWidget(self.b_models)
-        bl.addWidget(self.b_use_model)
-        bl.addWidget(self.model_label, 1)
-        v.addWidget(box)
+        self.model_label.setObjectName("muted")
+        self.model_label.setWordWrap(True)
+        card.body.addWidget(self.model_label)
         self._show_current_model()
-        return w
+        return card
 
     def _show_current_model(self) -> None:
         cur = self.ctx.backend.app_cfg.llm.generation_model or "(sin configurar)"
@@ -95,16 +130,22 @@ class SettingsView(QWidget):
     def run_doctor(self) -> None:
         be = self.ctx.backend
         self.b_doctor.setEnabled(False)
+        self.b_first_check.setEnabled(False)
         self.doctor_status.setText("Comprobando…")
 
         def done(results: list[Any]) -> None:
             self.b_doctor.setEnabled(True)
+            self.b_first_check.setEnabled(True)
+            self.doctor_pages.setCurrentWidget(self.doctor)
             self.doctor.setUpdatesEnabled(False)
             self.doctor.setRowCount(len(results))
             for i, r in enumerate(results):
                 vals = [r.name, STATUS_TEXT.get(r.status.value, r.status.value), r.detail, r.fix]
                 for j, val in enumerate(vals):
-                    self.doctor.setItem(i, j, QTableWidgetItem(val))
+                    item = QTableWidgetItem(val)
+                    item.setToolTip(val)
+                    self.doctor.setItem(i, j, item)
+                self.doctor.item(i, 1).setData(TONE_ROLE, STATUS_TONE.get(r.status.value, "neutral"))
             self.doctor.resizeColumnToContents(0)
             self.doctor.resizeColumnToContents(1)
             self.doctor.resizeRowsToContents()
@@ -116,6 +157,7 @@ class SettingsView(QWidget):
 
         def failed(err: str) -> None:
             self.b_doctor.setEnabled(True)
+            self.b_first_check.setEnabled(True)
             self.doctor_status.setText(f"✗ No se pudo ejecutar el diagnóstico: {err}")
 
         self.ctx.run("Diagnóstico", lambda p: be.run_doctor(p), on_done=done, on_error=failed)
@@ -133,10 +175,13 @@ class SettingsView(QWidget):
                     self.model_combo.addItem(f"{m.name}", m.name)
             i = self.model_combo.findData(cur)
             self.model_combo.setCurrentIndex(max(i, 0))
-            self.model_label.setText(f"{self.model_combo.count()} modelo(s) de generación instalado(s)")
+            n = self.model_combo.count()
+            self.conn.set(f"Conectado · {n} modelo(s)", "success")
+            self.model_label.setText(f"{n} modelo(s) de generación instalado(s)")
 
         def failed(err: str) -> None:
             self.b_models.setEnabled(True)
+            self.conn.set("Ollama no responde", "danger")
             self.model_label.setText(f"✗ {err}")
 
         self.ctx.run("Modelos de Ollama", lambda p: be.list_models(p), on_done=done, on_error=failed)
@@ -154,8 +199,10 @@ class SettingsView(QWidget):
 
     # ------------------------------------------------------------------ pesos del ranking
     def _build_weights(self) -> QWidget:
-        w = QWidget()
-        v = QVBoxLayout(w)
+        w, page = self._page()
+        card = Card("Pesos del ranking")
+        page.addWidget(card, 1)
+        v = card.body
         self.weights_info = QLabel()
         self.weights_info.setWordWrap(True)
         v.addWidget(self.weights_info)
@@ -169,10 +216,10 @@ class SettingsView(QWidget):
         v.addWidget(self.weights, 1)
         row = QHBoxLayout()
         self.weights_msg = QLabel()
-        self.b_train = QPushButton("&Entrenar con mi feedback")
+        self.b_train = QPushButton("Entrenar con mi feedback")
         self.b_train.setObjectName("primary")
         self.b_train.clicked.connect(self.train_weights)
-        self.b_reset = QPushButton("&Restablecer pesos")
+        self.b_reset = QPushButton("Restablecer pesos")
         self.b_reset.clicked.connect(self.reset_weights)
         row.addWidget(self.weights_msg, 1)
         row.addWidget(self.b_train)
@@ -231,8 +278,10 @@ class SettingsView(QWidget):
 
     # ------------------------------------------------------------------ perfil
     def _build_profile(self) -> QWidget:
-        w = QWidget()
-        v = QVBoxLayout(w)
+        w, page = self._page()
+        card = Card("Perfil de búsqueda")
+        page.addWidget(card, 1)
+        v = card.body
         self.profile_tabs = QTabWidget()
         self.form = ProfileForm(ProfileConfig)
         self.yaml = QPlainTextEdit()
@@ -242,14 +291,14 @@ class SettingsView(QWidget):
         yl = QVBoxLayout(yw)
         yl.addWidget(self.yaml, 1)
         yl.addWidget(self.yaml_status)
-        self.profile_tabs.addTab(self.form, "&Formulario")
-        self.profile_tabs.addTab(yw, "&YAML")
+        self.profile_tabs.addTab(self.form, "Formulario")
+        self.profile_tabs.addTab(yw, "YAML")
         v.addWidget(self.profile_tabs, 1)
         row = QHBoxLayout()
         self.profile_msg = QLabel()
-        self.b_reload = QPushButton("&Descartar cambios")
+        self.b_reload = QPushButton("Descartar cambios")
         self.b_reload.clicked.connect(self.load_profile)
-        self.b_save = QPushButton("&Guardar perfil")
+        self.b_save = QPushButton("Guardar perfil")
         self.b_save.setObjectName("primary")
         self.b_save.clicked.connect(self.save_profile)
         row.addWidget(self.profile_msg, 1)

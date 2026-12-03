@@ -61,8 +61,8 @@ QPushButton#chip { border: 1px solid #C7D2FE; border-radius: 14px; padding: 4px 
 QPushButton#chip:hover { background: #E0E7FF; }
 QPushButton#chip:disabled { background: #F1F5F9; border-color: #E2E8F0; color: #94A3B8; }
 QToolButton#menu { padding-right: 26px; }
-QToolButton#rowAction { padding: 3px; margin: 4px 6px; border-color: #E2E8F0; }
-QToolButton#rowAction:focus { padding: 2px; }
+QToolButton#rowAction { padding: 0; margin: 5px 6px; border-radius: 6px; }
+QToolButton#rowAction:focus { padding: 0; }
 QToolButton::menu-indicator { subcontrol-position: right center; subcontrol-origin: padding; right: 8px; }
 QFrame#segmented { background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 9px; }
 QPushButton#segment { border: 1px solid transparent; background: transparent; padding: 4px 14px;
@@ -116,6 +116,7 @@ QListWidget#kanban::item:selected { border: 1.5px solid #6366F1; background: #F5
 
 /* ---- Contenedores ---- */
 QTabWidget::pane { border: 1px solid #E2E8F0; border-radius: 10px; background: #FFFFFF; top: -1px; }
+QTabWidget#pageTabs::pane { border: none; border-top: 1px solid #E2E8F0; border-radius: 0; background: transparent; }
 QTabBar { background: transparent; }
 QTabBar::tab { padding: 8px 14px; margin-right: 2px; border: none; border-bottom: 2px solid transparent;
                color: #64748B; background: transparent; }
