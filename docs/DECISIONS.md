@@ -376,3 +376,9 @@ PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor local ni puertos, 
 - No contradice «sin puertos ni servidores»: en Windows es una tubería con nombre limitada al usuario (`UserAccessOption`), sin red.
 - El nombre depende de la carpeta `data/`: otro `JOBHUNTER_HOME` es otra instancia.
 - `--digest` con la app abierta termina sin hacer nada (la app abierta ya avisa del resumen). Por eso `digest.ps1 -Now` no muestra nada si la app está abierta.
+
+## Descripciones recortadas de Adzuna: captura asistida (2026-12-03)
+- La API no da el texto completo (búsqueda y `ad/{adref}` devuelven 500 caracteres) y la web de Adzuna bloquea clientes automáticos con 403. **Descartado** suplantar un navegador o usar Chromium oculto: es eludir un bloqueo y contradice «fuentes legítimas».
+- **Descartado** de momento cruzar con ATS públicos: de 316 ofertas relevantes de Adzuna solo 2 eran de empresas presentes en otras fuentes.
+- La oferta completa la copio yo; el portapapeles solo se escucha tras pulsar «Abrir y completar» y hasta reconocer el texto, cancelar o cambiar de oferta. Se comprueba que contiene el recorte (`rapidfuzz`, ≥85); si no coincide, solo se acepta a mano.
+- `source_meta.completed_description` impide que la siguiente recolección restaure el recorte. Sin migraciones ni dependencias nuevas.

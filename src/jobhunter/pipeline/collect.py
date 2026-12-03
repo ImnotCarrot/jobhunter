@@ -188,6 +188,15 @@ class Collector:
             return UpsertOutcome(job, "duplicate" if dup else "new")
 
         reactivated = not job.is_active
+        # Una descripción que completé a mano no se pisa con el recorte de la fuente.
+        if (job.source_meta or {}).get("completed_description") and (
+            n.extra.get("truncated_description") or not n.description_text
+        ):
+            n.extra.pop("truncated_description", None)
+            n.extra["completed_description"] = True
+            n.description_text = job.description_text or ""
+            n.description_html = None
+            n.content_hash = content_hash(n.title, n.company, n.location, n.description_text)
         job.last_seen_at = now
         job.missing_runs = 0
         job.is_active = True
@@ -205,6 +214,17 @@ class Collector:
         # Reclasificar siempre (barato): recoge cambios de reglas o del perfil.
         self._classify(job, n)
         return UpsertOutcome(job, "updated" if changed else "unchanged", reactivated)
+
+    def complete_description(self, s: Session, job: Job, text: str) -> None:
+        """Sustituye una descripción recortada por la completa y reclasifica la oferta."""
+        meta = dict(job.source_meta or {})
+        meta.pop("truncated_description", None)
+        meta["completed_description"] = True
+        job.source_meta = meta
+        job.description_text = text
+        job.description_html = None
+        job.content_hash = content_hash(job.title, job.company, job.location, text)
+        self._classify(job, from_stored(job))
 
     def reclassify_all(self) -> Counter[str]:
         """Recalcula seniority y relevancia de todas las ofertas con el perfil actual."""

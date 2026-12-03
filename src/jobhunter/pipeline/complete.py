@@ -1,0 +1,106 @@
+"""Completar una descripción recortada con el texto que copio yo desde mi navegador.
+
+Adzuna solo entrega ~500 caracteres por API y su web rechaza clientes automáticos, así que la
+oferta completa la abro y la copio yo (Ctrl+A, Ctrl+C). Aquí no hay E/S: se comprueba que el
+texto copiado es de esa oferta (contiene el recorte que ya tenemos) y se quita lo que sobra de
+la página (menús antes del recorte, «ofertas similares» y pie después).
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+from rapidfuzz import fuzz
+
+from jobhunter.pipeline.normalize import clean_text
+
+MIN_SNIPPET = 60  # con menos letras no se puede identificar la oferta por el recorte
+MIN_SCORE = 85.0
+MIN_GAIN = 50  # el texto completo tiene que aportar algo más que el recorte
+MIN_WITHOUT_SNIPPET = 200
+MAX_CHARS = 30_000
+
+# Líneas cortas con las que empieza lo que ya no es la oferta.
+_FOOTER_RE = re.compile(
+    r"^(ofertas|empleos|trabajos|vacantes) (de empleo )?(similares|relacionad[oa]s)\b|"
+    r"^(similar|related) jobs\b|^b[uú]squedas (similares|relacionadas)\b|"
+    r"^(crear|activar) (una )?alerta\b|^recibe (ofertas|empleos|alertas)\b|"
+    r"^pol[ií]tica de (privacidad|cookies)$|^aviso legal$|^©",
+    re.I,
+)
+
+
+class CompletionError(ValueError):
+    """El texto no sirve; `mismatch` indica que se puede forzar tras revisarlo."""
+
+    def __init__(self, message: str, *, mismatch: bool = False) -> None:
+        super().__init__(message)
+        self.mismatch = mismatch
+
+
+def _fold(text: str) -> tuple[str, list[int]]:
+    """Solo letras y cifras, sin acentos ni mayúsculas, con la posición original de cada una."""
+    chars: list[str] = []
+    positions: list[int] = []
+    for i, ch in enumerate(text):
+        for c in unicodedata.normalize("NFKD", ch.casefold()):
+            if c.isalnum():
+                chars.append(c)
+                positions.append(i)
+    return "".join(chars), positions
+
+
+def _locate(text: str, snippet: str, title: str) -> int | None:
+    """Posición donde empieza la oferta dentro de `text`, o None si no parece la misma."""
+    folded, positions = _fold(text)
+    needle, _ = _fold(snippet)
+    if len(needle) >= MIN_SNIPPET:
+        if len(folded) < len(needle):
+            return None
+        hit = fuzz.partial_ratio_alignment(needle, folded, score_cutoff=MIN_SCORE)
+        if hit is None:
+            return None
+        start = max(0, hit.dest_start - hit.src_start)
+    else:  # sin recorte (alertas de correo): al menos tiene que aparecer el puesto
+        wanted, _ = _fold(title)
+        start = folded.find(wanted) if wanted else -1
+        if start < 0:
+            return None
+    pos = positions[start]
+    line = text.rfind("\n", 0, pos) + 1
+    return line if not any(c.isalnum() for c in text[line:pos]) else pos
+
+
+def _cut_footer(text: str, keep: int) -> str:
+    """Corta en el primer pie de página que aparezca después de los `keep` primeros caracteres."""
+    offset = 0
+    for line in text.split("\n"):
+        if offset >= keep and len(line) < 80 and _FOOTER_RE.search(line.lstrip("• ")):
+            return text[:offset].rstrip()
+        offset += len(line) + 1
+    return text
+
+
+def extract_full_description(pasted: str, snippet: str, title: str, *, force: bool = False) -> str:
+    """Descripción completa a partir del texto copiado. Lanza `CompletionError` si no sirve."""
+    text = clean_text(pasted or "")
+    snippet = (snippet or "").strip()
+    start = _locate(text, snippet, title)
+    if start is None:
+        if not force:
+            raise CompletionError(
+                "El texto copiado no contiene el comienzo de esta oferta. Comprueba que has "
+                "copiado la página correcta.",
+                mismatch=True,
+            )
+        start = 0
+    result = _cut_footer(text[start:], max(len(snippet), MIN_WITHOUT_SNIPPET))
+    result = result[:MAX_CHARS].strip()
+    needed = len(snippet) + MIN_GAIN if snippet else MIN_WITHOUT_SNIPPET
+    if len(result) < needed:
+        raise CompletionError(
+            "El texto copiado no es más largo que el que ya hay. Despliega la oferta entera "
+            "antes de copiarla."
+        )
+    return result

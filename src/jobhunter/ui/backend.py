@@ -207,6 +207,17 @@ class Backend:
                                    embedder=self.embedder(), only=only,
                                    progress=progress)  # fmt: skip
 
+    def check_completion(self, job_id: int, text: str, force: bool = False) -> jobs.CompleteResult:
+        """Comprueba (sin guardar) si el texto copiado completa la oferta."""
+        return jobs.complete_description(self.sf, self.app_cfg, job_id, text, force=force,
+                                         dry_run=True)  # fmt: skip
+
+    def complete_description(self, job_id: int, text: str, force: bool = False,
+                             progress: Progress | None = None) -> workflow.CompletionReport:  # pesado
+        return workflow.complete_and_analyze(self.sf, self.app_cfg, job_id, text, llm=self.llm(),
+                                             embedder=self.embedder(), force=force,
+                                             progress=progress)  # fmt: skip
+
     def discover_company(self, company: str, site: str = "",
                          progress: Progress | None = None) -> Any:  # pesado (red)
         from jobhunter.services.companies import discover_company

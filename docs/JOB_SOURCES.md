@@ -59,6 +59,13 @@ Uso personal: se guarda siempre la URL original de la oferta y la fuente, y no s
 ## Límite geográfico
 Solo Europa (`search.locations.europe_only`). Algunas APIs no traen ubicación (Get on Board, Arbeitnow, RemoteOK): `pipeline/geo.py` la deduce del texto. Es una marca de relevancia, no un borrado: `jobs list --all` enseña el motivo («la descripción exige estar en «chile» (fuera de Europa)»).
 
+## Descripciones recortadas (Adzuna)
+Verificado el 2026-12-03 con peticiones reales:
+- La búsqueda de la API entrega 500 caracteres. El detalle oficial `jobs/es/ad/{adref}` responde 200 con **el mismo recorte**; la documentación avisa de que solo da un fragmento.
+- `www.adzuna.es` responde **403 (CloudFront)** a nuestro User-Agent, también en `robots.txt`: no se rastrea ni se disfraza el cliente.
+
+Solución: captura asistida. En la ficha, «Abrir y completar» abre la oferta en mi navegador; con Ctrl+A y Ctrl+C la app reconoce el texto (debe contener el recorte), quita menús y pie, lo guarda, reanaliza y repuntúa. CLI: `jobs complete <id> [--file F] [--force]`. La recolección posterior no pisa la descripción completada. Sirve igual para las alertas de correo sin descripción.
+
 ## Fuentes excluidas (no implementar)
 LinkedIn, Indeed, Glassdoor: sus términos prohíben la automatización y pueden bloquear mi cuenta. Para ofertas que encuentre ahí uso la **fuente Manual** con el texto pegado (`jobs add --text`). `jobs add --url` tampoco descarga páginas de esos dominios ni de InfoJobs (que tiene API oficial).
 

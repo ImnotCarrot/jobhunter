@@ -1,0 +1,121 @@
+"""Completar descripciones recortadas con el texto copiado del navegador."""
+
+import pytest
+from PySide6.QtGui import QGuiApplication
+from sqlalchemy import select
+
+from jobhunter.config import AppConfig, Search
+from jobhunter.db.models import Job, Seniority
+from jobhunter.pipeline.collect import Collector
+from jobhunter.pipeline.complete import CompletionError, extract_full_description
+from jobhunter.services.jobs import complete_description
+from jobhunter.sources.base import RawJob
+from jobhunter.ui.views.job_detail import JobDetailView
+
+INTRO = (
+    "Somos una empresa de software a medida y buscamos una persona desarrolladora para el "
+    "equipo de producto, con ganas de aprender Java y Spring Boot en proyectos reales."
+)
+SNIPPET = INTRO[:150] + "…"
+REST = (
+    "Requisitos\n• Formación en desarrollo de aplicaciones.\n• Se requieren 5 años de "
+    "experiencia con Java.\nOfrecemos horario flexible y formación continua."
+)
+PAGE = (
+    "Inicio\nBuscar empleo\nDesarrollador Java\nMadrid\n"
+    f"{INTRO}\n{REST}\nOfertas similares\nDesarrollador PHP en otra empresa"
+)
+
+
+def raw(description: str = SNIPPET, **extra) -> RawJob:
+    return RawJob(source="adzuna", external_id="1", url="https://example.com/ad/1",
+                  title="Desarrollador Java", company="Acme", location="Madrid, España",
+                  description_text=description,
+                  extra={"truncated_description": True, **extra})  # fmt: skip
+
+
+def test_extract_keeps_only_the_offer() -> None:
+    out = extract_full_description(PAGE, SNIPPET, "Desarrollador Java")
+    assert out.startswith("Somos una empresa") and out.endswith("formación continua.")
+
+
+def test_extract_ignores_accents_and_spacing() -> None:
+    copied = PAGE.replace("desarrolladora", "Desarrolladora").replace(" a medida", "\n  a médida")
+    assert extract_full_description(copied, SNIPPET, "x").startswith("Somos una empresa")
+
+
+def test_extract_rejects_another_offer_unless_forced() -> None:
+    other = "Se busca persona administrativa para gestionar facturas y atender llamadas. " * 5
+    with pytest.raises(CompletionError) as exc:
+        extract_full_description(other, SNIPPET, "Desarrollador Java")
+    assert exc.value.mismatch
+    assert extract_full_description(other, SNIPPET, "x", force=True).startswith("Se busca")
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_extract_rejects_the_snippet_alone(force: bool) -> None:
+    with pytest.raises(CompletionError):
+        extract_full_description(SNIPPET, SNIPPET, "Desarrollador Java", force=force)
+
+
+def test_extract_without_snippet_needs_the_title() -> None:
+    assert extract_full_description(PAGE, "", "Desarrollador Java").startswith("Desarrollador Java")
+    with pytest.raises(CompletionError):
+        extract_full_description(PAGE, "", "Ingeniero de datos")
+
+
+def test_completion_reclassifies_and_survives_refetch(sqlite_sessionmaker) -> None:
+    sf, cfg = sqlite_sessionmaker, AppConfig()
+    collector = Collector(sf, cfg, Search())
+    with sf() as s:
+        job_id = collector.upsert(s, raw()).job.id
+        s.commit()
+
+    assert complete_description(sf, cfg, job_id, PAGE, dry_run=True).chars_after > len(SNIPPET)
+    with sf() as s:
+        assert s.get(Job, job_id).description_text == SNIPPET  # dry_run no guarda
+
+    res = complete_description(sf, cfg, job_id, PAGE)
+    assert res.seniority == Seniority.SENIOR.value  # los 5 años solo estaban en la completa
+
+    for _ in range(2):  # la fuente vuelve a traer el recorte
+        with sf() as s:
+            assert collector.upsert(s, raw()).kind == "unchanged"
+            s.commit()
+    with sf() as s:
+        job = s.scalars(select(Job)).one()
+        assert "5 años" in job.description_text and job.seniority is Seniority.SENIOR
+        assert job.source_meta["completed_description"]
+        assert "truncated_description" not in job.source_meta
+
+
+def test_detail_completes_from_clipboard(ui_env, monkeypatch) -> None:
+    with ui_env.sf() as s:
+        job = s.get(Job, 1)
+        job.description_text, job.source_meta = SNIPPET, {"truncated_description": True}
+        s.commit()
+    monkeypatch.setattr("jobhunter.ui.widgets.complete_bar.open_url", lambda u: True)
+    saved: list[tuple[int, bool]] = []
+    monkeypatch.setattr("jobhunter.ui.actions.complete_description",
+                        lambda ctx, jid, text, force=False: saved.append((jid, force)))  # fmt: skip
+    v = JobDetailView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.load(2)
+    assert v.complete_bar.isHidden()
+    v.load(1)
+    bar = v.complete_bar
+    assert not bar.isHidden() and not bar.armed
+    bar.b_start.click()
+    assert bar.armed
+
+    clipboard = QGuiApplication.clipboard()
+    clipboard.setText("Un texto cualquiera que no tiene nada que ver con la oferta. " * 4)
+    ui_env.qtbot.waitUntil(lambda: "Sigo esperando" in bar.message.text(), timeout=2000)
+    assert not saved and not bar.b_force.isHidden()
+    clipboard.setText(PAGE)
+    ui_env.qtbot.waitUntil(lambda: saved == [(1, False)], timeout=2000)
+    assert not bar.armed
+
+    bar.b_start.click()
+    v.load(2)  # cambiar de oferta deja de escuchar
+    assert not bar.armed
