@@ -224,11 +224,6 @@ class MainWindow(QMainWindow):
         self.documents.load(job_id)
         self.nav.setCurrentRow(NAV_DOCUMENTS)
 
-    def search_on_start(self) -> None:
-        """Búsqueda automática al abrir la app (si `collection.search_on_start`)."""
-        if self.ctx.backend.app_cfg.collection.search_on_start:
-            self.sources.search_now(auto=True)
-
     def refresh_all(self) -> None:
         self.inbox.reload()
         self.applications.refresh()

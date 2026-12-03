@@ -18,7 +18,7 @@ from jobhunter.llm.errors import LLMError
 from jobhunter.log import get_logger
 from jobhunter.pipeline.analyze import analyze_jobs
 from jobhunter.pipeline.collect import SourceRunResult
-from jobhunter.services.jobs import enabled_fetch_sources, fetch_jobs, recently_fetched
+from jobhunter.services.jobs import enabled_fetch_sources, fetch_jobs
 from jobhunter.services.ranking import RankReport, build_match_context, load_profile_data, rank_jobs
 
 log = get_logger("workflow")
@@ -65,7 +65,6 @@ def search_now(
     llm: LLMClient | None,
     embedder: LLMClient | None = None,
     only: list[str] | None = None,
-    skip_recent_minutes: int = 0,
     progress: Progress | None = None,
 ) -> SearchReport:
     rep = SearchReport()
@@ -80,13 +79,7 @@ def search_now(
         except MailAlertsError as exc:
             rep.notes.append(f"Alertas de correo: {exc}")
     names = only or enabled_fetch_sources(app_cfg)
-    recent = recently_fetched(sf, names, skip_recent_minutes)
-    if recent:
-        names = [n for n in names if n not in recent]
-        rep.notes.append(
-            f"Sin volver a pedir (recolectadas hace <{skip_recent_minutes} min): "
-            + ", ".join(sorted(recent)))  # fmt: skip
-    rep.runs = fetch_jobs(sf, app_cfg, only=names, progress=progress) if names else []
+    rep.runs = fetch_jobs(sf, app_cfg, only=names, progress=progress)
     data = load_profile_data()
     ctx = build_match_context(app_cfg, data)
     if llm is not None:

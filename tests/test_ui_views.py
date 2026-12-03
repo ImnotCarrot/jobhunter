@@ -318,7 +318,7 @@ def test_sources_search_now_and_manual_dialog(ui_env, monkeypatch) -> None:
     monkeypatch.setattr(be, "sources_overview", lambda: [SourceRow("greenhouse", True, 5, run)])
     monkeypatch.setattr(be, "runs", lambda limit=50: [run])
     searched: list[int] = []
-    monkeypatch.setattr(be, "search_now", lambda progress=None, auto=False: (
+    monkeypatch.setattr(be, "search_now", lambda progress=None: (
         searched.append(1), progress and progress("Fuente 1/1: greenhouse…"),
         SimpleNamespace(new=3, analyzed=2, scored=9, failed=["remoteok"], mail_new=2,
                         notes=[]))[-1])
@@ -610,16 +610,18 @@ def test_settings_weights_tab(ui_env, monkeypatch) -> None:
     ui_env.qtbot.waitUntil(lambda: v.weights.item(3, 2).text() == "—", timeout=5000)
 
 
-def test_inbox_search_button_and_search_on_start(ui_env, monkeypatch) -> None:
+def test_inbox_search_button_and_no_search_on_start(ui_env, monkeypatch) -> None:
     from jobhunter.ui.main_window import MainWindow
 
     be, ctx = ui_env.backend, ui_env.ctx
     searched: list[int] = []
-    monkeypatch.setattr(be, "search_now", lambda progress=None, auto=False: (
+    monkeypatch.setattr(be, "search_now", lambda progress=None: (
         searched.append(1),
         SimpleNamespace(new=1, analyzed=0, scored=0, failed=[], mail_new=0, notes=[]))[-1])
     win = MainWindow(ctx)
     ui_env.qtbot.addWidget(win)
+    wait_idle(ui_env)
+    assert searched == []  # abrir la app no busca: solo el botón
 
     win.inbox.b_search.click()  # botón de la Bandeja
     wait_idle(ui_env)
@@ -631,14 +633,6 @@ def test_inbox_search_button_and_search_on_start(ui_env, monkeypatch) -> None:
     wait_idle(ui_env)
     assert searched == [1]
 
-    be.app_cfg.collection.search_on_start = False
-    win.search_on_start()
-    wait_idle(ui_env)
-    assert searched == [1]
-    be.app_cfg.collection.search_on_start = True
-    win.search_on_start()
-    wait_idle(ui_env)
-    assert searched == [1, 1]
 
 
 # --------------------------------------------------------------------------- oferta pegada
@@ -760,7 +754,7 @@ def test_sources_run_single_source_and_error_panel(ui_env, monkeypatch) -> None:
     monkeypatch.setattr(be, "runs", lambda limit=50: [run])
     monkeypatch.setattr(be, "fetchable_sources", lambda: ["greenhouse"])
     asked: list[list[str] | None] = []
-    monkeypatch.setattr(be, "search_now", lambda p=None, auto=False, only=None: (
+    monkeypatch.setattr(be, "search_now", lambda p=None, only=None: (
         asked.append(only),
         SimpleNamespace(new=0, analyzed=0, scored=0, failed=[], mail_new=0, notes=[]))[-1])
     v = SourcesView(ui_env.ctx)

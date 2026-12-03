@@ -314,19 +314,3 @@ def test_ats_source_without_companies_is_skipped_not_ok(collector, http, sqlite_
     assert "companies.yaml" in res.note
     with sqlite_sessionmaker() as s:
         assert s.scalars(select(Run.status)).all() == ["skipped"]
-
-
-def test_recently_fetched_only_counts_ok_runs_inside_window(sqlite_sessionmaker):
-    from jobhunter.db.base import utcnow
-    from jobhunter.services.jobs import recently_fetched
-
-    now = utcnow()
-    with sqlite_sessionmaker() as s:
-        s.add_all([
-            Run(source="a", started_at=now - timedelta(minutes=10), status="ok"),
-            Run(source="b", started_at=now - timedelta(minutes=120), status="ok"),
-            Run(source="c", started_at=now - timedelta(minutes=5), status="failed"),
-        ])  # fmt: skip
-        s.commit()
-    assert recently_fetched(sqlite_sessionmaker, ["a", "b", "c", "d"], 60) == {"a"}
-    assert recently_fetched(sqlite_sessionmaker, ["a"], 0) == set()
