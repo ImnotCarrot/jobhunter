@@ -28,7 +28,7 @@ Todas verificadas el **2026-11-30** con una petición real (User-Agent `JobHunte
 | Tecnoempleo | tablero ES | — | 2026-12-01: `/rss.php` → 404; no se ha encontrado API ni RSS público | **descartada** (usar alertas por email o Manual) |
 | Adzuna (ES) | agregador API | sí (gratuita) | 2026-12-02: 200 JSON con claves (`results[]`, `count`); descripción recortada (~500 car.), `redirect_url` a la ficha de Adzuna, sin seniority ni modalidad. Primera pasada: 502 traídas, 413 nuevas, 223 relevantes; segunda: 0 nuevas | **implementada** (`adzuna`, 6 consultas × 2 páginas de 50, últimos 30 días) |
 | Jooble | agregador API | sí | 2026-12-01: 403 (desafío Cloudflare) sin clave; la clave se pide por formulario | **descartada**: necesita clave que no tenemos |
-| InfoJobs | API oficial | sí (app + OAuth) | 2026-12-01: 401 «Client credentials not valid»: API viva, exige registrar una app (OAuth) | **no viable sin credenciales**; las alertas de InfoJobs entran por IMAP |
+| InfoJobs | API oficial | sí (app: Client ID + secret, HTTP Basic) | 2026-12-03: `/api/9/offer`, `/api/7/offer/{id}` y `/api/1/dictionary/subcategory` → 401 «Client credentials not valid» sin claves. Documentación: listado y detalle son operaciones públicas (sin OAuth de usuario). Registro tras iniciar sesión; no pude leer las condiciones de uso (enlace vacío sin sesión) | **implementada** (`infojobs`) **sin verificar con claves**; no activada |
 | Teamtailor | ATS RSS público | no | 2026-12-03: `{empresa}.teamtailor.com/jobs.rss` → 200 RSS (probado con `seedtag`, `paack`, `civitatis`, `pccomponentes`, `knowmadmood`, `odilo`: 148 ofertas); 404 si no existe. robots.txt de `*` no veta el feed (`Content-Signal: ai-train=no, ai-input=yes`). 100 ofertas por defecto; `per_page` y `offset` funcionan. Primera pasada: 196 ofertas, 48 relevantes, 10 junior/unknown; segunda: 0 nuevas | **implementada** (`teamtailor`, 5 empresas) |
 | Workday | ATS, JSON de la web de empleo | no | 2026-12-03: `POST {host}/wday/cxs/{tenant}/{site}/jobs` → 200 JSON y detalle con `jobDescription` (Santander, BBVA, Amadeus). robots.txt por empresa permite `/{site}/` (no menciona `/wday/`). No es una API documentada y limita con 429 enseguida | **verificada, sin implementar** (ritmo muy bajo si se hace) |
 | Factorial | HTML | no | 2026-12-03: sin feed JSON/XML/RSS (`jobs.rss` y `job_postings.json` → 404); solo `sitemap.xml` y fichas HTML. `factorial.factorialhr.es/robots.txt` → `Disallow: /` | **descartada** |
@@ -44,6 +44,7 @@ Uso personal: se guarda siempre la URL original de la oferta y la fuente, y no s
 - Personio: `https://{company}.jobs.personio.de/xml` (oferta: `/job/{id}`)
 - SmartRecruiters: `https://api.smartrecruiters.com/v1/companies/{id}/postings?limit=100&offset=N` y `/postings/{postingId}`
 - Teamtailor: `https://{company}.teamtailor.com/jobs.rss?per_page=100&offset=N`
+- InfoJobs: `https://api.infojobs.net/api/9/offer?q=…&sinceDate=_15_DAYS&maxResults=50` y `/api/7/offer/{id}` (HTTP Basic)
 - Remotive: `https://remotive.com/api/remote-jobs?category=software-dev`
 - Arbeitnow: `https://www.arbeitnow.com/api/job-board-api?page=N`
 - RemoteOK: `https://remoteok.com/api`
