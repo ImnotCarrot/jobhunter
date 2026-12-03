@@ -20,8 +20,6 @@ collection:
   # Fuentes verificadas (ver docs/JOB_SOURCES.md). adzuna necesita ADZUNA_APP_ID/ADZUNA_APP_KEY en .env.
   enabled_sources: [manual, greenhouse, lever, ashby, recruitee, workable, personio, smartrecruiters, remotive, arbeitnow, remoteok,
                     getonbrd, jobicy, workingnomads, weworkremotely]
-  search_on_start: true              # la app de escritorio busca ofertas nuevas al abrirse
-  startup_min_interval_minutes: 60   # el arranque se salta fuentes recolectadas hace menos de N min (0 = no saltar)
   schedule_hours: 6                  # scripts/schedule.ps1 ejecuta `jobs fetch` cada N horas
   deactivate_after_missing_runs: 3   # ATS/listados completos: inactivar tras N ejecuciones sin verla
   stale_after_days: 30               # fuentes paginadas: inactivar si no se ve en N días

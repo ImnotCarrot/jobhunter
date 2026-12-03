@@ -201,12 +201,10 @@ class Backend:
         """Fuentes activadas que se pueden ejecutar una a una."""
         return jobs.enabled_fetch_sources(self.app_cfg)
 
-    def search_now(self, progress: Progress | None = None, auto: bool = False,
+    def search_now(self, progress: Progress | None = None,
                    only: list[str] | None = None) -> workflow.SearchReport:  # pesado
-        # La búsqueda automática de arranque no repite fuentes recolectadas hace poco.
-        skip = self.app_cfg.collection.startup_min_interval_minutes if auto else 0
         return workflow.search_now(self.sf, self.app_cfg, llm=self.llm(),
-                                   embedder=self.embedder(), only=only, skip_recent_minutes=skip,
+                                   embedder=self.embedder(), only=only,
                                    progress=progress)  # fmt: skip
 
     def discover_company(self, company: str, site: str = "",

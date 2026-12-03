@@ -247,3 +247,7 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 - Bandeja: casilla «Ocultar publicadas hace más de 14 días» (marcada por defecto) → `InboxFilters.max_age_days`, sobre `posted_at`; las ofertas sin fecha se muestran siempre. Sin test específico todavía.
 - Icono propio de la app (maletín índigo dibujado por código en `ui/app.py`) y `AppUserModelID` `JobHunter.Desktop`, para que la barra de tareas no muestre el icono de Python. Comprobar a mano; un acceso anclado puede conservar el icono viejo hasta reanclarlo.
 - Búsqueda automática: al abrir la app de escritorio se lanza «Buscar ahora» (recolectar → analizar → puntuar, sin duplicados porque la recolección es idempotente) si `collection.search_on_start` es `true` (por defecto). Botón «Buscar nuevas ofertas» en la Bandeja; no encola otra si ya hay una en curso. No se lanza con `--digest`. `.gitignore` ignora `*.bak`. Test nuevo; 522 tests, ruff limpio.
+
+## Icono del escritorio y sin búsqueda al arrancar (2026-12-03)
+- Abrir la app ya no busca ofertas: solo con «Buscar nuevas ofertas» / «Buscar ahora» (o la tarea programada, si la instalas). Eliminadas las claves `collection.search_on_start` y `collection.startup_min_interval_minutes` (sustituye a lo descrito el 2026-12-02).
+- `ui/assets/jobhunter.ico` (generado con `ui/icons.py::write_app_ico`, mismo dibujo que la barra de tareas); el acceso directo `JobHunter.lnk` del escritorio apunta a él.

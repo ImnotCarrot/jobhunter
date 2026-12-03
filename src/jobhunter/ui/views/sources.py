@@ -324,9 +324,9 @@ class SourcesView(QWidget):
         self.detail_card.setVisible(bool(errors))
 
     # ------------------------------------------------------------------ acciones
-    def search_now(self, *_: Any, auto: bool = False) -> None:
+    def search_now(self, *_: Any) -> None:
         be = self.ctx.backend
-        self._search("Buscar ahora", lambda p: be.search_now(p, auto=auto))
+        self._search("Buscar ahora", lambda p: be.search_now(p))
 
     def search_source(self, name: str) -> None:
         be = self.ctx.backend

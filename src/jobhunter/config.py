@@ -133,12 +133,6 @@ class CollectionConfig(_Strict):
     enabled_sources: list[str] = Field(default_factory=lambda: ["manual"])
     # Cada cuántas horas ejecuta `jobs fetch` la tarea programada (scripts/schedule.ps1).
     schedule_hours: int = Field(6, ge=1, le=24)
-    # Al abrir la app de escritorio se lanza «Buscar ahora» (recolectar → analizar → puntuar).
-    search_on_start: bool = True
-    # La búsqueda automática de arranque se salta las fuentes recolectadas hace menos de N
-    # minutos (abrir la app varias veces seguidas no repite 2 min de descargas). El botón
-    # «Buscar nuevas ofertas» y `jobs fetch` siempre recolectan. 0 = no saltar nada.
-    startup_min_interval_minutes: int = Field(60, ge=0)
     deactivate_after_missing_runs: int = Field(3, ge=1)
     # Fuentes paginadas/parciales: inactivar si no se ven en N días.
     stale_after_days: int = Field(30, ge=1)

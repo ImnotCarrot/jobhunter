@@ -177,7 +177,6 @@ def main(argv: list[str] | None = None) -> int:
 
     window.notifier = Notifier(ctx, open_job=open_job, parent=window)
     window.notifier.start()
-    window.search_on_start()
     log.info("ui started")
     code = app.exec()
     if ctx.runner.busy:

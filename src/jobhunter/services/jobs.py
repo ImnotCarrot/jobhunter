@@ -31,23 +31,6 @@ def enabled_fetch_sources(app_cfg: AppConfig) -> list[str]:
     return [s for s in app_cfg.collection.enabled_sources if s not in NON_FETCH_SOURCES]
 
 
-def recently_fetched(
-    sf: sessionmaker[Session], names: list[str], minutes: int, now: datetime | None = None
-) -> set[str]:
-    """Fuentes con una ejecución ok/parcial en los últimos `minutes` minutos."""
-    if minutes <= 0 or not names:
-        return set()
-    since = (now or utcnow()) - timedelta(minutes=minutes)
-    with sf() as s:
-        rows = s.execute(
-            select(Run.source).where(
-                Run.source.in_(names), Run.status.in_(("ok", "partial")),
-                Run.started_at >= since,
-            ).distinct()
-        )  # fmt: skip
-        return {name for (name,) in rows}
-
-
 def fetch_jobs(
     sf: sessionmaker[Session],
     app_cfg: AppConfig,
