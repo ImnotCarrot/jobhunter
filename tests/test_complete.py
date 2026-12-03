@@ -39,6 +39,14 @@ def test_extract_keeps_only_the_offer() -> None:
     assert out.startswith("Somos una empresa") and out.endswith("formación continua.")
 
 
+@pytest.mark.parametrize("middle", ["", "Estadísticas para este empleo\nSalarios\n"])
+def test_extract_cuts_adzuna_page_tail(middle: str) -> None:
+    tail = (f"Inscribirse en esta oferta\n{middle}"
+            "Recibir ofertas similares por correo electrónico\ntu.nombre@email.com")  # fmt: skip
+    out = extract_full_description(f"{INTRO}\n{REST}\n\n{tail}", SNIPPET, "x")
+    assert out.endswith("formación continua.")
+
+
 def test_extract_ignores_accents_and_spacing() -> None:
     copied = PAGE.replace("desarrolladora", "Desarrolladora").replace(" a medida", "\n  a médida")
     assert extract_full_description(copied, SNIPPET, "x").startswith("Somos una empresa")

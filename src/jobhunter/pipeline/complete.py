@@ -25,7 +25,8 @@ MAX_CHARS = 30_000
 _FOOTER_RE = re.compile(
     r"^(ofertas|empleos|trabajos|vacantes) (de empleo )?(similares|relacionad[oa]s)\b|"
     r"^(similar|related) jobs\b|^b[uú]squedas (similares|relacionadas)\b|"
-    r"^(crear|activar) (una )?alerta\b|^recibe (ofertas|empleos|alertas)\b|"
+    r"^(crear|activar) (una )?alerta\b|^recib(e|ir) (ofertas|empleos|alertas)\b|"
+    r"^inscribirse en esta oferta$|^estad[ií]sticas para este empleo$|^tu\.nombre@email\.com$|"
     r"^pol[ií]tica de (privacidad|cookies)$|^aviso legal$|^©",
     re.I,
 )
