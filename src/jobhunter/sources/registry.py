@@ -20,6 +20,7 @@ from jobhunter.sources.lever import LeverSource
 from jobhunter.sources.personio import PersonioSource
 from jobhunter.sources.recruitee import RecruiteeSource
 from jobhunter.sources.smartrecruiters import SmartRecruitersSource
+from jobhunter.sources.teamtailor import TeamtailorSource
 from jobhunter.sources.workable import WorkableSource
 
 ATS_SOURCES: dict[str, type] = {
@@ -30,6 +31,7 @@ ATS_SOURCES: dict[str, type] = {
     "workable": WorkableSource,
     "personio": PersonioSource,
     "smartrecruiters": SmartRecruitersSource,
+    "teamtailor": TeamtailorSource,
 }
 
 

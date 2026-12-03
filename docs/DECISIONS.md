@@ -382,3 +382,8 @@ Decidido contigo: PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor 
 - **Descartado** de momento cruzar con ATS públicos: de 316 ofertas relevantes de Adzuna solo 2 eran de empresas presentes en otras fuentes.
 - La oferta completa la copio yo; el portapapeles solo se escucha tras pulsar «Abrir y completar» y hasta reconocer el texto, cancelar o cambiar de oferta. Se comprueba que contiene el recorte (`rapidfuzz`, ≥85); si no coincide, solo se acepta a mano.
 - `source_meta.completed_description` impide que la siguiente recolección restaure el recorte. Sin migraciones ni dependencias nuevas.
+
+## Teamtailor como fuente ATS (2026-12-03)
+- RSS público por empresa, sin dependencias nuevas (`xml.etree`). Paginación con `per_page`/`offset` (tope 10 páginas).
+- Workday queda pendiente: endpoint no documentado y con límite estricto. Factorial descartado: solo HTML.
+- `Retry-After: 0` se trata como ausente (backoff normal).

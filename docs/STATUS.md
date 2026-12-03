@@ -263,3 +263,10 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 ## Ofertas completas de Adzuna (2026-12-03)
 - La API y la web de Adzuna no permiten obtener la oferta completa de forma automática (ver JOB_SOURCES). Nueva captura asistida: «Abrir y completar» en la ficha y `jobs complete <id>`. Tests en `tests/test_complete.py`.
 - **Pendiente de ti**: probarlo con una oferta real (no he podido ver la página de Adzuna: si al copiar entra texto sobrante o no reconoce la oferta, pásame un ejemplo para ajustar los cortes).
+
+## Poda de fuentes, empresas ATS y Teamtailor (2026-12-03)
+- Desactivadas en `config/app.yaml` (0 ofertas junior relevantes): remotive, remoteok, getonbrd, workingnomads, weworkremotely.
+- `companies.yaml`: Paradigma Digital (personio), seQura y Holded (recruitee), Plain Concepts (workable) y, con la fuente nueva `teamtailor`, PcComponentes, Seedtag, Civitatis, Paack y Knowmad Mood. Teamtailor: 196 ofertas, 48 relevantes, 10 junior/unknown.
+- Arreglo: `Retry-After: 0` ya no reintenta sin pausa; Workable va a 5 s por petición.
+- Workable nos limitó (HTTP 429) durante la prueba: la búsqueda de empresas en Workable quedó incompleta y Plain Concepts aún no se ha recolectado.
+- Revisados y no implementados: Workday (funciona, no documentado, limita enseguida) y Factorial (sin feed, descartado). Devoteam (SmartRecruiters) no se añadió.

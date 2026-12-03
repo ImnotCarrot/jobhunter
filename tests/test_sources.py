@@ -8,7 +8,16 @@ import pytest
 import respx
 
 from jobhunter.pipeline.normalize import normalize
-from jobhunter.sources import ashby, boards, greenhouse, lever, personio, recruitee, workable
+from jobhunter.sources import (
+    ashby,
+    boards,
+    greenhouse,
+    lever,
+    personio,
+    recruitee,
+    teamtailor,
+    workable,
+)
 from jobhunter.sources import smartrecruiters as sr
 from jobhunter.sources.base import FetchContext
 from jobhunter.sources.companies import Company, load_companies
@@ -331,3 +340,34 @@ def test_adzuna_from_env_requires_keys(monkeypatch, tmp_path):
     monkeypatch.setenv("ADZUNA_APP_ID", "a")
     monkeypatch.setenv("ADZUNA_APP_KEY", "b")
     assert AdzunaSource.from_env().name == "adzuna"
+
+
+def test_teamtailor_parse_rss():
+    res = teamtailor.parse((FIX / "teamtailor.rss").read_bytes(), "seedtag", "Seedtag")
+    _check(res.jobs, "teamtailor", 2)
+    assert res.api_company_name == "Seedtag"
+    first = res.jobs[0]
+    assert "Madrid, Spain" in first.location
+    assert first.country_code is None  # varios países
+    assert normalize(first).remote_type.value == "remote"
+    assert "services" in normalize(first).description_text
+
+
+def test_teamtailor_rejects_non_feed():
+    with pytest.raises(Exception, match="Teamtailor"):
+        teamtailor.parse(b"<html><body>Not found</body></html>", "x", "x")
+
+
+@respx.mock
+def test_teamtailor_paginates_until_short_page(http):
+    def page(start, n):
+        items = "".join(
+            f"<item><title>Dev {i}</title><link>https://x.teamtailor.com/jobs/{i}</link>"
+            f"<guid>g{i}</guid></item>" for i in range(start, start + n))
+        return httpx.Response(200, text=f"<rss><channel><title>X</title>{items}</channel></rss>")
+
+    route = respx.get(url__startswith="https://x.teamtailor.com/jobs.rss").mock(
+        side_effect=[page(0, 100), page(100, 3)])
+    res = teamtailor.TeamtailorSource([]).fetch_company(http, "x", "X")
+    assert (len(res.jobs), res.complete, route.call_count) == (103, True, 2)
+    assert route.calls[1].request.url.params["offset"] == "100"

@@ -11,7 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from jobhunter.config import ConfigError, get_paths
 
 AtsName = Literal[
-    "greenhouse", "lever", "ashby", "recruitee", "workable", "personio", "smartrecruiters"
+    "greenhouse", "lever", "ashby", "recruitee", "workable", "personio", "smartrecruiters",
+    "teamtailor",
 ]
 ATS_NAMES: tuple[str, ...] = AtsName.__args__  # type: ignore[attr-defined]
 
