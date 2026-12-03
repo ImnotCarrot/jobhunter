@@ -173,7 +173,9 @@ class SourcesView(QWidget):
         lay.setContentsMargins(20, 16, 20, 14)
         lay.setSpacing(12)
         top = QHBoxLayout()
-        top.addWidget(heading("Fuentes y ejecuciones"))
+        title = heading("Fuentes y ejecuciones")
+        title.setWordWrap(False)
+        top.addWidget(title)
         top.addStretch(1)
         self.b_mail = QPushButton("Importar alertas del correo")
         self.b_mail.setAccessibleDescription("Lee en solo lectura tu carpeta de alertas de empleo (IMAP)")
@@ -196,7 +198,7 @@ class SourcesView(QWidget):
         split.setChildrenCollapsible(False)
         split.addWidget(self._build_sources())
         split.addWidget(self._build_history())
-        split.setSizes([620, 500])
+        split.setSizes([600, 540])
         lay.addWidget(split, 1)
         ctx.bus.jobsChanged.connect(self.refresh)
 
@@ -218,9 +220,9 @@ class SourcesView(QWidget):
         history = Card("Historial de ejecuciones", padding=12)
         self.runs = self._table(["#", "Fuente", "Inicio", "Fin", "Resultado", "Traídas", "Nuevas",
                                  "Errores"], "Ejecuciones")  # fmt: skip
-        for col in (0, 3):
+        for col in (0, 3, 5):  # «traídas» va en el tooltip del resultado
             self.runs.setColumnHidden(col, True)
-        self.runs.horizontalHeader().setStretchLastSection(True)
+        self.runs.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         history.body.addWidget(self.runs, 1)
         split.addWidget(history)
         self.detail_card = Card("Errores de la ejecución", padding=12)
@@ -292,14 +294,16 @@ class SourcesView(QWidget):
                 result.setToolTip(f"Traídas {last.fetched} · nuevas {last.new} · "
                                   f"actualizadas {last.updated}")  # fmt: skip
             self.sources.setCellWidget(i, SOURCE_RUN_COL, self._run_button(row.name, runnable))
-        self.sources.setColumnWidth(SOURCE_RUN_COL, 44)
+        self.sources.setColumnWidth(SOURCE_RUN_COL, 46)
         self._runs = be.runs(50)
         self._fill(self.runs, [[
             str(r.id), r.source, fmt_dt(r.started_at), fmt_dt(r.finished_at),
             STATUS_NAME.get(r.status, r.status), str(r.fetched), str(r.new), str(len(r.errors)),
         ] for r in self._runs])  # fmt: skip
         for i, r in enumerate(self._runs):
-            self.runs.item(i, 4).setData(TONE_ROLE, STATUS_TONE.get(r.status, "neutral"))
+            result = self.runs.item(i, 4)
+            result.setData(TONE_ROLE, STATUS_TONE.get(r.status, "neutral"))
+            result.setToolTip(f"Traídas {r.fetched} · fin {fmt_dt(r.finished_at)}")
         self._show_errors()
 
     def _run_button(self, name: str, runnable: set[str]) -> QToolButton:
