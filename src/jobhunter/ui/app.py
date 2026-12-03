@@ -20,6 +20,7 @@ from jobhunter.ui.backend import Backend
 from jobhunter.ui.common import AppContext, Bus
 from jobhunter.ui.icons import make_app_icon
 from jobhunter.ui.main_window import SESSION_KEY, MainWindow
+from jobhunter.ui.single_instance import SingleInstance, bring_to_front
 from jobhunter.ui.worker import TaskRunner
 
 QSS = Path(__file__).with_name("style.qss")
@@ -114,7 +115,7 @@ def build_context(paths: Paths, app_cfg=None, *, sf=None) -> AppContext:  # noqa
 DIGEST_LINGER_MS = 30_000
 
 
-def run_digest_only(app: QApplication, ctx: AppContext) -> int:
+def run_digest_only(app: QApplication, ctx: AppContext, instance: SingleInstance) -> int:
     """`--digest` (tarea programada): muestra el aviso desde la bandeja y se cierra.
 
     Si pulsas el aviso se abre la ventana y la app sigue; si no, termina a los 30 s.
@@ -125,13 +126,12 @@ def run_digest_only(app: QApplication, ctx: AppContext) -> int:
     window = MainWindow(ctx)
 
     def open_job(job_id: int | None) -> None:
-        window.show()
-        window.raise_()
-        window.activateWindow()
+        bring_to_front(window)
         if job_id is not None:
             window.show_job(job_id)
         app.setQuitOnLastWindowClosed(True)
 
+    instance.on_activate(lambda: open_job(None))
     notifier = Notifier(ctx, open_job=open_job)
     if not notifier.start():  # desactivado en la config o sin bandeja
         return 0
@@ -152,6 +152,15 @@ def main(argv: list[str] | None = None) -> int:
     apply_style(app)
 
     paths = get_paths()
+    digest_only = "--digest" in (argv if argv is not None else sys.argv)[1:]
+    instance = SingleInstance(paths.data_dir)
+    if not instance.acquire():
+        # Ya hay una instancia: ella misma avisa del resumen; un arranque normal la trae al frente.
+        if not digest_only and not instance.notify():
+            QMessageBox.warning(
+                None, "JobHunter", "JobHunter ya está abierto, pero no responde."
+            )
+        return 0
     configure_logging(load_env(paths.root).log_level, log_dir=paths.log_dir,
                       console_level="WARNING")  # fmt: skip
     try:
@@ -162,19 +171,18 @@ def main(argv: list[str] | None = None) -> int:
     if not ensure_database(paths):
         return 1
     ctx = build_context(paths, app_cfg)
-    if "--digest" in (argv if argv is not None else sys.argv)[1:]:
-        return run_digest_only(app, ctx)
+    if digest_only:
+        return run_digest_only(app, ctx, instance)
     window = MainWindow(ctx)
     window.show()
     from jobhunter.ui.notifier import Notifier
 
     def open_job(job_id: int | None) -> None:
-        window.show()
-        window.raise_()
-        window.activateWindow()
+        bring_to_front(window)
         if job_id is not None:
             window.show_job(job_id)
 
+    instance.on_activate(lambda: open_job(None))
     window.notifier = Notifier(ctx, open_job=open_job, parent=window)
     window.notifier.start()
     log.info("ui started")
