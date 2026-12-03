@@ -251,3 +251,7 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 ## Icono del escritorio y sin búsqueda al arrancar (2026-12-03)
 - Abrir la app ya no busca ofertas: solo con «Buscar nuevas ofertas» / «Buscar ahora» (o la tarea programada, si la instalas). Eliminadas las claves `collection.search_on_start` y `collection.startup_min_interval_minutes` (sustituye a lo descrito el 2026-12-02).
 - `ui/assets/jobhunter.ico` (generado con `ui/icons.py::write_app_ico`, mismo dibujo que la barra de tareas); el acceso directo `JobHunter.lnk` del escritorio apunta a él.
+
+## Icono de la barra de tareas (2026-12-03)
+- A veces la ventana salía sin icono: el proceso se identificaba como `JobHunter.Desktop`, pero el acceso directo no llevaba ese AppUserModelID. `.\scripts\shortcut.ps1` crea los accesos del Escritorio y del menú Inicio y se lo graba (`ui/shortcut.py`, ctypes, sin dependencias). 1 test.
+- **Pendiente de ti**: abrir la app varias veces y confirmar que el icono sale siempre; si tenías un anclaje a la barra de tareas, desánclalo y vuelve a anclarlo.
