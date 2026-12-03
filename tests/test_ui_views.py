@@ -714,3 +714,19 @@ def test_inbox_quick_view_follows_selection_and_clears_filters(ui_env) -> None:
     assert v.f_source.currentIndex() == 0 and len(v.model.rows) == 3
     v.f_company.setText("no existe")
     ui_env.qtbot.waitUntil(lambda: v.quick.pages.currentIndex() == 0, timeout=3000)
+
+
+def test_documents_open_menu_and_inspector(ui_env, monkeypatch) -> None:
+    fake_docs(ui_env, monkeypatch)
+    ui_env.backend.tailor_cv(1, mode="light", lang=None, instructions="")
+    opened: list[str] = []
+    monkeypatch.setattr("jobhunter.ui.views.documents.open_path", lambda p: opened.append(p) or True)
+    v = DocumentsView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.load(1)
+    assert v.a_open_cv.isEnabled() and not v.a_open_docx.isEnabled()
+    v.a_open_cv.trigger()
+    v.a_folder.trigger()
+    assert len(opened) == 2
+    v.tabs.setCurrentIndex(1)  # la carta: el inspector cambia a su validación
+    assert v.reports.currentWidget() is v.letter_report_box
