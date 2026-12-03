@@ -48,6 +48,17 @@ def test_retry_after_on_429_then_success():
 
 
 @respx.mock
+def test_retry_after_zero_still_backs_off():
+    respx.get("https://api.example.com/x").mock(side_effect=[
+        httpx.Response(429, headers={"Retry-After": "0"}),
+        httpx.Response(200, json={"ok": True}),
+    ])  # fmt: skip
+    c, clock = make(max_retries=1)
+    assert c.get_json("https://api.example.com/x") == {"ok": True}
+    assert clock.sleeps[0] > 0
+
+
+@respx.mock
 def test_gives_up_after_max_retries():
     respx.get("https://api.example.com/x").mock(return_value=httpx.Response(502))
     c, _ = make(max_retries=2)
