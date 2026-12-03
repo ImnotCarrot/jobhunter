@@ -67,6 +67,16 @@ class Backend:
     def count_new_since(self, since: datetime | None) -> int:
         return tracking.count_new_since(self.sf, since)
 
+    def nav_counts(self, max_age_days: int | None = None) -> tuple[int, int]:
+        """Contadores del menú: ofertas sin revisar y candidaturas activas."""
+        pending = tracking.inbox(
+            self.sf, tracking.InboxFilters(states=["new"], max_age_days=max_age_days)
+        )
+        active = self.applications(
+            ["interesting", "preparing", "ready", "applied", "interview", "offer"]
+        )
+        return len(pending), len(active)
+
     def sources(self) -> list[str]:
         return tracking.available_sources(self.sf)
 
