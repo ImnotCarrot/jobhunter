@@ -18,14 +18,20 @@ from PySide6.QtWidgets import (
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from jobhunter.services.jobs import RunRow, SourceRow
 from jobhunter.ui.common import AppContext, fmt_dt, heading
+from jobhunter.ui.icons import icon
+from jobhunter.ui.widgets.card import Card
+from jobhunter.ui.widgets.pill_delegate import TONE_ROLE, PillDelegate
 
-STATUS_NAME = {"ok": "✓ ok", "partial": "⚠ parcial", "failed": "✗ fallida", "skipped": "– omitida"}
+STATUS_NAME = {"ok": "OK", "partial": "Parcial", "failed": "Error", "skipped": "Omitida"}
+STATUS_TONE = {"ok": "success", "partial": "warning", "failed": "danger", "skipped": "neutral"}
+SOURCE_RUN_COL = 9
 
 
 class ManualOfferDialog(QDialog):
@@ -46,9 +52,9 @@ class ManualOfferDialog(QDialog):
         self.title.setAccessibleName("Título (opcional)")
         self.company = QLineEdit()
         self.company.setAccessibleName("Empresa (opcional)")
-        form.addRow("&URL:", self.url)
-        form.addRow("&Título:", self.title)
-        form.addRow("&Empresa:", self.company)
+        form.addRow("URL:", self.url)
+        form.addRow("Título:", self.title)
+        form.addRow("Empresa:", self.company)
         lay.addLayout(form)
         self.hint = QLabel("O pega aquí el texto completo de la oferta (LinkedIn, InfoJobs… "
                            "nunca se descargan: pega el texto).")  # fmt: skip
@@ -59,8 +65,8 @@ class ManualOfferDialog(QDialog):
         lay.addWidget(self.text, 1)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                         | QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("&Añadir")
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("&Cancelar")
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Añadir")
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
@@ -91,8 +97,8 @@ class CompanyDiscoverDialog(QDialog):
         self.site = QLineEdit()
         self.site.setPlaceholderText("https://empresa.com (opcional: busca enlaces a su ATS)")
         self.site.setAccessibleName("Web de la empresa (opcional)")
-        form.addRow("&Empresa:", self.name)
-        form.addRow("&Web:", self.site)
+        form.addRow("Empresa:", self.name)
+        form.addRow("Web:", self.site)
         lay.addLayout(form)
         self.hint = QLabel("Prueba variantes del nombre contra Greenhouse, Lever, Ashby, Recruitee, "
                            "Workable, Personio y SmartRecruiters. No se guarda nada hasta que lo confirmes.")  # fmt: skip
@@ -100,8 +106,8 @@ class CompanyDiscoverDialog(QDialog):
         lay.addWidget(self.hint)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                         | QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("&Buscar")
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("&Cancelar")
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Buscar")
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
@@ -141,10 +147,10 @@ class DiscoverResultsDialog(QDialog):
         self.info.setWordWrap(True)
         lay.addWidget(self.info)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        self.b_add = self.buttons.addButton("&Añadir a companies.yaml…",
+        self.b_add = self.buttons.addButton("Añadir a companies.yaml…",
                                             QDialogButtonBox.ButtonRole.AcceptRole)
         self.b_add.setEnabled(False)
-        self.buttons.button(QDialogButtonBox.StandardButton.Close).setText("&Cerrar")
+        self.buttons.button(QDialogButtonBox.StandardButton.Close).setText("Cerrar")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
@@ -162,45 +168,77 @@ class SourcesView(QWidget):
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.ctx = ctx
+        self._runs: list[RunRow] = []
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 16, 20, 14)
+        lay.setSpacing(12)
         top = QHBoxLayout()
         top.addWidget(heading("Fuentes y ejecuciones"))
         top.addStretch(1)
-        self.b_search = QPushButton("&Buscar ahora")
-        self.b_search.setObjectName("primary")
-        self.b_search.setAccessibleDescription("Recolecta, analiza y puntúa en segundo plano")
-        self.b_search.clicked.connect(self.search_now)
-        self.b_manual = QPushButton("Añadir oferta &manual…")
-        self.b_manual.clicked.connect(self.add_manual)
-        self.b_company = QPushButton("Buscar &empresa…")
-        self.b_company.setAccessibleDescription("Busca el tablero de empleo (ATS) de una empresa")
-        self.b_company.clicked.connect(self.discover_company)
-        self.b_mail = QPushButton("Importar &alertas del correo")
+        self.b_mail = QPushButton("Importar alertas del correo")
         self.b_mail.setAccessibleDescription("Lee en solo lectura tu carpeta de alertas de empleo (IMAP)")
         self.b_mail.clicked.connect(self.import_mail)
-        top.addWidget(self.b_search)
-        top.addWidget(self.b_mail)
-        top.addWidget(self.b_company)
-        top.addWidget(self.b_manual)
+        self.b_company = QPushButton("Buscar empresa…")
+        self.b_company.setAccessibleDescription("Busca el tablero de empleo (ATS) de una empresa")
+        self.b_company.clicked.connect(self.discover_company)
+        self.b_manual = QPushButton("Añadir oferta manual…")
+        self.b_manual.clicked.connect(self.add_manual)
+        self.b_search = QPushButton("Buscar ahora")
+        self.b_search.setObjectName("primary")
+        self.b_search.setIcon(icon("refresh", "#FFFFFF"))
+        self.b_search.setAccessibleDescription("Recolecta, analiza y puntúa en segundo plano")
+        self.b_search.clicked.connect(self.search_now)
+        for w in (self.b_mail, self.b_company, self.b_manual, self.b_search):
+            top.addWidget(w)
         lay.addLayout(top)
 
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.setChildrenCollapsible(False)
+        split.addWidget(self._build_sources())
+        split.addWidget(self._build_history())
+        split.setSizes([620, 500])
+        lay.addWidget(split, 1)
+        ctx.bus.jobsChanged.connect(self.refresh)
+
+    # ------------------------------------------------------------------ construcción
+    def _build_sources(self) -> Card:
+        card = Card("Fuentes", padding=12)
+        self.sources = self._table(["Fuente", "Estado", "Ofertas", "Última ejecución", "Resultado",
+                                    "Traídas", "Nuevas", "Actualizadas", "Nota", ""], "Fuentes")  # fmt: skip
+        for col in (5, 6, 7):  # las cifras van en el tooltip del resultado
+            self.sources.setColumnHidden(col, True)
+        h = self.sources.horizontalHeader()
+        h.moveSection(SOURCE_RUN_COL, 1)  # botón de ejecutar junto al nombre
+        h.setSectionResizeMode(8, QHeaderView.ResizeMode.Stretch)
+        card.body.addWidget(self.sources, 1)
+        return card
+
+    def _build_history(self) -> QSplitter:
         split = QSplitter(Qt.Orientation.Vertical)
-        self.sources = self._table(["Fuente", "Activada", "Ofertas activas", "Última ejecución",
-                                    "Resultado", "Traídas", "Nuevas", "Actualizadas", "Nota"], "Fuentes")  # fmt: skip
+        history = Card("Historial de ejecuciones", padding=12)
         self.runs = self._table(["#", "Fuente", "Inicio", "Fin", "Resultado", "Traídas", "Nuevas",
                                  "Errores"], "Ejecuciones")  # fmt: skip
+        for col in (0, 3):
+            self.runs.setColumnHidden(col, True)
+        self.runs.horizontalHeader().setStretchLastSection(True)
+        history.body.addWidget(self.runs, 1)
+        split.addWidget(history)
+        self.detail_card = Card("Errores de la ejecución", padding=12)
         self.errors = QPlainTextEdit()
         self.errors.setReadOnly(True)
         self.errors.setAccessibleName("Errores de la ejecución seleccionada")
-        self.errors.setPlaceholderText("Selecciona una ejecución para ver sus errores.")
-        split.addWidget(self.sources)
-        split.addWidget(self.runs)
-        split.addWidget(self.errors)
-        split.setSizes([220, 260, 120])
-        lay.addWidget(split, 1)
+        close = QToolButton()
+        close.setIcon(icon("x"))
+        close.setAccessibleName("Ocultar errores")
+        close.setToolTip("Ocultar")
+        close.clicked.connect(self.detail_card.hide)
+        self.detail_card.actions.addWidget(close)
+        self.detail_card.body.addWidget(self.errors)
+        self.detail_card.hide()  # solo aparece al elegir una ejecución con errores
+        split.addWidget(self.detail_card)
+        split.setSizes([460, 200])
         self.runs.itemSelectionChanged.connect(self._show_errors)
-        self._runs: list[RunRow] = []
-        ctx.bus.jobsChanged.connect(self.refresh)
+        return split
 
     def _table(self, headers: list[str], name: str) -> QTableWidget:
         t = QTableWidget(0, len(headers))
@@ -209,10 +247,11 @@ class SourcesView(QWidget):
         t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         t.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         t.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        t.setAlternatingRowColors(True)
+        t.setShowGrid(False)
+        t.setItemDelegate(PillDelegate(t))
         t.verticalHeader().setVisible(False)
+        t.verticalHeader().setDefaultSectionSize(38)
         t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        t.horizontalHeader().setStretchLastSection(True)
         return t
 
     @staticmethod
@@ -224,7 +263,9 @@ class SourcesView(QWidget):
             t.setRowCount(len(rows))
             for i, row in enumerate(rows):
                 for j, val in enumerate(row):
-                    t.setItem(i, j, QTableWidgetItem(val))
+                    item = QTableWidgetItem(val)
+                    item.setToolTip(val)
+                    t.setItem(i, j, item)
             t.resizeColumnsToContents()
         finally:
             t.setUpdatesEnabled(True)
@@ -234,35 +275,63 @@ class SourcesView(QWidget):
         be = self.ctx.backend
         src: list[SourceRow] = be.sources_overview()
         self._fill(self.sources, [[
-            s.name, "sí" if s.enabled else "no", str(s.active_jobs),
+            s.name, "Activa" if s.enabled else "Inactiva", str(s.active_jobs),
             fmt_dt(s.last_run.finished_at) if s.last_run else "nunca",
             STATUS_NAME.get(s.last_run.status, s.last_run.status) if s.last_run else "—",
             str(s.last_run.fetched) if s.last_run else "—",
             str(s.last_run.new) if s.last_run else "—",
             str(s.last_run.updated) if s.last_run else "—",
-            s.note,
+            s.note, "",
         ] for s in src])  # fmt: skip
+        runnable = set(be.fetchable_sources())
+        for i, row in enumerate(src):
+            self.sources.item(i, 1).setData(TONE_ROLE, "success" if row.enabled else "neutral")
+            if last := row.last_run:
+                result = self.sources.item(i, 4)
+                result.setData(TONE_ROLE, STATUS_TONE.get(last.status, "neutral"))
+                result.setToolTip(f"Traídas {last.fetched} · nuevas {last.new} · "
+                                  f"actualizadas {last.updated}")  # fmt: skip
+            self.sources.setCellWidget(i, SOURCE_RUN_COL, self._run_button(row.name, runnable))
+        self.sources.setColumnWidth(SOURCE_RUN_COL, 44)
         self._runs = be.runs(50)
         self._fill(self.runs, [[
             str(r.id), r.source, fmt_dt(r.started_at), fmt_dt(r.finished_at),
             STATUS_NAME.get(r.status, r.status), str(r.fetched), str(r.new), str(len(r.errors)),
         ] for r in self._runs])  # fmt: skip
+        for i, r in enumerate(self._runs):
+            self.runs.item(i, 4).setData(TONE_ROLE, STATUS_TONE.get(r.status, "neutral"))
         self._show_errors()
+
+    def _run_button(self, name: str, runnable: set[str]) -> QToolButton:
+        b = QToolButton()
+        b.setObjectName("rowAction")
+        b.setIcon(icon("play"))
+        b.setAccessibleName(f"Ejecutar {name}")
+        b.setEnabled(name in runnable)
+        b.setToolTip(f"Ejecutar solo {name}" if name in runnable else "No se puede ejecutar")
+        b.clicked.connect(lambda _=False, n=name: self.search_source(n))
+        return b
 
     def _show_errors(self) -> None:
         rows = self.runs.selectionModel().selectedRows() if self.runs.selectionModel() else []
-        if not rows:
-            self.errors.setPlainText("")
-            return
-        run = self._runs[rows[0].row()]
-        self.errors.setPlainText("\n".join(run.errors) or "Sin errores.")
+        run = self._runs[rows[0].row()] if rows and rows[0].row() < len(self._runs) else None
+        errors = run.errors if run else []
+        self.errors.setPlainText("\n".join(errors))
+        self.detail_card.setVisible(bool(errors))
 
     # ------------------------------------------------------------------ acciones
     def search_now(self, *_: Any, auto: bool = False) -> None:
-        if any(t.name == "Buscar ahora" for t in self.ctx.runner.active()):
+        be = self.ctx.backend
+        self._search("Buscar ahora", lambda p: be.search_now(p, auto=auto))
+
+    def search_source(self, name: str) -> None:
+        be = self.ctx.backend
+        self._search(f"Buscar · {name}", lambda p: be.search_now(p, only=[name]))
+
+    def _search(self, task_name: str, task: Any) -> None:
+        if any(t.name == task_name for t in self.ctx.runner.active()):
             self.ctx.bus.message.emit("Ya hay una búsqueda en curso", 3000)
             return
-        be = self.ctx.backend
 
         def done(rep: Any) -> None:
             msg = f"Búsqueda terminada: {rep.new} nueva(s), {rep.analyzed} analizada(s), {rep.scored} puntuada(s)"
@@ -275,7 +344,7 @@ class SourcesView(QWidget):
             self.ctx.bus.message.emit(msg, 10000)
             self.ctx.bus.jobsChanged.emit()
 
-        self.ctx.run("Buscar ahora", lambda p: be.search_now(p, auto=auto), on_done=done)
+        self.ctx.run(task_name, task, on_done=done)
         self.ctx.bus.message.emit("Búsqueda en cola…", 3000)
 
     def discover_company(self) -> None:

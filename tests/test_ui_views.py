@@ -330,7 +330,7 @@ def test_sources_search_now_and_manual_dialog(ui_env, monkeypatch) -> None:
     v = SourcesView(ctx)
     ui_env.qtbot.addWidget(v)
     v.refresh()
-    assert v.sources.item(0, 0).text() == "greenhouse" and "parcial" in v.sources.item(0, 4).text()
+    assert v.sources.item(0, 0).text() == "greenhouse" and "Parcial" in v.sources.item(0, 4).text()
     v.runs.selectRow(0)
     assert "timeout" in v.errors.toPlainText()
 
@@ -750,3 +750,26 @@ def test_applications_card_selector_menu_and_toggle(ui_env) -> None:
     assert ui_env.backend.job_detail(1).state == "discarded"
     v.view_switch.set_mode("table")
     assert v.stack.currentWidget() is v.table
+
+
+def test_sources_run_single_source_and_error_panel(ui_env, monkeypatch) -> None:
+    now = datetime.now(UTC)
+    run = RunRow(1, "greenhouse", now, now, "partial", 3, 0, 0, ["acme: 404"])
+    be = ui_env.backend
+    monkeypatch.setattr(be, "sources_overview", lambda: [SourceRow("greenhouse", True, 3, run)])
+    monkeypatch.setattr(be, "runs", lambda limit=50: [run])
+    monkeypatch.setattr(be, "fetchable_sources", lambda: ["greenhouse"])
+    asked: list[list[str] | None] = []
+    monkeypatch.setattr(be, "search_now", lambda p=None, auto=False, only=None: (
+        asked.append(only),
+        SimpleNamespace(new=0, analyzed=0, scored=0, failed=[], mail_new=0, notes=[]))[-1])
+    v = SourcesView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.show()
+    v.refresh()
+    v.sources.cellWidget(0, 9).click()
+    wait_idle(ui_env)
+    assert asked == [["greenhouse"]]
+    assert not v.detail_card.isVisible()
+    v.runs.selectRow(0)
+    assert v.detail_card.isVisible() and "404" in v.errors.toPlainText()
