@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QDockWidget,
@@ -32,6 +32,7 @@ from jobhunter.ui.views.sources import SourcesView
 from jobhunter.ui.widgets.navbar import NavBar
 from jobhunter.ui.worker import STATE_LABELS, TaskState
 
+AUTO_COMPLETE_MS = 150
 # (etiqueta, icono). La ficha de oferta no está en el menú: se abre desde Bandeja o Candidaturas.
 PAGES = [("Bandeja", "inbox"), ("Documentos", "file-text"), ("Candidaturas", "kanban"),
          ("Fuentes", "rss"), ("Ajustes", "settings")]  # fmt: skip
@@ -189,6 +190,7 @@ class MainWindow(QMainWindow):
             return
         if self.stack.currentWidget() is self.detail:
             self.detail.save_notes()
+            self.detail.complete_bar.stop()  # fuera de la ficha no se escucha el portapapeles
         page = self.sections[row]
         self.stack.setCurrentWidget(page)
         if page is self.applications:
@@ -210,6 +212,8 @@ class MainWindow(QMainWindow):
         self.detail.load(job_id)
         self._open_detail()
         self.detail.desc.setFocus()
+        # Con un margen para que la ficha ya esté pintada si la captura tapa la pantalla.
+        QTimer.singleShot(AUTO_COMPLETE_MS, self.detail, self.detail.complete_bar.auto)
 
     def prepare_job(self, job_id: int) -> None:
         self.show_job(job_id)

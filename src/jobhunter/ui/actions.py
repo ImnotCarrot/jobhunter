@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from jobhunter.ui.common import AppContext
@@ -29,11 +30,21 @@ def generate_cv(ctx: AppContext, job_id: int, mode: str | None, lang: str | None
     ctx.bus.message.emit(f"CV de #{job_id} en cola…", 3000)
 
 
-def complete_description(ctx: AppContext, job_id: int, text: str, force: bool = False) -> None:
+def complete_description(ctx: AppContext, job_id: int, text: str, force: bool = False,
+                         on_finish: Callable[[], None] | None = None) -> None:  # fmt: skip
     def task(progress: Any) -> Any:
         return ctx.backend.complete_description(job_id, text, force=force, progress=progress)
 
+    def finish() -> None:
+        if on_finish:
+            on_finish()
+
+    def failed(err: str) -> None:
+        finish()
+        ctx.bus.message.emit(f"✗ Oferta completa · #{job_id}: {err}", 8000)
+
     def done(rep: Any) -> None:
+        finish()
         msg = f"#{job_id}: descripción completa guardada ({rep.result.chars_after} caracteres)"
         if rep.notes:
             msg += f" · {rep.notes[0]}"
@@ -41,7 +52,7 @@ def complete_description(ctx: AppContext, job_id: int, text: str, force: bool = 
         ctx.bus.documentsChanged.emit(job_id)  # recarga la ficha si está abierta
         ctx.bus.jobsChanged.emit()
 
-    ctx.run(f"Oferta completa · #{job_id}", task, on_done=done)
+    ctx.run(f"Oferta completa · #{job_id}", task, on_done=done, on_error=failed)
 
 
 def generate_letter(

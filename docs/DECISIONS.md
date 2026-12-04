@@ -383,6 +383,13 @@ Decidido contigo: PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor 
 - La oferta completa la copio yo; el portapapeles solo se escucha tras pulsar «Abrir y completar» y hasta reconocer el texto, cancelar o cambiar de oferta. Se comprueba que contiene el recorte (`rapidfuzz`, ≥85); si no coincide, solo se acepta a mano.
 - `source_meta.completed_description` impide que la siguiente recolección restaure el recorte. Sin migraciones ni dependencias nuevas.
 
+## Autocompletar con un clic (2026-12-04)
+- Sin botones: se lanza sola al abrir la ficha de una oferta incompleta (no con la vista rápida ni al refrescar). Una oferta por apertura, nunca en lote: abre mi navegador, envía Ctrl+A/Ctrl+C, valida con la comprobación de la captura asistida, cierra la pestaña (Ctrl+W) y vuelve. `ctypes` (`ui/win_desktop.py`), sin dependencias nuevas.
+- No se disfraza ningún cliente ni se usa navegador oculto. Mientras dura, una captura fija de cada pantalla (solo en memoria) tapa el navegador; las teclas solo llegan a la ventana activa, así que no puede ir en segundo plano de verdad.
+- Ctrl+W solo tras reconocer el texto; si cambia la ventana activa o pasan 20 s, se para y queda la captura a mano.
+- En LinkedIn, Indeed, Glassdoor e InfoJobs no se abre nada: solo se escucha el portapapeles mientras la ficha está abierta. Las condiciones de la web de Adzuna sobre copia automatizada están **sin verificar** (403): riesgo asumido por mí al pedir la función.
+- El portapapeles se restaura solo si tenía texto.
+
 ## Teamtailor como fuente ATS (2026-12-03)
 - RSS público por empresa, sin dependencias nuevas (`xml.etree`). Paginación con `per_page`/`offset` (tope 10 páginas).
 - Workday queda pendiente: endpoint no documentado y con límite estricto. Factorial descartado: solo HTML.
@@ -397,3 +404,11 @@ Decidido contigo: PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor 
 ## Grandes empresas (2026-12-03)
 - Capgemini por su API `llm/v1`, permitida en robots.txt; sin dependencias nuevas. El detalle se pide siempre (pocas decenas) porque el nivel de experiencia solo viene ahí.
 - Amazon descartada por sus condiciones de uso. NTT DATA exigiría renderizar miles de fichas: no se hace.
+
+## Experiencia y presentación de ofertas (2026-12-04)
+- Etiquetas sobre el enum existente (`senior` = descartada por experiencia) para no migrar la BD.
+- «junior», «entry level», «recién titulado», «becario», «prácticas», «intern» y «trainee» (descripción o título) → Junior, salvo que se exijan años (a petición del usuario).
+- «0-1 años» y «18 meses» → Mid; menos de un año → Sin especificar.
+- Un «senior» en el título con descripción sin años sigue descartando: sin ello la bandeja se llenaría de puestos senior.
+- La pista del ATS y el seniority del LLM dejan de decidir: solo el texto.
+- La ficha se genera desde `description_text` escapado (nunca el HTML de la fuente). Sin dependencias nuevas.
