@@ -32,7 +32,7 @@ search:
     - manager
     - arquitecto
   seniority_target: [junior, trainee, graduate, entry]
-  max_years_required: 1     # descarta ofertas que piden más años
+  max_years_required: 1     # descarta ofertas que piden más (rangos: límite superior)
   work_modes_ok: [remote, hybrid, onsite]
   locations:
     remote_countries: [ES]  # remoto válido si es para España
