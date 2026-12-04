@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from jobhunter.pipeline.junior_filter import LABELS
 from jobhunter.services.tracking import STATE_LABELS, STATES
 from jobhunter.ui.backend import Backend
 from jobhunter.ui.widgets.badge import paint_pill
@@ -28,7 +29,7 @@ from jobhunter.ui.worker import TaskRunner
 
 STATE_CHOICES: list[tuple[str, str]] = [(s.value, STATE_LABELS[s]) for s in STATES]
 STATE_NAME = dict(STATE_CHOICES)
-SENIORITY_NAME = {"junior": "Junior", "mid": "Mid", "senior": "Senior", "unknown": "Sin dato"}
+SENIORITY_NAME = {k.value: v for k, v in LABELS.items()}
 REMOTE_NAME = {"remote": "Remoto", "hybrid": "Híbrido", "onsite": "Presencial",
                "unknown": "Sin dato"}  # fmt: skip
 FEEDBACK_NAME = {"like": "👍", "dislike": "👎", None: ""}

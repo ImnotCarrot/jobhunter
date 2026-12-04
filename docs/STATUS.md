@@ -280,3 +280,13 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 - `mail_alerts` activado en `config/app.yaml` (carpeta `INBOX`, buzón dedicado); lectores de Indeed y Tecnoempleo.
 - **Pendiente de ti**: poner la contraseña de aplicación en `JOBHUNTER_IMAP_PASSWORD` (`.env`), dirigir las alertas a ese buzón y probar `jobs import-mail`; el parseo con correos reales está sin comprobar.
 - Grandes empresas: añadidas Mercadona Tech y Devoteam; fuente nueva `capgemini` (3 tests). Amazon descartada por sus términos; NTT DATA sin implementar. Devoteam publica ~1000 ofertas y las descripciones se completan 60 por recolección.
+
+## Experiencia, fichas legibles y resaltado (2026-12-04)
+- Nuevas reglas de experiencia (ver JOB_SOURCES): 2+ años descartada, 1 año Mid, «sin experiencia», «junior», «entry level», «recién titulado», «becario», «prácticas», «intern» o «trainee» Junior, sin mención «Sin especificar»; la descripción manda sobre el título. Sin migración.
+- Descripción en la ficha y en la vista rápida: apartados, listas, tipografía única, interlineado 1,6 y resaltado en el color principal de experiencia, titulación y tecnologías (`pipeline/sections.py`, `pipeline/highlight.py`, `ui/description.py`).
+- Limitaciones: los apartados se reconocen por encabezados conocidos (ES/EN); sin ellos el texto queda en «Sobre el puesto». Descripciones recortadas (Adzuna) pueden quedar «Sin especificar» aunque la oferta completa pida años.
+- **Pendiente de ti**: `jobs reclassify` y `jobs rank` sobre tu BD si no se han ejecutado; revisar la app a la vista.
+
+## Autocompletar con un clic (2026-12-04)
+- Al abrir la ficha de una oferta recortada se completa sola (`ui/autocapture.py`); se quitaron «Autocompletar» y «Abrir y completar». Tests con escritorio simulado.
+- **Pendiente de ti**: probarlo con tu navegador (Brave) y una oferta real; los tiempos, el reconocimiento del título de la pestaña, la cubierta de pantalla y la vuelta del foco no se han comprobado fuera de los tests.

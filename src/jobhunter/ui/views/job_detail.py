@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QTextBlockFormat, QTextCursor
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -35,6 +34,7 @@ from jobhunter.ui.common import (
     heading,
     open_url,
 )
+from jobhunter.ui.description import description_html
 from jobhunter.ui.icons import icon
 from jobhunter.ui.widgets.card import Card, Collapsible
 from jobhunter.ui.widgets.chips import ChipRow
@@ -400,7 +400,7 @@ class JobDetailView(QWidget):
         self.title.setText(d.title)
         self.company.setText(d.company)
         self.badges.set_chips(self._header_chips(d))
-        self._set_description(d.description or "(sin descripción)")
+        self.desc.setHtml(description_html(d.description))
         self.complete_bar.set_job(d)
         self.breakdown.set_breakdown(d.breakdown)
         self.req_chips.set_chips(requirement_chips(d))
@@ -425,9 +425,9 @@ class JobDetailView(QWidget):
         if d.remote_type != "unknown":
             chips.append((REMOTE_NAME.get(d.remote_type, d.remote_type),
                           theme.REMOTE_TONE.get(d.remote_type, "neutral"), "Modalidad"))  # fmt: skip
-        seniority = "—" if d.seniority == "unknown" else SENIORITY_NAME.get(d.seniority, d.seniority)
-        chips.append((f"Seniority: {seniority}", theme.SENIORITY_TONE.get(d.seniority, "neutral"),
-                      d.seniority_reason or "Seniority"))  # fmt: skip
+        chips.append((f"Experiencia: {SENIORITY_NAME.get(d.seniority, d.seniority)}",
+                      theme.SENIORITY_TONE.get(d.seniority, "neutral"),
+                      d.seniority_reason or "Experiencia"))  # fmt: skip
         chips += [
             (f"En {LANG_NAME.get(d.offer_language, d.offer_language)}", "neutral", "Idioma"),
             (d.source, "neutral", "Fuente"),
@@ -435,14 +435,6 @@ class JobDetailView(QWidget):
             (f"Vista {fmt_dt(d.first_seen_at, False)}", "neutral", "Vista por primera vez"),
         ]
         return chips
-
-    def _set_description(self, text: str) -> None:
-        self.desc.setPlainText(text)
-        cursor = self.desc.textCursor()
-        cursor.select(QTextCursor.SelectionType.Document)
-        fmt = QTextBlockFormat()
-        fmt.setLineHeight(135.0, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
-        cursor.mergeBlockFormat(fmt)
 
     def _refresh_docs(self) -> None:
         d = self.detail

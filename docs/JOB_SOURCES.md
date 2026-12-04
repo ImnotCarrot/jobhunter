@@ -74,7 +74,7 @@ Verificado el 2026-12-03 con peticiones reales:
 - La búsqueda de la API entrega 500 caracteres. El detalle oficial `jobs/es/ad/{adref}` responde 200 con **el mismo recorte**; la documentación avisa de que solo da un fragmento.
 - `www.adzuna.es` responde **403 (CloudFront)** a nuestro User-Agent, también en `robots.txt`: no se rastrea ni se disfraza el cliente.
 
-Solución: captura asistida. En la ficha, «Abrir y completar» abre la oferta en mi navegador; con Ctrl+A y Ctrl+C la app reconoce el texto (debe contener el recorte), quita menús y pie, lo guarda, reanaliza y repuntúa. CLI: `jobs complete <id> [--file F] [--force]`. La recolección posterior no pisa la descripción completada. Sirve igual para las alertas de correo sin descripción.
+Solución: captura asistida. Al abrir la ficha, la app abre la oferta en mi navegador, copia con Ctrl+A y Ctrl+C, reconoce el texto (debe contener el recorte), quita menús y pie, lo guarda, reanaliza y repuntúa. CLI: `jobs complete <id> [--file F] [--force]`. La recolección posterior no pisa la descripción completada. Sirve igual para las alertas de correo sin descripción.
 
 ## Fuentes excluidas (no implementar)
 LinkedIn, Indeed, Glassdoor: sus términos prohíben la automatización y pueden bloquear mi cuenta. Para ofertas que encuentre ahí uso la **fuente Manual** con el texto pegado (`jobs add --text`). `jobs add --url` tampoco descarga páginas de esos dominios ni de InfoJobs (que tiene API oficial).
@@ -102,13 +102,21 @@ httpx con timeouts, reintentos con backoff exponencial, `User-Agent` identificab
 3. Similitud difusa del texto (p. ej. `rapidfuzz`) para detectar la misma oferta en dos fuentes.
 4. Si una oferta desaparece de su fuente en N ejecuciones → `is_active = false` (no borrar).
 
-## Filtro junior (`pipeline/junior_filter.py`)
-Primero reglas, el LLM solo en casos ambiguos: las `unknown` que pasan el filtro duro se analizan en `jobs analyze` (Fase 4) y su seniority del LLM se usa como "seniority efectiva" en el ranking, sin sobrescribir la de las reglas.
-Orden implementado: título (senior/lead/staff… → senior; mid/II/III → mid; junior/intern/becario… → junior; título mixto → decide el texto o `unknown`) → años exigidos en el texto (se ignoran "valorable", "is a plus" y cifras > 15, que suelen ser de la empresa) → frases de entrada ("recién titulado", "sin experiencia", "new grad"…) → pista del ATS (Personio `seniority`, SmartRecruiters `experienceLevel`, Recruitee `experience_code`) → `unknown`.
-- Positivo: junior, jr, trainee, graduate, entry level, becario/a, prácticas, "recién titulado", "sin experiencia", "0-2 años", "1 año".
-- Negativo en título: senior, sr, lead, staff, principal, head of, manager, arquitecto.
-- Negativo en texto: "3+ años", "5 años de experiencia", etc. (regex ES/EN, configurable con `max_years_required`).
-- Resultado: `seniority` ∈ {junior, mid, senior, unknown} y motivo. Las `unknown` se muestran aparte, no se descartan.
+## Filtro de experiencia (`pipeline/experience.py` + `junior_filter.py`)
+Solo reglas (ES/EN), sin LLM. Valores de `seniority`:
+
+| Texto de la oferta | Valor | En la app |
+|---|---|---|
+| Pide 2 años o más, o un rango cuyo límite superior llega a 2 («1-3 años», «+2 años», «24 meses») | `senior` | descartada: oculta |
+| Pide 1 año («1 year», «12 meses»; también «0-1 años», y 18 meses) | `mid` | Mid |
+| Dice expresamente que no hace falta («sin experiencia», «primer empleo», «no experience required»), o sin años exigidos dice «junior», «entry level», «recién titulado», «becario», «beca»/«prácticas», «intern» o «trainee» | `junior` | Junior |
+| No lo menciona, o pide menos de un año | `unknown` | Sin especificar |
+
+- La descripción manda sobre el título. El título solo decide si la descripción calla: sus años, su «sin experiencia», su «junior»/«graduate» o un «senior»/«lead»/«arquitecto» (descartada). «Mentorizarás a perfiles junior» o «de junior a senior» no cuentan.
+- No cuentan: requisitos opcionales («valorable», apartado «nice to have»), apartado de beneficios, contratos y estudios («contrato de 2 años»), ni lo que la empresa dice de sí misma.
+- El umbral es `search.max_years_required` (1). La pista de nivel del ATS y el `seniority` del LLM ya no etiquetan ni descartan.
+- Las descartadas se ven eligiendo «Descartada (exp.)» en el filtro de la Bandeja o con `jobs list --all`.
+- Tras cambiar reglas: `jobs reclassify` y `jobs rank`.
 
 ## Perfil de búsqueda
 Se define en `config/profile.yaml` (roles, stack preferido, ubicaciones, modalidades, idiomas). Las fuentes lo usan para construir sus consultas.

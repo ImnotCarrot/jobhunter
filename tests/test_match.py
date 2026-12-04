@@ -147,10 +147,8 @@ def test_skill_credits_and_share(ctx) -> None:
         ({"is_active": False}, None, "inactiva"),
         ({"is_duplicate": True}, None, "duplicada"),
         ({"is_relevant": False, "relevance_reason": "fuera de España"}, None, "fuera de perfil"),
-        ({"title": "Senior Python Developer"}, None, "«senior»"),
+        ({"title": "Senior Python Developer", "seniority": "unknown"}, None, "«senior»"),
         ({"seniority": "senior", "title": "Python Developer"}, None, "seniority senior"),
-        ({"seniority": "unknown", "title": "Python Developer"}, {"seniority": "senior"},
-         "seniority senior"),
         ({"description": "Wir suchen einen Entwickler mit Erfahrung in der Softwareentwicklung "
                          "und die Arbeit ist für uns sehr wichtig, und wir sind ein Team. " * 6},
          None, "alemán"),
@@ -170,22 +168,26 @@ def test_hard_filters(ctx, kw, r, fragment) -> None:
 
 def test_passes_hard_filter(ctx) -> None:
     assert hard_filter(ctx, job(), req()) == []
-    # Las reglas mandan sobre el LLM si no son unknown.
+    # La etiqueta sale de las reglas sobre el texto: el LLM no descarta.
     assert hard_filter(ctx, job(seniority="junior"), req(seniority="senior")) == []
+    assert hard_filter(ctx, job(seniority="unknown"), req(seniority="senior")) == []
+
+
+def test_description_overrides_senior_title(ctx) -> None:
+    assert hard_filter(ctx, job(seniority="mid", title="Senior Python Developer"), req()) == []
 
 
 # --------------------------------------------------------------------------- componentes
 
 
-def test_seniority_years(ctx) -> None:
-    assert score_job(ctx, job(), req()).components["seniority"].value == 1.0
-    assert score_job(ctx, job(), req(min_years_experience=2)).components["seniority"].value == 0.6
-    assert score_job(ctx, job(), req(min_years_experience=3)).components["seniority"].value == 0.35
-    mid = score_job(ctx, job(seniority="mid"), req()).components["seniority"]
-    assert mid.value == 0.3 and "mid" in mid.text
-    unk = score_job(ctx, job(seniority="unknown"), req(seniority="junior"))
-    assert unk.effective_seniority == "junior"
-    assert "análisis LLM" in unk.components["seniority"].text
+def test_seniority_component(ctx) -> None:
+    def comp(level, **r):
+        return score_job(ctx, job(seniority=level), req(**r)).components["seniority"]
+
+    assert comp("junior").value == 1.0
+    assert comp("mid").value == 0.85 and "Mid" in comp("mid").text
+    unk = comp("unknown", seniority="junior", min_years_experience=3)
+    assert unk.value == 0.7 and "Sin especificar" in unk.text
 
 
 def test_location(ctx) -> None:

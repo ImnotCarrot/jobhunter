@@ -283,7 +283,7 @@ def test_reclassify_uses_current_profile_and_stored_meta(
     with sqlite_sessionmaker() as s:
         before = {j.external_id: (j.seniority, j.is_relevant) for j in s.scalars(select(Job))}
     assert before["1"] == (Seniority.UNKNOWN, False)  # Sevilla no está en onsite_cities
-    assert before["2"][0] is Seniority.JUNIOR  # pista del ATS
+    assert before["2"][0] is Seniority.UNKNOWN  # la pista del ATS no cuenta
 
     collector.search.locations.onsite_cities.append("Sevilla")
     changes = collector.reclassify_all()
@@ -291,13 +291,13 @@ def test_reclassify_uses_current_profile_and_stored_meta(
     with sqlite_sessionmaker() as s:
         after = {j.external_id: (j.seniority, j.is_relevant) for j in s.scalars(select(Job))}
     assert after["1"] == (Seniority.UNKNOWN, True)
-    assert after["2"][0] is Seniority.JUNIOR  # la pista se conserva en source_meta
+    assert after["2"][0] is Seniority.UNKNOWN
 
 
 def test_add_manual_is_idempotent(collector, sqlite_sessionmaker):
     from jobhunter.sources.manual import from_text
 
-    text = "Desarrollador Junior Java\n\nBuscamos recién titulado en DAM. Spring Boot y SQL. " * 2
+    text = "Desarrollador Junior Java\n\nNo se requiere experiencia. Spring Boot y SQL. " * 2
     out1 = collector.add_manual(from_text(text, company="Acme"))
     out2 = collector.add_manual(from_text(text, company="Acme"))
     assert out1.kind == "new" and out2.kind == "unchanged"

@@ -37,7 +37,7 @@ matching:
   # publicado) no cuentan: se reparte su peso entre los demás.
   weights: { skills: 0.37, embedding: 0.21, seniority: 0.26, location: 0.11, language: 0.05 }
   use_learned_weights: true          # usa data/learned_weights.json (jobs weights train) si existe
-  hard_exclude_seniority: [senior]   # filtro duro por seniority (reglas; LLM si las reglas dicen unknown)
+  hard_exclude_seniority: [senior]   # filtro duro por experiencia (senior = pide demasiada)
   must_have_share: 0.75              # dentro de skills: must-have 75 %, nice-to-have 25 %
   training_credit: 0.5               # skill que solo tienes de formación cuenta la mitad
   related_credit: 0.5                # skill parecida (PostgreSQL ↔ MySQL) cuenta la mitad

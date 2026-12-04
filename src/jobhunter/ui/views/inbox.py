@@ -51,7 +51,7 @@ from jobhunter.ui.widgets.inbox_delegate import (
 from jobhunter.ui.widgets.quick_view import QuickView
 
 MAX_AGE_DAYS = 14  # dos semanas
-COLUMNS = ["Pts", "Puesto", "Modalidad", "Seniority", "Estado"]
+COLUMNS = ["Pts", "Puesto", "Modalidad", "Experiencia", "Estado"]
 DATE_CHOICES: list[tuple[str, Any]] = [
     ("Cualquier fecha", None), ("Desde la última sesión", "session"), ("Últimas 24 h", 1),
     ("Últimos 7 días", 7), ("Últimos 30 días", 30),
@@ -96,7 +96,7 @@ class InboxModel(QAbstractTableModel):
             text = "—" if r.remote_type == "unknown" else REMOTE_NAME.get(r.remote_type, "—")
             return text, theme.REMOTE_TONE.get(r.remote_type, "neutral")
         if col == COL_SENIORITY:
-            text = "—" if r.seniority == "unknown" else SENIORITY_NAME.get(r.seniority, "—")
+            text = SENIORITY_NAME.get(r.seniority, "—")
             return text, theme.SENIORITY_TONE.get(r.seniority, "neutral")
         return STATE_NAME.get(r.state, r.state), theme.STATE_TONE.get(r.state, "neutral")
 
@@ -198,7 +198,7 @@ class InboxView(QWidget):
         fl = QHBoxLayout()
         fl.setSpacing(8)
         self.f_source = self._combo("Fuente", [("Todas las fuentes", None)])
-        self.f_seniority = self._combo("Seniority", [("Toda seniority", None)] + [
+        self.f_seniority = self._combo("Experiencia", [("Toda experiencia", None)] + [
             (v, k) for k, v in SENIORITY_NAME.items()])  # fmt: skip
         self.f_remote = self._combo("Modalidad", [("Toda modalidad", None)] + [
             (v, k) for k, v in REMOTE_NAME.items()])  # fmt: skip
@@ -244,7 +244,7 @@ class InboxView(QWidget):
         h.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         h.setSectionResizeMode(COL_TITLE, QHeaderView.ResizeMode.Stretch)
         h.setMinimumSectionSize(40)
-        for col, width in ((COL_SCORE, 62), (COL_REMOTE, 100), (COL_SENIORITY, 86),
+        for col, width in ((COL_SCORE, 62), (COL_REMOTE, 100), (COL_SENIORITY, 122),
                            (COL_STATE, 104)):  # fmt: skip
             h.resizeSection(col, width)
         self.table.doubleClicked.connect(self._activate)

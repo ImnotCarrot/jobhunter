@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()
 
 OFFER = (
-    "Desarrollador Junior Java\n\nEn Acme buscamos un perfil recién titulado (DAM/DAW) para "
+    "Desarrollador Junior Java\n\nEn Acme buscamos un perfil sin experiencia previa (DAM/DAW) para "
     "trabajar con Java, Spring Boot y SQL en Madrid. Modelo híbrido."
 )
 
@@ -40,13 +40,13 @@ def test_add_list_show_runs(db):
     r = runner.invoke(cli.app, ["jobs", "list", "--new", "--since", "1h",
                                 "--seniority", "junior,unknown"])  # fmt: skip
     assert r.exit_code == 0, r.output
-    assert "Acme" in r.output and "junior" in r.output and "1 oferta" in r.output
+    assert "Acme" in r.output and "Junior" in r.output and "1 oferta" in r.output
 
     r = runner.invoke(cli.app, ["jobs", "list", "--seniority", "senior"])
     assert "No hay ofertas" in r.output
 
     r = runner.invoke(cli.app, ["jobs", "show", "1"])
-    assert r.exit_code == 0 and "recién titulado" in r.output and "Seniority" in r.output
+    assert r.exit_code == 0 and "sin experiencia" in r.output and "Experiencia" in r.output
 
     r = runner.invoke(cli.app, ["runs", "list"])
     assert r.exit_code == 0 and "manual" in r.output

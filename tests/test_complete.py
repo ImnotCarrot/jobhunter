@@ -102,10 +102,10 @@ def test_detail_completes_from_clipboard(ui_env, monkeypatch) -> None:
         job = s.get(Job, 1)
         job.description_text, job.source_meta = SNIPPET, {"truncated_description": True}
         s.commit()
-    monkeypatch.setattr("jobhunter.ui.widgets.complete_bar.open_url", lambda u: True)
     saved: list[tuple[int, bool]] = []
     monkeypatch.setattr("jobhunter.ui.actions.complete_description",
-                        lambda ctx, jid, text, force=False: saved.append((jid, force)))  # fmt: skip
+                        lambda ctx, jid, text, force=False, on_finish=None:
+                        saved.append((jid, force)))  # fmt: skip
     v = JobDetailView(ui_env.ctx)
     ui_env.qtbot.addWidget(v)
     v.load(2)
@@ -113,7 +113,7 @@ def test_detail_completes_from_clipboard(ui_env, monkeypatch) -> None:
     v.load(1)
     bar = v.complete_bar
     assert not bar.isHidden() and not bar.armed
-    bar.b_start.click()
+    bar.auto()  # sin escritorio automatizable queda a la espera de la copia
     assert bar.armed
 
     clipboard = QGuiApplication.clipboard()
@@ -124,6 +124,10 @@ def test_detail_completes_from_clipboard(ui_env, monkeypatch) -> None:
     ui_env.qtbot.waitUntil(lambda: saved == [(1, False)], timeout=2000)
     assert not bar.armed
 
-    bar.b_start.click()
+    saved.clear()
+    bar.auto()
+    assert not bar.armed  # ya se está guardando: no se repite
+    bar._saving.clear()
+    bar.auto()
     v.load(2)  # cambiar de oferta deja de escuchar
     assert not bar.armed

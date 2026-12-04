@@ -47,12 +47,17 @@ class _TextExtractor(HTMLParser):
             self.parts.append(data)
 
 
+# Empieza por una etiqueta escapada: todo el HTML viene escapado.
+_ESCAPED_HTML_RE = re.compile(r"\s*&lt;[a-z][a-z0-9]*(?=\s|/|&gt;)", re.I)
+
+
 def html_to_text(raw: str | None) -> str:
     if not raw:
         return ""
-    # Greenhouse (y otros) envían el HTML escapado: "&lt;p&gt;". Se desescapa una vez más
-    # solo si no parece HTML todavía.
-    if "<" not in raw and "&lt;" in raw:
+    # Greenhouse, Arbeitnow (a veces) y otros envían el HTML escapado: "&lt;p&gt;". Se
+    # desescapa una vez más si no parece HTML todavía o si empieza escapado (Arbeitnow
+    # mezcla el cuerpo escapado con un pie en HTML real).
+    if ("<" not in raw and "&lt;" in raw) or _ESCAPED_HTML_RE.match(raw):
         raw = html.unescape(raw)
     # Una etiqueta sin cerrar al final (HTML truncado) saldría como texto.
     raw = re.sub(r"<[^>]*$", "", raw)
