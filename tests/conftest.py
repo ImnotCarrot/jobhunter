@@ -15,6 +15,17 @@ def _no_learned_weights(monkeypatch):
     monkeypatch.setattr("jobhunter.services.ranking._learned_matching", lambda m: m)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_desktop(monkeypatch):
+    """Ningún test abre el navegador ni envía teclas reales."""
+    monkeypatch.setattr("jobhunter.ui.autocapture.default_desktop", lambda: None)
+    try:
+        import jobhunter.ui.widgets.complete_bar as bar
+    except ImportError:
+        return
+    monkeypatch.setattr(bar, "default_desktop", lambda: None)
+
+
 @pytest.fixture
 def config_dir(tmp_path: Path) -> Path:
     """Carpeta config/ temporal con copias de los *.example.* del repo."""
