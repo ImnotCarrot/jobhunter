@@ -177,6 +177,8 @@ def _base_inbox_query(f: InboxFilters):  # noqa: ANN202
         q = q.where(Job.source.in_(f.sources))
     if f.seniority:
         q = q.where(Job.seniority.in_([Seniority(x) for x in f.seniority]))
+    elif not f.include_excluded:  # piden demasiada experiencia: solo si se filtra por ellas
+        q = q.where(Job.seniority != Seniority.SENIOR)
     if f.remote:
         q = q.where(Job.remote_type.in_([RemoteType(x) for x in f.remote]))
     if f.since is not None:
@@ -210,7 +212,10 @@ def inbox(sf: sessionmaker[Session], f: InboxFilters | None = None) -> list[Inbo
         for job, app in s.execute(q):
             bd = job.score_breakdown or {}
             excluded = bool(bd.get("excluded"))
-            if excluded and not f.include_excluded:
+            # Pedir expresamente las descartadas por experiencia también las enseña.
+            asked = bool(f.seniority) and Seniority.SENIOR.value in f.seniority
+            wanted = f.include_excluded or (asked and job.seniority == Seniority.SENIOR)
+            if excluded and not wanted:
                 continue
             rows.append(
                 InboxRow(
@@ -240,6 +245,7 @@ def count_new_since(sf: sessionmaker[Session], since: datetime | None) -> int:
                 Job.is_active.is_(True),
                 Job.is_relevant.is_(True),
                 Job.duplicate_of_id.is_(None),
+                Job.seniority != Seniority.SENIOR,
                 Job.first_seen_at >= since,
             )
         ) or 0

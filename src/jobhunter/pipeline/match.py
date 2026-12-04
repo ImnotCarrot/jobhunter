@@ -9,8 +9,9 @@ Orden de coste:
    quien llama), seniority, location, language.
    Los componentes sin datos no cuentan: su peso se reparte entre los demás.
 3. Multiplicadores: oferta genérica/spam (LLM), tecnología de `stack_avoid` obligatoria.
-Sin análisis LLM (`req=None`) se usan reglas: tecnologías detectadas en el texto, años por
-regex e idioma por palabras frecuentes. Sirve para preordenar qué ofertas analizar.
+La experiencia sale siempre de las reglas (`junior_filter`). Sin análisis LLM (`req=None`)
+también las tecnologías (detectadas en el texto) y el idioma por palabras frecuentes. Sirve
+para preordenar qué ofertas analizar.
 """
 
 from __future__ import annotations
@@ -24,8 +25,9 @@ from typing import Any, Literal
 
 from jobhunter.config import Candidate, MatchingConfig, Search
 from jobhunter.cv.aliases import TechAliases, norm_key
+from jobhunter.db.models import Seniority
 from jobhunter.pipeline.geo import outside_europe
-from jobhunter.pipeline.junior_filter import required_years
+from jobhunter.pipeline.junior_filter import LABELS, is_seniority_word
 from jobhunter.pipeline.normalize import is_spain
 from jobhunter.pipeline.requirements import JobRequirements
 
@@ -334,10 +336,19 @@ def _tech_patterns(items: tuple[tuple[str, tuple[str, ...]], ...]) -> TechPatter
     return tuple(pats)
 
 
+def _patterns_for(aliases: TechAliases) -> TechPatterns:
+    return _tech_patterns(tuple(sorted((c, tuple(a)) for c, a in aliases.canonical.items())))
+
+
+def technology_spans(aliases: TechAliases, text: str) -> list[tuple[int, int]]:
+    """Posiciones de las tecnologías reconocidas (para resaltarlas)."""
+    return [m.span() for _, parts in _patterns_for(aliases) for p in parts
+            for m in p.finditer(text)]  # fmt: skip
+
+
 def detect_technologies(aliases: TechAliases, text: str) -> list[str]:
-    items = tuple(sorted((c, tuple(a)) for c, a in aliases.canonical.items()))
     found = []
-    for canonical, parts in _tech_patterns(items):
+    for canonical, parts in _patterns_for(aliases):
         if any(p.search(text) for p in parts):
             found.append(canonical)
     return found
@@ -439,12 +450,6 @@ class MatchResult:
 # --------------------------------------------------------------------------- filtros duros
 
 
-def effective_seniority(job: JobView, req: JobRequirements | None) -> tuple[str, str]:
-    if job.seniority != "unknown" or req is None or req.seniority == "unknown":
-        return job.seniority, job.seniority_reason or "reglas"
-    return req.seniority, "según el análisis LLM"
-
-
 def offer_language(job: JobView, req: JobRequirements | None) -> str | None:
     if req is not None and req.offer_language in ("es", "en"):
         return req.offer_language
@@ -460,8 +465,10 @@ def hard_filter(ctx: MatchContext, job: JobView, req: JobRequirements | None) ->
     if not job.is_relevant:
         reasons.append(f"fuera de perfil: {job.relevance_reason or 'rol/ubicación'}")
     title = fold(job.title)
+    # La descripción manda: si pide poca o ninguna experiencia, un «senior» del título no excluye.
+    stated = job.seniority in ("junior", "mid")
     for w in ctx.search.roles_exclude_title:
-        if w.strip() and _has_word(title, w):
+        if w.strip() and _has_word(title, w) and not (stated and is_seniority_word(w)):
             reasons.append(f"el título contiene «{w}» (roles_exclude_title)")
             break
     if ctx.search.locations.europe_only and req is not None and req.location:
@@ -469,9 +476,8 @@ def hard_filter(ctx: MatchContext, job: JobView, req: JobRequirements | None) ->
         out = outside_europe(extra_location=req.location)
         if out:
             reasons.append(out)
-    level, _ = effective_seniority(job, req)
-    if level in ctx.matching.hard_exclude_seniority:
-        reasons.append(f"seniority {level}")
+    if job.seniority in ctx.matching.hard_exclude_seniority:
+        reasons.append(f"seniority {job.seniority}")
     lang = offer_language(job, req)
     if lang and lang not in ctx.search.languages_ok:
         reasons.append(f"oferta en {_LANG_NAMES_ES.get(lang, lang)} (languages_ok)")
@@ -558,36 +564,14 @@ def skills_component(
     return Component(value, text, short), must, nice
 
 
-_LEVEL_SCORE = {"junior": 1.0, "unknown": 0.7, "mid": 0.3, "senior": 0.0}
+# La etiqueta sale solo de las reglas sobre el texto (`junior_filter`): el LLM no la cambia.
+_LEVEL_SCORE = {"junior": 1.0, "mid": 0.85, "unknown": 0.7, "senior": 0.0}
 
 
-def _years_score(years: int, max_years: int) -> float:
-    if years <= max_years:
-        return 1.0
-    if years == max_years + 1:
-        return 0.6
-    if years <= 3:
-        return 0.35
-    if years <= 4:
-        return 0.2
-    return 0.0
-
-
-def seniority_component(ctx: MatchContext, job: JobView, req: JobRequirements | None) -> Component:
-    level, why = effective_seniority(job, req)
-    value = _LEVEL_SCORE.get(level, 0.7)
-    text = f"Nivel {level} ({why})"
-    years: int | None = None
-    if req is not None:
-        years = req.min_years_experience
-    else:
-        ym = required_years(job.description)
-        years = ym.years if ym else None
-    if years is not None:
-        mx = ctx.search.max_years_required
-        value = min(value, _years_score(years, mx))
-        text += f"; pide {years} año(s) de experiencia (tu máximo: {mx})"
-    return Component(value, text + ".", level if years is None else f"{level}, {years}a")
+def seniority_component(job: JobView) -> Component:
+    name = LABELS.get(Seniority(job.seniority), job.seniority)
+    why = f" ({job.seniority_reason})" if job.seniority_reason else ""
+    return Component(_LEVEL_SCORE.get(job.seniority, 0.7), f"Experiencia: {name}{why}.", name)
 
 
 def location_component(ctx: MatchContext, job: JobView, req: JobRequirements | None) -> Component:
@@ -674,7 +658,7 @@ def score_job(
 ) -> MatchResult:
     """Filtro duro + puntuación. Determinista: no depende de la hora ni del orden de llamada."""
     res = MatchResult(job_id=job.id, analyzed=req is not None)
-    res.effective_seniority = effective_seniority(job, req)[0]
+    res.effective_seniority = job.seniority
     res.excluded = hard_filter(ctx, job, req)
     if res.excluded:
         res.summary = "Descartada: " + "; ".join(res.excluded)
@@ -685,7 +669,7 @@ def score_job(
     res.components = {
         "skills": skills,
         "embedding": embedding_component(ctx, similarity),
-        "seniority": seniority_component(ctx, job, req),
+        "seniority": seniority_component(job),
         "location": location_component(ctx, job, req),
         "language": language_component(ctx, job, req),
     }

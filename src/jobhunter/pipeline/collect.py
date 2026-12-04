@@ -121,7 +121,6 @@ class Collector:
             n.description_text,
             max_years_required=self.search.max_years_required,
             extra_exclude_title=self.search.roles_exclude_title,
-            hint=n.extra.get("seniority_hint"),
         )
         job.seniority = sres.seniority
         job.seniority_reason = sres.reason

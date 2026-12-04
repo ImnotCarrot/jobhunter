@@ -17,19 +17,13 @@ from PySide6.QtWidgets import (
 from jobhunter.services.tracking import JobDetail
 from jobhunter.ui import theme
 from jobhunter.ui.common import REMOTE_NAME, SENIORITY_NAME, STATE_NAME, esc
+from jobhunter.ui.description import description_html
 from jobhunter.ui.icons import icon
 from jobhunter.ui.widgets.card import EmptyState
 from jobhunter.ui.widgets.chips import ChipRow
 from jobhunter.ui.widgets.score_bars import ScoreBreakdown
 
 EXCERPT_CHARS = 1200
-
-
-def excerpt(text: str, limit: int = EXCERPT_CHARS) -> str:
-    text = text.strip()
-    if len(text) <= limit:
-        return text or "(sin descripción)"
-    return text[:limit].rsplit(" ", 1)[0] + "…"
 
 
 class QuickView(QFrame):
@@ -83,7 +77,7 @@ class QuickView(QFrame):
         heading = QLabel("Descripción")
         heading.setObjectName("cardTitle")
         self.excerpt = self._label("")
-        self.excerpt.setTextFormat(Qt.TextFormat.PlainText)
+        self.excerpt.setTextFormat(Qt.TextFormat.RichText)
         for w in (self.title, self.company, self.link, self.chips, self.score, self.seniority,
                   heading, self.excerpt):  # fmt: skip
             body.addWidget(w)
@@ -133,17 +127,16 @@ class QuickView(QFrame):
         if d.remote_type != "unknown":
             chips.append((REMOTE_NAME.get(d.remote_type, d.remote_type),
                           theme.REMOTE_TONE.get(d.remote_type, "neutral"), "Modalidad"))  # fmt: skip
-        if d.seniority != "unknown":
-            chips.append((SENIORITY_NAME.get(d.seniority, d.seniority),
-                          theme.SENIORITY_TONE.get(d.seniority, "neutral"), d.seniority_reason))  # fmt: skip
+        chips.append((SENIORITY_NAME.get(d.seniority, d.seniority),
+                      theme.SENIORITY_TONE.get(d.seniority, "neutral"), d.seniority_reason))  # fmt: skip
         chips.append((STATE_NAME.get(d.state, d.state), theme.STATE_TONE.get(d.state, "neutral"),
                       "Estado"))  # fmt: skip
         chips.append((d.source, "neutral", "Fuente"))
         self.chips.set_chips(chips)
         self.score.set_breakdown(d.breakdown)
-        self.seniority.setText(f"Seniority: {d.seniority_reason}" if d.seniority_reason else "")
+        self.seniority.setText(f"Experiencia: {d.seniority_reason}" if d.seniority_reason else "")
         self.seniority.setVisible(bool(d.seniority_reason))
-        self.excerpt.setText(excerpt(d.description))
+        self.excerpt.setText(description_html(d.description, limit=EXCERPT_CHARS))
         self.b_like.setChecked(d.feedback == "like")
         self.b_dislike.setChecked(d.feedback == "dislike")
         self.pages.setCurrentIndex(1)

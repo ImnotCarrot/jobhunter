@@ -571,13 +571,14 @@ def jobs_list(
             console.print("No hay ofertas con esos filtros.")
             return
         t = Table()
-        for c in ("id", "nivel", "título", "empresa", "ubicación", "modo", "fuente", "visto"):
+        for c in ("id", "exp.", "título", "empresa", "ubicación", "modo", "fuente", "visto"):
             t.add_column(c, overflow="fold")
         colors = {"junior": "green", "unknown": "cyan", "mid": "yellow", "senior": "red"}
+        from jobhunter.pipeline.junior_filter import LABELS
         for j in jobs:
             flags = "" if j.is_active else " [dim](inactiva)[/]"
             t.add_row(
-                str(j.id), f"[{colors[j.seniority.value]}]{j.seniority.value}[/]",
+                str(j.id), f"[{colors[j.seniority.value]}]{LABELS[j.seniority]}[/]",
                 escape(j.title) + flags, escape(j.company), escape(j.location or "—"),
                 j.remote_type.value, j.source, _local(j.first_seen_at),
             )  # fmt: skip
@@ -643,7 +644,9 @@ def jobs_show(job_id: int = typer.Argument(..., help="Id de la oferta.")) -> Non
         loc = escape(j.location or "ubicación desconocida")
         console.print(f"  {loc} · {j.remote_type.value} · {state}")
         reason = escape(j.seniority_reason or "")
-        console.print(f"  Seniority: [bold]{j.seniority.value}[/] — {reason}")
+        from jobhunter.pipeline.junior_filter import LABELS
+
+        console.print(f"  Experiencia: [bold]{LABELS[j.seniority]}[/] — {reason}")
         console.print(f"  Perfil: {rel} — {escape(j.relevance_reason or '')}")
         console.print(f"  Fuente: {j.source}{escape(scope)} · id externo {escape(j.external_id)}")
         console.print(
