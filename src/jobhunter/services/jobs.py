@@ -171,6 +171,8 @@ def jobs_query(f: JobFilters) -> Select:
         q = q.where(Job.first_seen_at >= f.new_since)
     if f.seniority:
         q = q.where(Job.seniority.in_(f.seniority))
+    elif not f.include_irrelevant:  # piden demasiada experiencia: fuera del listado
+        q = q.where(Job.seniority != Seniority.SENIOR)
     if f.sources:
         q = q.where(Job.source.in_(f.sources))
     return q.order_by(Job.first_seen_at.desc(), Job.posted_at.desc(), Job.id.desc()).limit(

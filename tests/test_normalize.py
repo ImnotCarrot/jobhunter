@@ -30,6 +30,20 @@ def test_html_to_text_double_escaped_greenhouse():
     assert html_to_text("&lt;p&gt;Hola &amp;amp; adiós&lt;/p&gt;") == "Hola & adiós"
 
 
+def test_html_to_text_escaped_body_with_real_footer():
+    raw = "&lt;div&gt;&lt;ul&gt;&lt;li&gt;Java&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;<p></a>"
+    assert html_to_text(raw) == "• Java"
+
+
+def test_html_to_text_escaped_body_starting_with_any_tag():
+    raw = "&lt;blockquote&gt;Hola&lt;/blockquote&gt;<p></a>"
+    assert html_to_text(raw) == "Hola"
+
+
+def test_html_to_text_keeps_escaped_markup_mentioned_in_real_html():
+    assert html_to_text("<p>Usamos la etiqueta &lt;div&gt;</p>") == "Usamos la etiqueta <div>"
+
+
 def test_html_to_text_truncated_tag():
     assert html_to_text('<p>Texto</p><p style="color: red; --tw') == "Texto"
 
