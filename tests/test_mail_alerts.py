@@ -230,3 +230,76 @@ def test_cli_import_mail(sf, cfg, monkeypatch, tmp_path) -> None:
     r = CliRunner().invoke(cli.app, ["jobs", "import-mail"])
     assert r.exit_code == 0, r.output
     assert "1 nueva" in r.output
+
+
+# ------------------------------------------------- formatos reales (2026-12-05), con HTML sintético
+# Estructura copiada de correos reales; textos, ids y tokens inventados.
+
+
+def _indeed_cts(target: str, click: str) -> str:
+    import base64
+    import gzip
+    import json
+
+    blob = gzip.compress(json.dumps({"u": target, "m": {"clickType": click}}).encode())
+    return "https://cts.indeed.com/v3/" + base64.urlsafe_b64encode(blob).decode().rstrip("=") + "/x"
+
+
+def test_parse_indeed_tracking_links_offline() -> None:
+    job = _indeed_cts("https://ie.indeed.com/pagead/clk?from=e&jrtk=5-cmh1-1-1k9-0123456789abcdef"
+                      "&ad=zz", "viewjob")  # fmt: skip
+    noise = _indeed_cts("https://match.indeed.com/invitations/not-interested?tk=1", "other")
+    prof = _indeed_cts("https://profile.indeed.com?from=e", "profile")
+    html = f"""<p>Web Developer en Ejemplo SL</p>
+      <a href="{job}">Ver empleo</a><a href="{noise}">Coincidencia errónea</a>
+      <a href="{job}">Junior Web Developer</a><p>Ejemplo SL</p><p>Murcia, Murcia</p>
+      <p>Salario</p><a href="{job}">Más información</a><a href="{prof}">Editar perfil</a>"""
+    (j,) = parse_html(html)
+    assert (j.site, j.title, j.company, j.location) == (
+        "indeed", "Junior Web Developer", "Ejemplo SL", "Murcia, Murcia")
+    assert j.url == "https://ie.indeed.com/viewjob?jk=0123456789abcdef"
+
+
+def _jwt(payload: dict) -> str:
+    import base64
+    import json
+
+    enc = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")  # noqa: E731
+    return f"{enc({'typ': 'JWT', 'alg': 'HS256'})}.{enc(payload)}.firma-falsa"
+
+
+def test_parse_tecnoempleo_tracking_keeps_public_url_never_token() -> None:
+    cards = ""
+    for i, title in enumerate(("Programador/a Java Junior", "Desarrollador/a Python")):
+        dest = f"https://www.tecnoempleo.com/puesto-{i}-empresa/java/rf-00000000000{i}abcdef"
+        cid = _jwt({"dest": dest, "inner_jwt": "secreto", "exp": 1})
+        cards += (f'<a href="https://www.tecnoempleo.com/tracking.php?cid={cid}">{title}</a>'
+                  f"<p>Empresa {i} - 100% remoto Nueva</p><p>JAVA, SPRING | Jorn. completa</p>")
+    more = '<a href="https://www.tecnoempleo.com/busqueda-empleo.php">Ver más</a>'
+    jobs = parse_html(cards + more)
+    assert [j.title for j in jobs] == ["Programador/a Java Junior", "Desarrollador/a Python"]
+    a = jobs[0]
+    assert (a.company, a.location, a.details) == (
+        "Empresa 0", "100% remoto", "JAVA, SPRING | Jorn. completa")
+    assert a.url.endswith("/rf-000000000000abcdef") and "cid=" not in a.url
+    raw = to_raw_job(a)
+    assert "JAVA, SPRING" in raw.description_text
+    assert raw.location == "100% remoto, España" and raw.country_code == "ES"
+    bad = _jwt({"dest": "https://otra-web.example/x"})
+    assert parse_html(f'<a href="https://www.tecnoempleo.com/tracking.php?cid={bad}">X</a>') == []
+
+
+def test_parse_glassdoor_cards() -> None:
+    def card(i: int, company: str, title: str, place: str) -> str:
+        return (f'<a href="https://www.glassdoor.es/partner/jobListing.htm?pos=1&jobListingId={i}'
+                f'&utm_source=x"><table><tr><td><img src="l.png"></td><td><span><span>{company}'
+                f"</span><span> 3.7 ★</span></span></td></tr></table><table><tr><td><p>{title}</p>"
+                f"</td></tr></table><table><tr><td><p>{place}</p></td></tr></table><table><tr><td>"
+                "<p>22 mil € - 32 mil €</p></td></tr></table></a>")  # fmt: skip
+
+    jobs = parse_html(card(101, "EjemploSoft", "Software Integrator", "Murcia")
+                      + card(102, "Otra", "Junior Developer", "Remoto")
+                      + '<a href="https://www.glassdoor.es/Empleo/x.htm">Ver más</a>')  # fmt: skip
+    assert [(j.title, j.company, j.location) for j in jobs] == [
+        ("Software Integrator", "EjemploSoft", "Murcia"), ("Junior Developer", "Otra", "Remoto")]
+    assert jobs[0].url == "https://www.glassdoor.es/partner/jobListing.htm?jobListingId=101"

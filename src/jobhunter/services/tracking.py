@@ -25,10 +25,12 @@ from jobhunter.db.models import (
     UserFeedback,
 )
 from jobhunter.pipeline.analyze import load_requirements
+from jobhunter.pipeline.normalize import is_truncated
 
 STATES: list[ApplicationState] = list(ApplicationState)
 STATE_LABELS: dict[ApplicationState, str] = {
     ApplicationState.NEW: "Nueva",
+    ApplicationState.VIEWED: "Vista",
     ApplicationState.INTERESTING: "Me interesa",
     ApplicationState.PREPARING: "Preparando",
     ApplicationState.READY: "Lista",
@@ -39,7 +41,11 @@ STATE_LABELS: dict[ApplicationState, str] = {
     ApplicationState.DISCARDED: "Descartada",
 }
 # Al generar documentos, estas pasan solas a `preparing`; el resto no se toca.
-AUTO_PREPARING_FROM = {ApplicationState.NEW, ApplicationState.INTERESTING}
+AUTO_PREPARING_FROM = {
+    ApplicationState.NEW,
+    ApplicationState.VIEWED,
+    ApplicationState.INTERESTING,
+}
 
 
 class TrackingError(Exception):
@@ -251,11 +257,6 @@ def count_new_since(sf: sessionmaker[Session], since: datetime | None) -> int:
         ) or 0
 
 
-def available_sources(sf: sessionmaker[Session]) -> list[str]:
-    with sf() as s:
-        return sorted(s.scalars(select(Job.source).distinct()))
-
-
 def job_detail(sf: sessionmaker[Session], job_id: int) -> JobDetail:
     with sf() as s:
         j = s.get(Job, job_id)
@@ -278,7 +279,7 @@ def job_detail(sf: sessionmaker[Session], job_id: int) -> JobDetail:
             dict(j.score_breakdown) if j.score_breakdown else None,
             offer_lang(JobInfo(j.id, j.title, j.company, j.description_text or "", req)),
             docs,
-            bool((j.source_meta or {}).get("truncated_description")) or not j.description_text,
+            is_truncated(j.source, j.description_text, j.source_meta),
         )  # fmt: skip
 
 
@@ -351,6 +352,18 @@ def set_state(
         return new.value
 
 
+def mark_viewed(sf: sessionmaker[Session], job_id: int) -> bool:
+    """Al abrir la ficha: `new` (con o sin fila) pasa a `viewed`. Devuelve si cambió."""
+    with sf() as s:
+        app = _get_or_create(s, job_id)
+        if app.state != ApplicationState.NEW:
+            return False
+        app.state = ApplicationState.VIEWED
+        app.updated_at = utcnow()
+        s.commit()
+        return True
+
+
 def mark_preparing(sf: sessionmaker[Session], job_id: int) -> str:
     """Al pedir un CV o una carta: new/interesting → preparing (el resto se respeta)."""
     with sf() as s:
@@ -385,6 +398,8 @@ def list_applications(
     q = select(Application).join(Job).order_by(Application.updated_at.desc())
     if states:
         q = q.where(Application.state.in_([ApplicationState(x) for x in states]))
+    else:  # «vista» solo es una marca de la Bandeja
+        q = q.where(Application.state != ApplicationState.VIEWED)
     out: list[ApplicationRow] = []
     with sf() as s:
         for app in s.scalars(q):

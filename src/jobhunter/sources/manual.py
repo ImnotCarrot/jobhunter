@@ -19,7 +19,8 @@ from jobhunter.pipeline.normalize import clean_text, html_to_text
 from jobhunter.sources.base import RawJob, SourceError
 from jobhunter.sources.http import HttpClient
 
-BLOCKED_DOMAINS = ("linkedin.com", "indeed.", "glassdoor.", "infojobs.net")
+# Jooble: su API es legítima, pero robots.txt prohíbe las fichas (`/desc/`, `?ckey=`).
+BLOCKED_DOMAINS = ("linkedin.com", "indeed.", "glassdoor.", "infojobs.net", "jooble.org")
 MIN_TEXT_CHARS = 300
 
 

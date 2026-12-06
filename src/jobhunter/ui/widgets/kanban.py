@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from jobhunter.services.tracking import ApplicationRow
-from jobhunter.ui.common import STATE_CHOICES, STATE_NAME
+from jobhunter.ui.common import BOARD_CHOICES, STATE_NAME
 from jobhunter.ui.theme import score_tone
 from jobhunter.ui.widgets.badge import Badge
 
@@ -69,7 +69,7 @@ class KanbanCard(QWidget):
             lay.addWidget(Badge("⚠ sin novedades", "warning"))
         self.combo = _StateCombo()
         self.combo.setAccessibleName(f"Estado de {row.title}")
-        for value, label in STATE_CHOICES:
+        for value, label in BOARD_CHOICES:
             self.combo.addItem(label, value)
         self.combo.setCurrentIndex(self.combo.findData(row.state))
         # diferido: mover la tarjeta destruye este combo

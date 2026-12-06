@@ -241,7 +241,9 @@ def ui_env(qtbot, sqlite_sessionmaker, config_dir, tmp_path):
                 seniority=Seniority.JUNIOR, score=None, first_seen_at=now - timedelta(days=40)),
         ])  # fmt: skip
         s.commit()
-    backend = Backend(sqlite_sessionmaker, AppConfig(), paths, llm_factory=lambda cfg: None)
+    app_cfg = AppConfig.model_validate(
+        {"collection": {"enabled_sources": ["manual", "greenhouse", "lever"]}})
+    backend = Backend(sqlite_sessionmaker, app_cfg, paths, llm_factory=lambda cfg: None)
     settings = QSettings(str(tmp_path / "ui.ini"), QSettings.Format.IniFormat)
     ctx = AppContext(backend, TaskRunner(), settings, Bus())
     ctx.last_session = now - timedelta(days=1)

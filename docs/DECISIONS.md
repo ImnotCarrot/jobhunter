@@ -389,6 +389,7 @@ PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor local ni puertos, 
 - Ctrl+W solo tras reconocer el texto; si cambia la ventana activa o pasan 20 s, se para y queda la captura a mano.
 - En LinkedIn, Indeed, Glassdoor e InfoJobs no se abre nada: solo se escucha el portapapeles mientras la ficha está abierta. Las condiciones de la web de Adzuna sobre copia automatizada están **sin verificar** (403): riesgo asumido por mí al pedir la función.
 - El portapapeles se restaura solo si tenía texto.
+- (2026-12-05) Jooble fuera del autocompletado: bloqueó el acceso y su robots.txt prohíbe `/desc/` y `?ckey=`. **Descartado** esquivar el bloqueo (otros tiempos, otro cliente). Se completa copiando yo el texto.
 
 ## Teamtailor como fuente ATS (2026-12-03)
 - RSS público por empresa, sin dependencias nuevas (`xml.etree`). Paginación con `per_page`/`offset` (tope 10 páginas).
@@ -412,3 +413,22 @@ PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor local ni puertos, 
 - Un «senior» en el título con descripción sin años sigue descartando: sin ello la bandeja se llenaría de puestos senior.
 - La pista del ATS y el seniority del LLM dejan de decidir: solo el texto.
 - La ficha se genera desde `description_text` escapado (nunca el HTML de la fuente). Sin dependencias nuevas.
+
+## EURES, Workday, Tecnoempleo y poda de fuentes (2026-12-05)
+- **Excepción personal a las reglas del proyecto** (uso exclusivamente personal): se implementa el RSS de Tecnoempleo aunque su robots.txt lo veta, leído como un lector de feeds (1 petición cada 6 h, sin fichas HTML). Queda **sin verificar y sin activar**: la sesión que lo escribió no pudo leer el feed. Workday también es una API no documentada (la de la propia web).
+- **InfoJobs descartada**: no concede claves a apps nuevas (comprobado a mano). `sources/infojobs.py` se conserva, marcada «descartada» en la pantalla de fuentes.
+- **EURES**: búsqueda solo en el título (en todo el texto devolvía enfermería, docentes…), 8 palabras, último mes, 2 páginas de 50. Sin detalle: el listado ya trae descripción y región NUTS. La ubicación se traduce a provincia + comunidad (tabla NUTS 3 de 2016), lo que activa `onsite_cities` (Murcia). Las ofertas sin empresa (oficinas públicas) solo se deduplican por URL (`extra.dedup = "url_only"`): por empresa/título/provincia se fundían ofertas distintas («ANALISTAS-PROGRAMADORES» con otro código de oferta). El enlace a la ficha (`/eures/portal/jv-se/jv-details/{id}?lang=es`) es el patrón conocido del portal, sin comprobar en un navegador.
+- **Workday** (`ats: workday`, slug `tenant.wdN/site`): 3 búsquedas («developer», «software», «junior») × 3 páginas de 20, detalle solo de las nuevas (15 por empresa y ejecución, primero las de España), 5 s entre peticiones a `*.myworkdayjobs.com` (a 3 s ya daba 429) y `min_interval_minutes.workday = 720`. `sources discover` no lo prueba por variantes (el slug sale de la web de la empresa); `--ats workday --slug …` sí.
+- `domain_delays` admite claves por sufijo (`.myworkdayjobs.com`).
+- **Arbeitnow desactivada**: 3369 ofertas y 5 junior relevantes; casi todo Alemania.
+- **`sources prune`**: propone retirar empresas sin ofertas relevantes de nivel junior/sin especificar/mid vistas en N días (por defecto 30; las verificadas hace menos de N días no se juzgan). `--apply` las comenta en companies.yaml (no borra, deja `.bak`).
+- **Filtro de fuentes de la bandeja**: solo las activadas en `enabled_sources` que funcionan (registradas, no marcadas como sin verificar/descartadas y con sus claves). Antes listaba cualquier fuente con ofertas en la BD.
+- Sin dependencias nuevas.
+
+## Alertas por correo con formatos reales (2026-12-05)
+- Primer buzón real: todos los enlaces de oferta pasan por redirecciones de seguimiento. **No se abre ninguno**; se descifran en local:
+  - Indeed `cts.indeed.com/v3/<gzip+base64>` → JSON `{"u", "m.clickType"}`. Solo cuenta `clickType = viewjob`; el `jk` sale de `jk=` o del final de `jrtk` → `https://{host}/viewjob?jk=…`.
+  - Tecnoempleo `tracking.php?cid=<JWT>`: el JWT da acceso a la cuenta (lo avisa el propio correo), así que **nunca se guarda**; solo su campo `dest` (URL pública `/rf-…`), leído sin verificar la firma. Sus ofertas se sitúan en España (`country_code = ES`): «100% remoto» se tomaba por un lugar.
+  - Glassdoor `jobListing.htm?jobListingId=N`: la tarjeta entera va dentro del enlace; el texto del enlace se separa por bloques (empresa sin la nota «3.7 ★», puesto, ubicación). Añadido a `senders`.
+- InfoJobs: los correos recibidos eran promocionales, sin ofertas; el formato de sus alertas sigue sin comprobar. LinkedIn: aún sin correos.
+- Tests con HTML sintético que reproduce esas estructuras; ningún correo real entra en el repo.

@@ -109,7 +109,8 @@ def test_ignores_other_programs_and_tabs(run) -> None:
 
 @pytest.mark.parametrize(
     ("url", "opened"),
-    [("https://www.adzuna.es/details/1", True), ("https://www.linkedin.com/jobs/view/1", False)],
+    [("https://www.adzuna.es/details/1", True), ("https://www.linkedin.com/jobs/view/1", False),
+     ("https://jooble.org/desc/1?ckey=junior", False)],
 )
 def test_opening_a_job_captures_it(ui_env, monkeypatch, url: str, opened: bool) -> None:
     with ui_env.sf() as s:

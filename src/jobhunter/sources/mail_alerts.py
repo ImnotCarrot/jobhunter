@@ -10,9 +10,12 @@ Privacidad: nada de lo leído (asunto, remitente, cuerpo, usuario) llega a los l
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import email
+import gzip
 import imaplib
+import json
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -33,12 +36,24 @@ _TECNOEMPLEO = re.compile(r"tecnoempleo\.com/[^?#\s]*?/rf-[0-9a-z]{8,}", re.I)
 # Indeed: `jk` identifica la oferta; los enlaces patrocinados (`pagead`) pueden no traerlo.
 _INDEED = re.compile(r"//(?:[\w-]+\.)*indeed\.com/(?:rc/clk|viewjob|pagead/clk)[^\s]*", re.I)
 _INDEED_JK = re.compile(r"[?&]jk=([0-9a-f]{16})", re.I)
+# Correos reales de Indeed (2026-12-05): todos los enlaces pasan por cts.indeed.com/v3/<gzip en
+# base64> con un JSON {"u": destino, "m": {"clickType": …}}. Se descifra en local, sin abrirlo.
+_INDEED_CTS = re.compile(r"//cts\.indeed\.com/v3/([A-Za-z0-9_-]{20,})", re.I)
+# `jrtk` termina en el `jk` de la oferta (16 hex) en los enlaces patrocinados.
+_INDEED_JRTK = re.compile(r"[?&]jrtk=[^&]*-([0-9a-f]{16})(?:&|$)", re.I)
+# Tecnoempleo (correos reales): las ofertas enlazan a tracking.php?cid=<JWT>. El JWT da acceso a
+# la cuenta (lo dice el propio correo): nunca se guarda; solo su campo `dest`, la URL pública.
+_TECNOEMPLEO_TRACK = re.compile(r"tecnoempleo\.com/tracking\.php\?cid=([\w.-]+)", re.I)
+_GLASSDOOR = re.compile(
+    r"//(?:www\.)?(glassdoor\.[a-z.]+)/(?:partner/jobListing\.htm|job-listing/)\S*?"
+    r"[?&](?:jobListingId|jl)=(\d+)", re.I)  # fmt: skip
 
 NOISE = re.compile(
     r"^(ver (la )?oferta|view job|apply|aplicar|solicitud sencilla|easy apply|"
     r"inscribirme|ver m[aá]s|see more|hace \d+|\d+ (day|hour|d[ií]a|hora)|"
     r"nueva|new|promocionad[oa]|promoted|actively recruiting|"
-    r"se ha publicado|be an early applicant|s[eé] de los primeros)",
+    r"se ha publicado|be an early applicant|s[eé] de los primeros|ver empleo|"
+    r"m[aá]s informaci[oó]n|coincidencia err[oó]nea|solicitud r[aá]pida)",
     re.I,
 )
 
@@ -50,9 +65,61 @@ class AlertJob:
     company: str
     url: str
     location: str | None = None
+    details: str | None = None  # p. ej. tecnologías y contrato (Tecnoempleo)
+
+
+def decode_indeed_cts(href: str) -> dict | None:
+    """JSON del enlace de seguimiento de Indeed (gzip + base64), o None."""
+    m = _INDEED_CTS.search(href)
+    if not m:
+        return None
+    seg = m.group(1)
+    try:
+        data = json.loads(gzip.decompress(base64.urlsafe_b64decode(seg + "=" * (-len(seg) % 4))))
+    except (ValueError, OSError, EOFError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def tecnoempleo_dest(href: str) -> str | None:
+    """URL pública de la oferta dentro del JWT de un enlace de Tecnoempleo (sin verificar la
+    firma: solo se lee `dest`), o None."""
+    m = _TECNOEMPLEO_TRACK.search(href.replace("&amp;", "&"))
+    if not m or m.group(1).count(".") < 2:
+        return None
+    payload = m.group(1).split(".")[1]
+    try:
+        data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    dest = data.get("dest") if isinstance(data, dict) else None
+    return dest if isinstance(dest, str) else None
+
+
+def _indeed_job_url(target: str) -> str:
+    parts = urlsplit(target)
+    jk = _INDEED_JK.search(target) or _INDEED_JRTK.search(target)
+    if jk:
+        return f"https://{parts.netloc}/viewjob?jk={jk.group(1).lower()}"
+    return canonical_url(target) or target
 
 
 def _site_url(href: str, extra: list[re.Pattern[str]]) -> tuple[str, str] | None:
+    if _INDEED_CTS.search(href):
+        data = decode_indeed_cts(href) or {}
+        target = str(data.get("u") or "")
+        click = str((data.get("m") or {}).get("clickType") or "")
+        # Solo la oferta: los demás (perfil, «no me interesa», baja…) no son ofertas.
+        if click == "viewjob" or (not click and _INDEED.search(target)):
+            return "indeed", _indeed_job_url(target)
+        return None
+    if _TECNOEMPLEO_TRACK.search(href):
+        dest = tecnoempleo_dest(href) or ""
+        if m := _TECNOEMPLEO.search(dest):
+            return "tecnoempleo", "https://www." + m.group(0)
+        return None
+    if m := _GLASSDOOR.search(href):
+        return "glassdoor", f"https://www.{m.group(1)}/partner/jobListing.htm?jobListingId={m.group(2)}"
     if m := _LINKEDIN.search(href):
         return "linkedin", f"https://www.linkedin.com/jobs/view/{m.group(1)}"
     if m := _INFOJOBS.search(href):
@@ -79,6 +146,9 @@ class _Tokens(HTMLParser):
         self._href: str | None = None
         self._buf: list[str] = []
         self._skip = 0
+        # Partes (bloques) del texto de cada enlace, por índice de evento: las tarjetas de
+        # Glassdoor meten empresa, puesto y ubicación dentro de un mismo enlace.
+        self.link_parts: dict[int, list[str]] = {}
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in ("script", "style"):
@@ -88,16 +158,22 @@ class _Tokens(HTMLParser):
             self._href = dict(attrs).get("href") or ""
         elif tag in ("br", "p", "div", "tr", "td", "li", "h1", "h2", "h3", "h4"):
             self._flush_text()
+            if self._href is not None:
+                self._buf.append(_SEP)
 
     def handle_endtag(self, tag: str) -> None:
         if tag in ("script", "style"):
             self._skip = max(0, self._skip - 1)
         elif tag == "a" and self._href is not None:
-            text = " ".join("".join(self._buf).split())
-            self.events.append(("a", self._href, text))
+            parts = [" ".join(p.split()) for p in "".join(self._buf).split(_SEP)]
+            parts = [p for p in parts if p]
+            self.link_parts[len(self.events)] = parts
+            self.events.append(("a", self._href, " ".join(parts)))
             self._href, self._buf = None, []
         elif tag in ("p", "div", "tr", "td", "li", "h1", "h2", "h3", "h4"):
             self._flush_text()
+            if self._href is not None:
+                self._buf.append(_SEP)
 
     def handle_data(self, data: str) -> None:
         if not self._skip:
@@ -110,6 +186,10 @@ class _Tokens(HTMLParser):
         self._buf = []
         if text:
             self.events.append(("t", "", text))
+
+
+_SEP = "\x1f"
+_RATING = re.compile(r"\s*\d(?:[.,]\d)?\s*★\s*$")
 
 
 def parse_html(html: str, extra_patterns: list[str] | None = None) -> list[AlertJob]:
@@ -129,6 +209,14 @@ def parse_html(html: str, extra_patterns: list[str] | None = None) -> list[Alert
         site, url = hit
         if url in seen:
             continue
+        parts = tok.link_parts.get(i) or []
+        if site == "glassdoor" and len(parts) >= 2:
+            # Tarjeta: empresa (con su nota «3.7 ★»), puesto, ubicación, salario…
+            seen.add(url)
+            company = _RATING.sub("", parts[0]).strip() or "(sin empresa)"
+            out.append(AlertJob(site, parts[1][:200], company[:120], url,
+                                parts[2][:120] if len(parts) > 2 else None))  # fmt: skip
+            continue
         title = text if text and not NOISE.match(text) else ""
         followers: list[str] = []
         for k2, h2, t2 in ev[i + 1:]:
@@ -136,7 +224,10 @@ def parse_html(html: str, extra_patterns: list[str] | None = None) -> list[Alert
             if other is not None:
                 if not title and t2 and not NOISE.match(t2) and other[1] == url:
                     title = t2  # enlace con imagen primero y el texto del título después
+                    followers = []  # lo anterior al título no es empresa ni ubicación
                     continue
+                if other[1] == url:
+                    continue  # otro enlace a la misma oferta («Más información»)
                 break
             if t2 and not NOISE.match(t2):
                 followers.append(t2)
@@ -146,15 +237,22 @@ def parse_html(html: str, extra_patterns: list[str] | None = None) -> list[Alert
             continue
         seen.add(url)
         company, location = _company_location(followers)
-        out.append(AlertJob(site, title[:200], company, url, location))
+        details = None
+        if followers and any(sep in followers[0] for sep in _SEPS) and len(followers) > 1:
+            details = followers[1][:300]  # «Empresa - Lugar» y después tecnologías/contrato
+        out.append(AlertJob(site, title[:200], company, url, location, details))
     return out
+
+
+_SEPS = (" · ", " | ", " - ")
+_NEW_BADGE = re.compile(r"\s+(?:nueva|new)$", re.I)
 
 
 def _company_location(parts: list[str]) -> tuple[str, str | None]:
     if not parts:
         return "(sin empresa)", None
-    first = parts[0]
-    for sep in (" · ", " | ", " - "):
+    first = _NEW_BADGE.sub("", parts[0])
+    for sep in _SEPS:
         if sep in first:
             c, loc = first.split(sep, 1)
             return c.strip() or "(sin empresa)", loc.strip() or None
@@ -165,17 +263,26 @@ def to_raw_job(job: AlertJob) -> RawJob:
     """`RawJob` de la fuente Manual con una descripción mínima y determinista."""
     loc = job.location or "ubicación no indicada"
     text = (
-        f"{job.title}\n{job.company} — {loc}\n\n"
+        f"{job.title}\n{job.company} — {loc}\n"
+        + (f"{job.details}\n" if job.details else "")
+        + "\n"
         f"Oferta recibida en una alerta de email de {job.site}. El correo solo trae el "
         f"resumen: abre el enlace para ver la descripción completa.\n{job.url}"
     )
+    location, country = job.location, None
+    if job.site == "tecnoempleo":
+        # Tecnoempleo solo publica ofertas de España: «100% remoto» es remoto desde España.
+        country = "ES"
+        if location and "españa" not in location.lower():
+            location = f"{location}, España"
     return RawJob(
         source="manual",
         external_id=_hash(job.url),
         url=job.url,
         title=job.title,
         company=job.company,
-        location=job.location,
+        location=location,
+        country_code=country,
         description_text=text,
         extra={"via": "email-alert", "alert_site": job.site},
     )

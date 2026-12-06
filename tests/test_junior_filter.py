@@ -128,3 +128,19 @@ def test_reason_quotes_evidence():
 def test_extra_exclude_title_from_profile():
     assert classify("Consultor Experto Java", "").seniority is S
     assert classify("Data Ninja", "", extra_exclude_title=["ninja"]).seniority is S
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("3-4 años de experiencia como Ingeniero/a de Datos, preferiblemente en el sector de "
+     "agencias de medios, con dominio de SQL, BigData, BigQuery y Dataform.", Seniority.SENIOR),
+    ("3 years of experience preferably in fintech.", Seniority.SENIOR),
+    ("3 años de experiencia en Java, valorable conocimientos de Docker.", Seniority.SENIOR),
+    ("3 años de experiencia, deseable.", Seniority.UNKNOWN),
+    ("3 años de experiencia (valorable).", Seniority.UNKNOWN),
+    ("Valorable 3 años de experiencia.", Seniority.UNKNOWN),
+    ("Valorable: Java y 3 años de experiencia.", Seniority.UNKNOWN),
+    ("3+ years of experience preferred.", Seniority.UNKNOWN),
+    ("3 years of experience, preferred but not required.", Seniority.UNKNOWN),
+    ("3 años de experiencia, aunque no es imprescindible.", Seniority.UNKNOWN),
+])  # fmt: skip
+def test_soft_marker_only_covers_what_it_qualifies(text: str, expected: Seniority) -> None:
+    assert classify("Data Engineer", text).seniority is expected

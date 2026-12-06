@@ -20,7 +20,7 @@ TONES: dict[str, tuple[str, str, str]] = {
 }
 
 STATE_TONE = {
-    "new": "neutral", "interesting": "indigo", "preparing": "warning", "ready": "success",
+    "new": "neutral", "viewed": "info", "interesting": "indigo", "preparing": "warning", "ready": "success",
     "applied": "info", "interview": "indigo", "offer": "success", "rejected": "danger",
     "discarded": "neutral",
 }  # fmt: skip

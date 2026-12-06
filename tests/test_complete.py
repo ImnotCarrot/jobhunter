@@ -8,6 +8,7 @@ from jobhunter.config import AppConfig, Search
 from jobhunter.db.models import Job, Seniority
 from jobhunter.pipeline.collect import Collector
 from jobhunter.pipeline.complete import CompletionError, extract_full_description
+from jobhunter.pipeline.normalize import is_truncated, normalize
 from jobhunter.services.jobs import complete_description
 from jobhunter.sources.base import RawJob
 from jobhunter.ui.views.job_detail import JobDetailView
@@ -44,6 +45,14 @@ def test_extract_cuts_adzuna_page_tail(middle: str) -> None:
     tail = (f"Inscribirse en esta oferta\n{middle}"
             "Recibir ofertas similares por correo electrónico\ntu.nombre@email.com")  # fmt: skip
     out = extract_full_description(f"{INTRO}\n{REST}\n\n{tail}", SNIPPET, "x")
+    assert out.endswith("formación continua.")
+
+
+@pytest.mark.parametrize(("page", "first"), [(PAGE, "Desarrollador Java"),
+                                             (f"{INTRO}\n{REST}", "Somos una")])  # fmt: skip
+def test_extract_keeps_what_precedes_a_middle_fragment(page: str, first: str) -> None:
+    out = extract_full_description(page, f"...{INTRO[60:]}...", "Desarrollador Java")
+    assert out.startswith(first) and "Somos una empresa" in out
     assert out.endswith("formación continua.")
 
 
@@ -131,3 +140,39 @@ def test_detail_completes_from_clipboard(ui_env, monkeypatch) -> None:
     bar.auto()
     v.load(2)  # cambiar de oferta deja de escuchar
     assert not bar.armed
+
+
+@pytest.mark.parametrize(("source", "text", "expected"), [
+    ("adzuna", "Oferta corta y entera.", False),
+    ("adzuna", "x" * 492 + " …", True),
+    ("adzuna", "x" * 500, True),
+    ("adzuna", "Final de la oferta. J-18808-Ljbffr", False),
+    ("adzuna", "", True),
+    ("jooble", "Un fragmento...", True),
+])  # fmt: skip
+def test_is_truncated(source: str, text: str, expected: bool) -> None:
+    assert is_truncated(source, text, {"truncated_description": True}) is expected
+
+
+@pytest.mark.parametrize("key", ["#J-18808-Ljbffr", "J-18808-Ljbffr", "J-188…", "J-18808-Ljbf…"])
+def test_tracking_key_is_not_collected(key: str) -> None:
+    job = normalize(raw(f"{INTRO} {key}"))
+    assert job.description_text == INTRO
+    assert not is_truncated(job.source, job.description_text, job.extra)
+
+
+def test_extract_accepts_offer_ending_in_tracking_key() -> None:
+    page = f"Inicio\n{INTRO}\n\n#J-18808-Ljbffr\nInscribirse en esta oferta"
+    assert extract_full_description(page, f"{INTRO} …", "x") == INTRO
+
+
+def test_reclassify_cleans_stored_keys(sqlite_sessionmaker) -> None:
+    sf = sqlite_sessionmaker
+    collector = Collector(sf, AppConfig(), Search())
+    with sf() as s:
+        job = collector.upsert(s, raw()).job
+        job.description_text = f"{INTRO} J-18808-Ljbffr"
+        s.commit()
+    assert collector.reclassify_all()["cleaned"] == 1
+    with sf() as s:
+        assert s.scalars(select(Job)).one().description_text == INTRO
