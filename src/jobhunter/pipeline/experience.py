@@ -40,6 +40,17 @@ _SOFT = re.compile(
     r"preferably|preferiblemente|ideally|idealmente|bonus|wünschenswert|"
     r"no (?:es )?imprescindible|not (?:required|necessary|mandatory)", re.I
 )
+# «preferiblemente en banca»: seguido de algo, matiza ese algo y no los años.
+_HEDGE_DETAIL = re.compile(
+    r"\b(?:preferably|preferiblemente|preferentemente|ideally|idealmente)\b(?=\s+\w)", re.I
+)
+_CLAUSE = re.compile(r"[,()]|\s[-–—]\s")
+# Palabras que pueden acompañar a un marcador sin que pase a hablar de otra cosa.
+_FILLER = re.compile(
+    r"\b(?:aunque|pero|but|though|is|it'?s|es|ser[ií]a|se|muy|highly|strongly|very|not|no|"
+    r"required|mandatory|necessary|imprescindible|obligatori[oa]|positivamente|you)\b", re.I
+)
+_SOFT_LABEL = re.compile(r"^\W*(?:" + _SOFT.pattern + r")[^:]{0,30}:", re.I)
 # Cifras que no son experiencia: contratos, estudios, edades, plazos…
 _NOT_BEFORE = re.compile(
     r"(?:contrato|contract|duraci[oó]n|duration|grado|carrera|ciclo|formativo|superior|"
@@ -108,6 +119,30 @@ def _sentence(line: str, start: int, end: int) -> tuple[str, str]:
     return before, rest[:skip] + _SENTENCE_END.split(rest[skip:])[0]
 
 
+def _only_marker(clause: str) -> bool:
+    """¿El trozo es solo «deseable», «preferred but not required»…?"""
+    rest, found = re.subn(r"(?:" + _SOFT.pattern + r")\w*", " ", clause, flags=re.I)
+    return bool(found) and not re.search(r"\w", _FILLER.sub(" ", rest))
+
+
+def _is_optional(before: str, after: str) -> bool:
+    """¿El «valorable»/«preferred» de la frase se refiere a los años pedidos?
+
+    Cuenta si va en el mismo inciso que la cifra, o solo en uno aparte («, deseable»). En
+    «3 años como ingeniero, preferiblemente en medios» matiza el sector: los años se exigen.
+    """
+    if _SOFT_LABEL.search(before):  # «Valorable: …»
+        return True
+    *earlier, own_before = _CLAUSE.split(before[-60:])
+    own_after, *later = _CLAUSE.split(after)
+    return bool(
+        _SOFT.search(own_before)
+        or _SOFT.search(_HEDGE_DETAIL.sub(" ", own_after))
+        or (earlier and _only_marker(earlier[-1]))
+        or any(_only_marker(c) for c in later)
+    )
+
+
 def year_mentions(line: str, section: str = sections.ABOUT) -> list[Mention]:
     """Cantidades de experiencia pedidas en una línea."""
     if section == sections.BENEFITS:
@@ -132,7 +167,7 @@ def year_mentions(line: str, section: str = sections.ABOUT) -> list[Mention]:
             or len(rest) < 12  # la línea es poco más que la cifra
         ):
             continue
-        optional = section == sections.NICE or bool(_SOFT.search(f"{before[-60:]} {after}"))
+        optional = section == sections.NICE or _is_optional(before, after)
         suffix = _SUFFIX.match(line[m.end():])
         end = m.end() + (suffix.end() if suffix else 0)
         snippet = re.sub(r"\s+", " ", line[max(0, m.start() - 25): end + 30]).strip()

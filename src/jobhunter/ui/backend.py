@@ -78,13 +78,17 @@ class Backend:
         return len(pending), len(active)
 
     def sources(self) -> list[str]:
-        return tracking.available_sources(self.sf)
+        """Fuentes del filtro de la bandeja: activadas, verificadas y con claves."""
+        return jobs.filter_sources(self.app_cfg)
 
     def job_detail(self, job_id: int) -> tracking.JobDetail:
         return tracking.job_detail(self.sf, job_id)
 
     def set_state(self, job_id: int, state: str) -> str:
         return tracking.set_state(self.sf, job_id, state)
+
+    def mark_viewed(self, job_id: int) -> bool:
+        return tracking.mark_viewed(self.sf, job_id)
 
     def mark_preparing(self, job_id: int) -> str:
         return tracking.mark_preparing(self.sf, job_id)

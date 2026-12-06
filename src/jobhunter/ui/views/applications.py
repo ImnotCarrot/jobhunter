@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from jobhunter.services.tracking import ApplicationRow
 from jobhunter.ui.common import (
-    STATE_CHOICES,
+    BOARD_CHOICES,
     STATE_NAME,
     AppContext,
     error_box,
@@ -158,7 +158,7 @@ class ApplicationsView(QWidget):
         row = QHBoxLayout(board)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(10)
-        for value, label in STATE_CHOICES:
+        for value, label in BOARD_CHOICES:
             card = Card(label, padding=8)
             card.setMinimumWidth(COLUMN_WIDTH)
             count = Badge("0")
@@ -188,7 +188,7 @@ class ApplicationsView(QWidget):
         menu = QMenu(self)
         menu.addAction("Abrir ficha", lambda: self.jobActivated.emit(job_id))
         moves = menu.addMenu("Mover a…")
-        for value, label in STATE_CHOICES:
+        for value, label in BOARD_CHOICES:
             moves.addAction(label, lambda v=value: self._move(job_id, v))
         return menu
 

@@ -287,6 +287,37 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 - Limitaciones: los apartados se reconocen por encabezados conocidos (ES/EN); sin ellos el texto queda en «Sobre el puesto». Descripciones recortadas (Adzuna) pueden quedar «Sin especificar» aunque la oferta completa pida años.
 - **Pendiente de ti**: `jobs reclassify` y `jobs rank` sobre tu BD si no se han ejecutado; revisar la app a la vista.
 
+## Autocompletar solo lo recortado y claves de seguimiento (2026-12-05)
+- Adzuna: solo se completa si la descripción llega a 500 caracteres o acaba en «…» (hay recortes que, al limpiar espacios, quedan en 490-499). Si se ve la clave `J-18808-Ljbffr` (entera o cortada) la oferta ya está entera. Jooble sigue siempre como recorte.
+- La clave no se recoge ni al recolectar ni al completar; en la captura marca el final de la oferta, aunque apenas añada texto al recorte.
+- **Pendiente de ti**: `jobs reclassify` (quita la clave de lo ya guardado) y después `jobs analyze` y `jobs rank`.
+
 ## Autocompletar con un clic (2026-12-04)
 - Al abrir la ficha de una oferta recortada se completa sola (`ui/autocapture.py`); se quitaron «Autocompletar» y «Abrir y completar». Tests con escritorio simulado.
 - **Pendiente de ti**: probarlo con tu navegador (Brave) y una oferta real; los tiempos, el reconocimiento del título de la pestaña, la cubierta de pantalla y la vuelta del foco no se han comprobado fuera de los tests.
+
+## «Preferiblemente» ya no anula los años exigidos (2026-12-05)
+- «3-4 años de experiencia como Ingeniero/a de Datos, preferiblemente en…» quedaba «Sin especificar»: cualquier marcador de opcionalidad en la frase anulaba los años. Ahora solo cuenta si califica a la cifra (mismo inciso, inciso propio como «, deseable» o etiqueta «Valorable:»).
+- Sobre la BD real (solo lectura) cambian 242 ofertas activas, 2 de ellas relevantes.
+- **Pendiente de ti**: `jobs reclassify` y `jobs rank`.
+
+## Jooble sin autocompletar (2026-12-05)
+- La app ya no abre ni teclea en fichas de Jooble (robots.txt las prohíbe): escucha el portapapeles mientras copias tú. Tampoco las descarga `jobs add --url`.
+- Arreglo: al copiar a mano, un recorte de mitad de texto ya no borra el comienzo de la oferta.
+- **Pendiente de ti**: probarlo con una oferta real de Jooble.
+
+## EURES, Workday, Tecnoempleo y poda de fuentes (2026-12-05)
+- **EURES** (`eures`, activada): ofertas de los servicios públicos de empleo vía la búsqueda del portal europeo. Primera pasada: 150 traídas, 130 nuevas, 22 relevantes (1 junior: «QA Tester Junior»); segunda: 0 nuevas. Ubicación por provincia (Murcia cuenta como `onsite_cities`). Mucho puesto de soporte/docencia: el filtro de rol lo descarta.
+- **Workday** (`workday`, activada): Santander, BBVA, Iberdrola y Amadeus en `companies.yaml`. Lenta a propósito (5 s entre peticiones compartidos por todos los `*.myworkdayjobs.com`, 2 ejecuciones al día) porque corta con 429. Primera pasada: 154 traídas, 152 nuevas, 7 relevantes; BBVA e Iberdrola dieron 429 (la pausa aún era por host). Arreglado y probado después Iberdrola (44 ofertas, 3 en España); **BBVA sigue en 429** (probablemente un bloqueo temporal por las pruebas): lo reintentará la próxima recolección.
+- **Barrido de ATS** (~70 consultoras/empresas): añadidas ERNI Spain, Raona, idealista, Lingokids (Teamtailor) y Adyen (Greenhouse); Teamtailor pasa a 292 ofertas (92 nuevas, 13 relevantes). Las grandes consultoras (Accenture, NTT DATA, Indra, Sopra Steria, Inetum…) no usan ningún ATS soportado. Workable quedó sin probar por 429 (detalle en `companies.yaml`).
+- **Tecnoempleo** (`tecnoempleo`): implementada con un RSS genérico, **sin verificar y sin activar** (no pude leer el feed desde la sesión).
+- **InfoJobs descartada** (no da claves a apps nuevas). **Arbeitnow desactivada**.
+- `sources prune [--days N] [--apply]`: con 30 días aún no juzga nada (las empresas se verificaron hace 5); con `--days 5` propone 16 (Cabify, GitLab, N26, Alan, Preply…). No se ha retirado ninguna.
+- Bandeja: el filtro «Fuente» solo ofrece las fuentes activadas que funcionan; las nuevas aparecen al activarlas.
+- 12 tests nuevos (fixtures reales recortadas de EURES y Workday; RSS sintético de Tecnoempleo).
+- **Pendiente de ti**: abrir una oferta de EURES desde la ficha y confirmar que el enlace lleva a la oferta; `jobs analyze` y `jobs rank` para puntuar las nuevas; decidir qué empresas retirar con `sources prune`.
+
+## Alertas por correo, primera prueba real (2026-12-05)
+- Contraseña de aplicación en `.env`; conexión IMAP correcta. Al principio 0 ofertas: los correos reales usan enlaces de seguimiento. Ahora se reconocen Indeed, Tecnoempleo y Glassdoor sin abrir ningún enlace (ver DECISIONS). Resultado: 26 ofertas (13 Tecnoempleo, 8 Indeed, 5 Glassdoor), 6 relevantes; una segunda importación no crea nada.
+- Las de Indeed y Glassdoor son casi todas de Irlanda e Italia: tus cuentas de esas webs están configuradas para otro país.
+- **Pendiente de ti**: poner Indeed y Glassdoor en España y crear alertas nuevas; crear alertas reales de InfoJobs y LinkedIn (las de InfoJobs recibidas eran promocionales) y avisarme cuando lleguen para comprobar su formato.

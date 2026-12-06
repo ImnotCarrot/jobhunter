@@ -30,8 +30,10 @@ from jobhunter.pipeline.dedup import (
 from jobhunter.pipeline.junior_filter import classify
 from jobhunter.pipeline.normalize import (
     NormalizedJob,
+    clean_text,
     content_hash,
     from_stored,
+    has_tracking_key,
     normalize,
 )
 from jobhunter.pipeline.relevance import assess
@@ -142,6 +144,10 @@ class Collector:
             j = s.scalars(base.where(Job.canonical_url == cu).limit(1)).first()
             if j:
                 return root(j), f"misma URL que #{root(j)} ({j.source})"
+        # Fuentes sin nombre de empresa (EURES: oficinas públicas): empresa/título/ubicación
+        # no identifican la oferta; dos con el mismo título genérico son ofertas distintas.
+        if n.extra.get("dedup") == "url_only":
+            return None
         j = s.scalars(base.where(Job.dedup_key == dk).limit(1)).first()
         if j:
             return root(j), f"misma empresa/título/ubicación que #{root(j)} ({j.source})"
@@ -230,6 +236,12 @@ class Collector:
         changes: Counter[str] = Counter()
         with self.sf() as s:
             for job in s.scalars(select(Job)):
+                if has_tracking_key(job.description_text):
+                    job.description_text = clean_text(job.description_text) or None
+                    job.source_meta = {**(job.source_meta or {}), "whole_description": True}
+                    text = job.description_text or ""
+                    job.content_hash = content_hash(job.title, job.company, job.location, text)
+                    changes["cleaned"] += 1
                 before = (job.seniority, job.is_relevant)
                 self._classify(job, from_stored(job))
                 changes["total"] += 1

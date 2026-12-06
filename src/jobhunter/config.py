@@ -139,7 +139,7 @@ class CollectionConfig(_Strict):
     user_agent: str = DEFAULT_USER_AGENT
     # Intervalo mínimo entre ejecuciones por fuente (p. ej. Remotive pide máx. 4/día).
     min_interval_minutes: dict[str, int] = Field(default_factory=lambda: {
-        "remotive": 360, "jooble": 360
+        "remotive": 360, "jooble": 360, "tecnoempleo": 360, "workday": 720
     })
     # Páginas máximas por fuente paginada.
     max_pages: dict[str, int] = Field(default_factory=lambda: {
@@ -293,7 +293,7 @@ class MailAlertsConfig(_Strict):
     folder: str = "JobAlerts"          # carpeta o etiqueta (Gmail: la etiqueta es una carpeta)
     # Solo se leen mensajes cuyo remitente contenga alguno de estos textos (vacío = todos).
     senders: list[str] = Field(default_factory=lambda: [
-        "linkedin.com", "infojobs.net", "indeed.com", "tecnoempleo.com"
+        "linkedin.com", "infojobs.net", "indeed.com", "tecnoempleo.com", "glassdoor.com"
     ])
     lookback_days: int = Field(14, ge=1, le=90)
     max_messages: int = Field(100, ge=1, le=500)

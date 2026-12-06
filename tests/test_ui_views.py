@@ -70,6 +70,17 @@ def fake_docs(env, monkeypatch) -> list[str]:
 # --------------------------------------------------------------------------- Bandeja
 
 
+def test_inbox_source_filter_lists_only_enabled_working_sources(ui_env) -> None:
+    cfg = ui_env.backend.app_cfg
+    # remotive desactivada (aunque tuviera ofertas), tecnoempleo sin verificar, eures nueva.
+    cfg.collection.enabled_sources = ["manual", "lever", "tecnoempleo", "eures"]
+    v = InboxView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.reload()
+    names = [v.f_source.itemData(i) for i in range(1, v.f_source.count())]
+    assert names == ["eures", "lever", "manual"]
+
+
 def test_inbox_order_filters_and_counter(ui_env) -> None:
     v = InboxView(ui_env.ctx)
     ui_env.qtbot.addWidget(v)

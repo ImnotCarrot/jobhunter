@@ -1,0 +1,61 @@
+{
+ "list": {
+  "total": 3,
+  "jobPostings": [
+   {
+    "title": "Backend Developer",
+    "externalPath": "/job/Valencia-FWK/Backend-Developer_R38609",
+    "locationsText": "Valencia (FWK)",
+    "postedOn": "Posted 3 Days Ago",
+    "bulletFields": [
+     "R38609"
+    ]
+   },
+   {
+    "title": "Senior Software Development Engineer (Mobile/Web Development)",
+    "externalPath": "/job/Taguig-Metro-Manila/Senior-Software-Development-Engineer--Mobile-Web-Development-_R38616",
+    "locationsText": "Taguig, Metro Manila",
+    "postedOn": "Posted 30+ Days Ago",
+    "bulletFields": [
+     "R38616"
+    ]
+   },
+   {
+    "title": "Software Development Engineer",
+    "externalPath": "/job/Taguig-Metro-Manila/Software-Development-Engineer_R28946",
+    "locationsText": "Taguig, Metro Manila",
+    "postedOn": "Posted 30+ Days Ago",
+    "bulletFields": [
+     "R28946"
+    ]
+   }
+  ]
+ },
+ "detail": {
+  "jobPostingInfo": {
+   "id": "69a14a96bb0e10014f1a07276b350000",
+   "title": "Backend Developer",
+   "jobDescription": "<div><div><div><div><div><div><div><p style=\"text-align:left\"><b><span class=\"emphasis-3\">Job Title</span></b></p></div></div></div></div></div></div></div>Backend Developer<h2><b>Summary</b></h2><p>We are looking for a <b>Software Development Backend Engineer</b> to join Amadeus and contribute to the design, development, testing and maintenance of software solutions.</p><p>In this role, you will work with <b>Java and microservices technologies</b>, translating requirements into reliable technical solutions while following Amadeus development and quality standards. You will collaborate with Product Management, Product Definition and other stakeholders throughout the software development lifecycle.</p><h2><br /></h2><h2><b>In this role, you will</b></h2><ul><li>Analyse specifications and translate them into clear user and technical requirements for new and existing software solutions.</li><li>Design technical solutions and conduct feasibility studies.</li><li>Propose appropriate technical solutions for validation with Product Management and/or users.</li></ul><ul><li>Develop high-quality software in line with Amadeus standards and development practices.</li><li>Analyse specifications and translate them into technical implementations for new and existing software solutions.</li><li>Design technical solutions and conduct feasibility studies.</li><li>Propose appropriate technical solutions for validation with Product Management and/or users.</li><li>Model, design and implement da",
+   "location": "Valencia (FWK)",
+   "postedOn": "Posted 3 Days Ago",
+   "startDate": "2026-12-02",
+   "timeType": "Full time",
+   "jobReqId": "R38609",
+   "jobPostingId": "Backend-Developer_R38609",
+   "country": {
+    "descriptor": "Spain",
+    "id": "bd34c524a6a04ae6915f5d96fa086199"
+   },
+   "jobRequisitionLocation": {
+    "descriptor": "Valencia (FWK)",
+    "country": {
+     "descriptor": "Spain",
+     "id": "bd34c524a6a04ae6915f5d96fa086199",
+     "alpha2Code": "ES"
+    }
+   },
+   "remoteType": "Hybrid",
+   "externalUrl": "https://amadeus.wd502.myworkdayjobs.com/jobs/job/Valencia-FWK/Backend-Developer_R38609"
+  }
+ }
+}

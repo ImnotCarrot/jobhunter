@@ -834,7 +834,7 @@ def jobs_reclassify() -> None:
         ch = Collector(sf, app_cfg, load_search()).reclassify_all()
     console.print(
         f"[green]✓[/] {ch['total']} ofertas: {ch['seniority']} cambian de seniority, "
-        f"{ch['relevance']} de relevancia."
+        f"{ch['relevance']} de relevancia, {ch['cleaned']} descripciones sin clave de seguimiento."
     )
 
 
@@ -1032,7 +1032,7 @@ def sources_list() -> None:
     """Fuentes disponibles, si están activas en app.yaml y su última ejecución."""
     from jobhunter.services.jobs import source_summary
     from jobhunter.sources.companies import load_companies
-    from jobhunter.sources.registry import ATS_SOURCES, KNOWN_SOURCES
+    from jobhunter.sources.registry import ATS_SOURCES, EXTRA_ATS_SOURCES, KNOWN_SOURCES
 
     app_cfg = _load_app_or_exit()
     enabled = set(app_cfg.collection.enabled_sources)
@@ -1044,7 +1044,7 @@ def sources_list() -> None:
         mark = "[green]●[/]" if name in enabled else "[dim]○[/]"
         info = summary.get(name, {})
         extra = ""
-        if name in ATS_SOURCES:
+        if name in ATS_SOURCES or name in EXTRA_ATS_SOURCES:
             extra = f" · {sum(c.ats == name for c in companies)} empresa(s)"
         last = info.get("last_run")
         last_txt = f" · última: {_local(last.started_at)} ({last.status})" if last else ""
@@ -1070,13 +1070,14 @@ def sources_discover(
 
     from jobhunter.sources.discover import discover, slug_variants
     from jobhunter.sources.http import build_http_client
-    from jobhunter.sources.registry import ATS_SOURCES
+    from jobhunter.sources.registry import ATS_SOURCES, EXTRA_ATS_SOURCES
 
     atss = _split(ats) or None
-    bad = [a for a in atss or [] if a not in ATS_SOURCES]
+    options = [*ATS_SOURCES, *EXTRA_ATS_SOURCES]
+    bad = [a for a in atss or [] if a not in options]
     if bad:
         console.print(
-            f"[red]✗[/] ATS desconocido: {', '.join(bad)}. Opciones: {', '.join(ATS_SOURCES)}"
+            f"[red]✗[/] ATS desconocido: {', '.join(bad)}. Opciones: {', '.join(options)}"
         )
         raise typer.Exit(2)
     app_cfg = _load_app_or_exit()
@@ -1144,6 +1145,47 @@ def sources_add(
         console.print(f"[red]✗[/] {escape(str(exc))}")
         raise typer.Exit(1) from None
     console.print("[green]✓[/] Añadida. Se usará en el próximo `jobs fetch`.")
+
+
+@sources_app.command("prune")
+def sources_prune(
+    days: int = typer.Option(30, "--days", min=1, help="Ventana en días."),
+    apply: bool = typer.Option(False, "--apply", help="Retirar las propuestas (pide confirmar)."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="No pedir confirmación."),
+) -> None:
+    """Empresas de companies.yaml que no han dado ofertas de tu nivel en N días."""
+    from rich.markup import escape
+    from rich.table import Table
+
+    from jobhunter.services.companies import company_yields, retire_companies
+    from jobhunter.sources.companies import load_companies
+
+    sf = _db_or_exit()
+    yields = company_yields(sf, load_companies(), days=days)
+    t = Table(title=f"Aportación por empresa (últimos {days} días)")
+    for col in ("Empresa", "ATS", "Vistas", "Relevantes", "Tu nivel", "Propuesta"):
+        t.add_column(col)
+    for y in yields:
+        if y.prune:
+            verdict = "[red]retirar[/]"
+        else:
+            verdict = "[dim]reciente[/]" if y.too_new and y.junior == 0 else "mantener"
+        t.add_row(escape(y.company.name), y.company.ats, str(y.seen), str(y.relevant),
+                  str(y.junior), verdict)  # fmt: skip
+    console.print(t)
+    victims = [y.company for y in yields if y.prune]
+    console.print(
+        f"{len(victims)} empresa(s) sin ofertas junior/sin especificar/mid relevantes. "
+        "«Reciente» = verificada hace menos de la ventana: aún no se juzga."
+    )
+    if not victims or not apply:
+        if victims:
+            console.print("Para retirarlas (se comentan en companies.yaml, no se borran): --apply")
+        return
+    if not yes and not typer.confirm(f"¿Retirar {len(victims)} empresa(s) de companies.yaml?"):
+        raise typer.Exit(0)
+    n = retire_companies(victims)
+    console.print(f"[green]✓[/] {n} retirada(s). Para recuperar una, quita el «# [retirada …]».")
 
 
 @config_app.command("get")

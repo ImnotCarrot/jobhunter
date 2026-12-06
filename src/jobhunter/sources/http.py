@@ -182,14 +182,24 @@ class HttpClient:
         self.close()
 
     # ------------------------------------------------------------------ ritmo
+    def _delay_for(self, host: str) -> tuple[str, float]:
+        """(clave de ritmo, pausa). Una clave que empieza por «.» agrupa todos los hosts con
+        ese sufijo bajo un mismo reloj (Workday limita por plataforma, no por empresa)."""
+        if host in self.domain_delays:
+            return host, self.domain_delays[host]
+        for key, delay in self.domain_delays.items():
+            if key.startswith(".") and host.endswith(key):
+                return key, delay
+        return host, self.domain_delay_s
+
     def _throttle(self, host: str) -> None:
-        delay = self.domain_delays.get(host, self.domain_delay_s)
-        last = self._last_hit.get(host)
+        key, delay = self._delay_for(host)
+        last = self._last_hit.get(key)
         if last is not None and delay > 0:
             wait = delay - (self._clock() - last)
             if wait > 0:
                 self._sleep(wait)
-        self._last_hit[host] = self._clock()
+        self._last_hit[key] = self._clock()
 
     def _retry_wait(self, attempt: int, resp: httpx.Response | None) -> float:
         if resp is not None:
@@ -309,6 +319,9 @@ def build_http_client(collection_cfg: Any, session_factory: Any | None = None) -
             "www.arbeitnow.com": max(2.0, collection_cfg.domain_delay_s),
             # Workable corta con 429 tras unas decenas de peticiones seguidas (2026-12-03).
             "apply.workable.com": max(5.0, collection_cfg.domain_delay_s),
+            # Workday limita con 429 enseguida (a 3 s ya corta, 2026-12-05): todas sus webs.
+            ".myworkdayjobs.com": max(5.0, collection_cfg.domain_delay_s),
+            "europa.eu": max(2.0, collection_cfg.domain_delay_s),
         },
         cache=DbCache(session_factory) if session_factory else None,
     )

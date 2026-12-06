@@ -209,6 +209,9 @@ class MainWindow(QMainWindow):
         self.nav.setCurrentRow(self._origin)
 
     def show_job(self, job_id: int) -> None:
+        if self.ctx.backend.mark_viewed(job_id):  # nueva → vista
+            self.inbox.refresh()
+            self.update_counts()
         self.detail.load(job_id)
         self._open_detail()
         self.detail.desc.setFocus()
