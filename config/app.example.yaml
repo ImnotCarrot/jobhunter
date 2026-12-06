@@ -18,13 +18,14 @@ llm:
 
 collection:
   # Fuentes verificadas (ver docs/JOB_SOURCES.md). adzuna necesita ADZUNA_APP_ID/ADZUNA_APP_KEY en .env;
-  # jooble necesita JOOBLE_API_KEY. capgemini (España) no necesita clave.
-  enabled_sources: [manual, greenhouse, lever, ashby, recruitee, workable, personio, smartrecruiters, teamtailor, remotive, arbeitnow, remoteok,
-                    getonbrd, jobicy, workingnomads, weworkremotely, capgemini]
+  # jooble necesita JOOBLE_API_KEY. capgemini (España), eures y workday (empresas en companies.yaml) no necesitan clave.
+  # Poco útiles para junior en España: remotive, arbeitnow, remoteok, getonbrd, workingnomads, weworkremotely.
+  enabled_sources: [manual, greenhouse, lever, ashby, recruitee, workable, personio, smartrecruiters, teamtailor, workday,
+                    jobicy, capgemini, eures]
   schedule_hours: 6                  # scripts/schedule.ps1 ejecuta `jobs fetch` cada N horas
   deactivate_after_missing_runs: 3   # ATS/listados completos: inactivar tras N ejecuciones sin verla
   stale_after_days: 30               # fuentes paginadas: inactivar si no se ve en N días
-  min_interval_minutes: { remotive: 360, jooble: 360 }   # Remotive: máx. 4/día · Jooble: 100/día
+  min_interval_minutes: { remotive: 360, jooble: 360, tecnoempleo: 360, workday: 720 }   # Remotive: máx. 4/día · Jooble: 100/día · Workday limita con 429
   max_pages: { arbeitnow: 2, adzuna: 2, jooble: 2 }
   domain_delay_s: 1.0                # pausa mínima entre peticiones al mismo dominio
   http_timeout_s: 30
@@ -81,7 +82,7 @@ mail_alerts:
   host: "imap.gmail.com"
   port: 993
   folder: "JobAlerts"             # carpeta o etiqueta donde llegan las alertas
-  senders: [linkedin.com, infojobs.net, indeed.com, tecnoempleo.com]   # solo remitentes que contengan estos textos
+  senders: [linkedin.com, infojobs.net, indeed.com, tecnoempleo.com, glassdoor.com]   # solo remitentes que contengan estos textos
   lookback_days: 14
   max_messages: 100
   # extra_link_patterns: ['empleo\.example\.com/oferta/\d+']   # regex de enlaces de otras webs

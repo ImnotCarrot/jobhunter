@@ -13,7 +13,7 @@ import unicodedata
 
 from rapidfuzz import fuzz
 
-from jobhunter.pipeline.normalize import clean_text
+from jobhunter.pipeline.normalize import TRACKING_KEY_RE, clean_text
 
 MIN_SNIPPET = 60  # con menos letras no se puede identificar la oferta por el recorte
 MIN_SCORE = 85.0
@@ -52,8 +52,23 @@ def _fold(text: str) -> tuple[str, list[int]]:
     return "".join(chars), positions
 
 
-def _locate(text: str, snippet: str, title: str) -> int | None:
-    """Posición donde empieza la oferta dentro de `text`, o None si no parece la misma."""
+def _title_line(text: str, end: int, title: str) -> int:
+    """Comienzo de la última línea con el puesto antes de `end`; sin ella, el principio."""
+    wanted, _ = _fold(title)
+    found = offset = 0
+    for line in text[:end].split("\n"):
+        if wanted and wanted in _fold(line)[0]:
+            found = offset
+        offset += len(line) + 1
+    return found
+
+
+def _locate(text: str, snippet: str, title: str) -> tuple[int, int] | None:
+    """(comienzo de la oferta, comienzo del recorte) en `text`, o None si no parece la misma.
+
+    Un recorte que empieza en puntos suspensivos (Jooble) sale de mitad de la oferta: esta
+    empieza antes, en la línea del puesto.
+    """
     folded, positions = _fold(text)
     needle, _ = _fold(snippet)
     if len(needle) >= MIN_SNIPPET:
@@ -70,7 +85,10 @@ def _locate(text: str, snippet: str, title: str) -> int | None:
             return None
     pos = positions[start]
     line = text.rfind("\n", 0, pos) + 1
-    return line if not any(c.isalnum() for c in text[line:pos]) else pos
+    match = line if not any(c.isalnum() for c in text[line:pos]) else pos
+    if snippet.startswith(("…", "...")):
+        return _title_line(text, match, title), match
+    return match, match
 
 
 def _cut_footer(text: str, keep: int) -> str:
@@ -85,18 +103,28 @@ def _cut_footer(text: str, keep: int) -> str:
 
 def extract_full_description(pasted: str, snippet: str, title: str, *, force: bool = False) -> str:
     """Descripción completa a partir del texto copiado. Lanza `CompletionError` si no sirve."""
-    text = clean_text(pasted or "")
     snippet = (snippet or "").strip()
-    start = _locate(text, snippet, title)
-    if start is None:
+    # La clave de seguimiento marca el final de la oferta: si va detrás del recorte, está entera
+    # aunque apenas añada texto.
+    if key := TRACKING_KEY_RE.search(pasted or ""):
+        head = clean_text(pasted[: key.start()])
+        found = _locate(head, snippet, title)
+        if found is not None:
+            result = head[found[0] :][:MAX_CHARS].strip()
+            if len(result) >= (len(snippet) - MIN_GAIN if snippet else MIN_WITHOUT_SNIPPET):
+                return result
+    text = clean_text(pasted or "")
+    found = _locate(text, snippet, title)
+    if found is None:
         if not force:
             raise CompletionError(
                 "El texto copiado no contiene el comienzo de esta oferta. Comprueba que has "
                 "copiado la página correcta.",
                 mismatch=True,
             )
-        start = 0
-    result = _cut_footer(text[start:], max(len(snippet), MIN_WITHOUT_SNIPPET))
+        found = (0, 0)
+    start, match = found
+    result = _cut_footer(text[start:], match - start + max(len(snippet), MIN_WITHOUT_SNIPPET))
     result = result[:MAX_CHARS].strip()
     needed = len(snippet) + MIN_GAIN if snippet else MIN_WITHOUT_SNIPPET
     if len(result) < needed:

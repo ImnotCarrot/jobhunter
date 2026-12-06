@@ -98,6 +98,10 @@ class InboxModel(QAbstractTableModel):
         if col == COL_SENIORITY:
             text = SENIORITY_NAME.get(r.seniority, "—")
             return text, theme.SENIORITY_TONE.get(r.seniority, "neutral")
+        if r.feedback and r.state in ("new", "viewed"):  # like/dislike pesa más que «Vista»
+            return ("Like" if r.feedback == "like" else "Dislike"), (
+                "success" if r.feedback == "like" else "danger"
+            )
         return STATE_NAME.get(r.state, r.state), theme.STATE_TONE.get(r.state, "neutral")
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:

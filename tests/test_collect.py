@@ -198,6 +198,17 @@ def test_same_offer_in_two_sources_is_marked_duplicate(collector, sqlite_session
         assert dup.duplicate_of_id == orig.id
 
 
+def test_url_only_dedup_keeps_same_title_offers_apart(collector, sqlite_sessionmaker, http):
+    # EURES: oficinas públicas sin empresa; mismo título genérico = ofertas distintas.
+    a, b = (raw(i, source="eures", scope="programador", company="Oferta pública",
+                title="ANALISTAS-PROGRAMADORES", description_html=DESC,
+                extra={"dedup": "url_only"}) for i in (1, 2))  # fmt: skip
+    collector.run([FakeSource("eures", [[ScopeResult("programador", [a, b])]], False)], http)
+    with sqlite_sessionmaker() as s:
+        jobs = s.scalars(select(Job).where(Job.source == "eures")).all()
+        assert len(jobs) == 2 and all(j.duplicate_of_id is None for j in jobs)
+
+
 def test_fuzzy_duplicate_with_different_title_wording(collector, sqlite_sessionmaker, http):
     first = raw(1, title="Junior Backend Engineer")
     gh = FakeSource("greenhouse", [[ScopeResult("acme", [first])]])

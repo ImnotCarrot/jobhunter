@@ -29,6 +29,8 @@ from jobhunter.ui.worker import TaskRunner
 
 STATE_CHOICES: list[tuple[str, str]] = [(s.value, STATE_LABELS[s]) for s in STATES]
 STATE_NAME = dict(STATE_CHOICES)
+# «Vista» es solo una marca de la Bandeja: no es una columna ni un destino de candidatura.
+BOARD_CHOICES = [(v, label) for v, label in STATE_CHOICES if v != "viewed"]
 SENIORITY_NAME = {k.value: v for k, v in LABELS.items()}
 REMOTE_NAME = {"remote": "Remoto", "hybrid": "Híbrido", "onsite": "Presencial",
                "unknown": "Sin dato"}  # fmt: skip

@@ -12,7 +12,7 @@ from jobhunter.config import ConfigError, get_paths
 
 AtsName = Literal[
     "greenhouse", "lever", "ashby", "recruitee", "workable", "personio", "smartrecruiters",
-    "teamtailor",
+    "teamtailor", "workday",
 ]
 ATS_NAMES: tuple[str, ...] = AtsName.__args__  # type: ignore[attr-defined]
 
@@ -22,7 +22,8 @@ class Company(BaseModel):
 
     name: str = Field(min_length=1)
     ats: AtsName
-    slug: str = Field(min_length=1, pattern=r"^[A-Za-z0-9._-]+$")
+    # Workday: «tenant.wdN/site» (de ahí la barra).
+    slug: str = Field(min_length=1, pattern=r"^[A-Za-z0-9._-]+(/[A-Za-z0-9_-]+)?$")
     verified: str | None = None
 
 

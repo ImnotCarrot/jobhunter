@@ -46,6 +46,7 @@ class UserFeedback(enum.StrEnum):
 
 class ApplicationState(enum.StrEnum):
     NEW = "new"
+    VIEWED = "viewed"
     INTERESTING = "interesting"
     PREPARING = "preparing"
     READY = "ready"

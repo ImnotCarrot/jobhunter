@@ -138,3 +138,15 @@ def test_list_applications_state_filter(sf) -> None:
     rows = t.list_applications(sf, stale_days=10, states=["interview"])
     assert ids(rows) == [1]
     assert t.STATE_LABELS[ApplicationState.INTERVIEW] == "Entrevista"
+
+
+def test_mark_viewed_only_from_new(sf) -> None:
+    assert t.mark_viewed(sf, 1) is True
+    assert t.job_detail(sf, 1).state == "viewed"
+    assert t.mark_viewed(sf, 1) is False  # ya vista
+    t.set_state(sf, 2, "interesting")
+    assert t.mark_viewed(sf, 2) is False  # no pisa un estado elegido
+    assert t.job_detail(sf, 2).state == "interesting"
+    assert 1 not in ids(t.list_applications(sf, stale_days=10))
+    assert 1 not in ids(t.inbox(sf, t.InboxFilters(states=["new"])))
+    assert 1 in ids(t.inbox(sf, t.InboxFilters(states=["viewed"])))
