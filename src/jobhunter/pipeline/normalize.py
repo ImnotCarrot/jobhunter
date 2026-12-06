@@ -67,7 +67,21 @@ def html_to_text(raw: str | None) -> str:
     return clean_text("".join(p.parts))
 
 
+# Clave de seguimiento que Jobleads pone al final de la oferta («#J-18808-Ljbffr»). En el recorte
+# de Adzuna llega a veces sin «#» o cortada («J-188…»).
+TRACKING_KEY_RE = re.compile(r"[ \t]*(?<![\w-])#?J-(?:\d+-Ljbffr\b|1[\dLjbf-]*(?:…|\.\.\.))", re.I)
+
+
+def has_tracking_key(text: str | None) -> bool:
+    return bool(text and TRACKING_KEY_RE.search(text))
+
+
+def strip_tracking_keys(text: str) -> str:
+    return TRACKING_KEY_RE.sub("", text)
+
+
 def clean_text(text: str) -> str:
+    text = strip_tracking_keys(text)
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ")
     text = re.sub(r"[ \t\f\v​]+", " ", text)
     lines = [ln.strip() for ln in text.split("\n")]
@@ -79,6 +93,31 @@ def clean_text(text: str) -> str:
             continue
         out.append(ln)
     return "\n".join(out).strip()
+
+
+# --------------------------------------------------------------------------- recortes
+
+ADZUNA_SNIPPET_CHARS = 500
+
+
+def is_truncated(source: str, text: str | None, meta: dict[str, Any] | None) -> bool:
+    """¿Falta parte de la descripción?
+
+    Adzuna marca todo, pero solo recorta a 500 caracteres: lo más corto que no acaba en puntos
+    suspensivos está entero (al limpiar espacios, un recorte puede quedar por debajo de 500).
+    Si se ve la clave de seguimiento, aunque sea cortada, ya se había llegado al final.
+    """
+    text = (text or "").rstrip()
+    meta = meta or {}
+    if not text:
+        return True
+    if not meta.get("truncated_description"):
+        return False
+    if meta.get("whole_description") or has_tracking_key(text):
+        return False
+    if source == "adzuna":
+        return len(text) >= ADZUNA_SNIPPET_CHARS or text.endswith(("…", "..."))
+    return True
 
 
 # --------------------------------------------------------------------------- ubicación / modalidad
@@ -238,6 +277,9 @@ def normalize(raw: RawJob) -> NormalizedJob:
     text = html_to_text(raw.description_html) if raw.description_html else clean_text(
         raw.description_text or "")  # fmt: skip
     remote = detect_remote_type(raw.remote_hint, title, location, text)
+    extra = dict(raw.extra)
+    if has_tracking_key(raw.description_html or raw.description_text):
+        extra["whole_description"] = True
     digest = content_hash(title, company, location, text)
     return NormalizedJob(
         source=raw.source,
@@ -254,5 +296,5 @@ def normalize(raw: RawJob) -> NormalizedJob:
         posted_at=parse_date(raw.posted_at),
         content_hash=digest,
         country_code=(raw.country_code or "").upper() or None,
-        extra=dict(raw.extra),
+        extra=extra,
     )

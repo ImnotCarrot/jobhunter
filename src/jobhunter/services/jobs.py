@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -268,6 +268,17 @@ def _env_values() -> dict[str, str | None]:
 def runs_overview(sf: sessionmaker[Session], limit: int = 50) -> list[RunRow]:
     with sf() as s:
         return [RunRow.from_run(r) for r in list_runs(s, limit)]
+
+
+def filter_sources(app_cfg: AppConfig, env: Mapping[str, str | None] | None = None) -> list[str]:
+    """Fuentes del filtro de la bandeja: las activadas en app.yaml que funcionan (registradas,
+    verificadas y con sus claves). Una fuente nueva aparece en cuanto se activa; una
+    desactivada desaparece aunque queden ofertas suyas."""
+    env = _env_values() if env is None else env
+    return sorted(
+        n for n in dict.fromkeys(app_cfg.collection.enabled_sources)
+        if n in KNOWN_SOURCES and not source_note(n, env)
+    )
 
 
 def sources_overview(sf: sessionmaker[Session], app_cfg: AppConfig) -> list[SourceRow]:

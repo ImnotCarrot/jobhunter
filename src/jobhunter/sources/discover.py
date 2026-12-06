@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from jobhunter.pipeline.normalize import normalize
 from jobhunter.sources.base import describe_error
 from jobhunter.sources.http import HttpClient, HttpStatusError
-from jobhunter.sources.registry import ATS_SOURCES
+from jobhunter.sources.registry import ATS_SOURCES, EXTRA_ATS_SOURCES
 
 SUFFIXES = ("hq", "inc", "careers", "jobs", "tech", "group", "global", "es", "spain")
 
@@ -136,7 +136,8 @@ def discover(
             if not any(a == ats_name and sl.lower() == slug.lower() for a, sl, _ in queue):
                 queue.append((ats_name, slug, "variantes de nombre"))
     for ats_name, slug, via in queue:
-        source = ATS_SOURCES[ats_name]([])
+        # Workday solo se prueba si se pide expresamente (con su slug «tenant.wdN/site»).
+        source = {**ATS_SOURCES, **EXTRA_ATS_SOURCES}[ats_name]([])
         report.tried += 1
         if progress:
             progress(f"{ats_name}: {slug}")
