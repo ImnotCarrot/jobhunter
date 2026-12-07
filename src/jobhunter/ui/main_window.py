@@ -141,6 +141,7 @@ class MainWindow(QMainWindow):
         bus.jobsChanged.connect(self.update_counts)
         self.inbox.jobActivated.connect(bus.openJob.emit)
         self.inbox.searchRequested.connect(self.sources.search_now)
+        self.inbox.pendingRequested.connect(self.sources.process_pending)
         self.inbox.prepareRequested.connect(self.prepare_job)
         self.inbox.pasteRequested.connect(self.paste_job)
         self.applications.jobActivated.connect(bus.openJob.emit)

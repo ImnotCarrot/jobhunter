@@ -325,3 +325,52 @@ def test_ats_source_without_companies_is_skipped_not_ok(collector, http, sqlite_
     assert "companies.yaml" in res.note
     with sqlite_sessionmaker() as s:
         assert s.scalars(select(Run.status)).all() == ["skipped"]
+
+
+# ------------------------------------------------------------------ limpieza (2026-12-07)
+
+
+def test_stale_runs_are_closed_but_recent_ones_kept(collector, sqlite_sessionmaker, clock):
+    with sqlite_sessionmaker() as s:
+        s.add_all([Run(source="arbeitnow", started_at=clock() - timedelta(hours=5)),
+                   Run(source="workday", started_at=clock() - timedelta(minutes=20)),
+                   Run(source="lever", started_at=clock() - timedelta(days=2), status="ok")])
+        s.commit()
+    assert collector.close_stale_runs() == 1
+    assert collector.close_stale_runs() == 0  # idempotente
+    with sqlite_sessionmaker() as s:
+        runs = {r.source: r for r in s.scalars(select(Run))}
+    assert runs["arbeitnow"].status == "failed"
+    assert "Interrumpida" in runs["arbeitnow"].errors[0]["error"]
+    assert runs["workday"].status is None  # puede estar en marcha en otro proceso
+    assert runs["lever"].status == "ok"
+
+
+def test_disabled_sources_are_deactivated_and_come_back(collector, sqlite_sessionmaker, http):
+    collector.run([FakeSource("arbeitnow", [[ScopeResult("all", [raw(1, source="arbeitnow")])]],
+                              complete_listing=False)], http)  # fmt: skip
+    collector.add_manual(raw(2, source="manual", scope=None))
+    off = collector.deactivate_disabled_sources({"greenhouse", "manual"})
+    assert off == {"arbeitnow": 1}
+    assert count(sqlite_sessionmaker, Job.is_active.is_(True)) == 1  # la manual sigue
+    # volver a activarla: al verla otra vez se reactiva
+    collector.run([FakeSource("arbeitnow", [[ScopeResult("all", [raw(1, source="arbeitnow")])]],
+                              complete_listing=False)], http)  # fmt: skip
+    assert count(sqlite_sessionmaker, Job.source == "arbeitnow", Job.is_active.is_(True)) == 1
+
+
+def test_housekeeping_keeps_sources_run_explicitly(sqlite_sessionmaker, monkeypatch):
+    from jobhunter.services.jobs import housekeeping
+
+    cfg = AppConfig(collection=CollectionConfig(enabled_sources=["manual", "lever"]))
+    monkeypatch.setattr("jobhunter.services.jobs.load_search", Search)
+    with sqlite_sessionmaker() as s:
+        for i, src in enumerate(("lever", "remoteok", "teamtailor", "manual")):
+            s.add(Job(source=src, external_id=str(i), url=f"https://x/{i}", title="Dev",
+                      company="Co", is_active=True))
+        s.commit()
+    assert housekeeping(sqlite_sessionmaker, cfg, also_keep=["teamtailor"]) == {
+        "stale_runs": 0, "deactivated": 1}
+    with sqlite_sessionmaker() as s:
+        active = set(s.scalars(select(Job.source).where(Job.is_active.is_(True))))
+    assert active == {"lever", "teamtailor", "manual"}

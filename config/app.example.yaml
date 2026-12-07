@@ -1,95 +1,95 @@
-# Copia a config/app.yaml
-allow_cloud_llm: false
-
-llm:
-  host: "http://localhost:11434"
-  generation_model: ""      # rellenar tras `jobhunter llm bench` (verificar tag exacto con `ollama list`)
-  embedding_model: "bge-m3"
-  num_ctx: 8192
-  temperature_extract: 0.2
-  temperature_write: 0.6
-  keep_alive: "10m"
-  timeout_s: 300           # máx. por llamada (segundos)
-  connect_timeout_s: 5
-  max_retries: 2            # reintentos de salida estructurada con feedback
-  embed_batch_size: 32
-  think:                    # modo "thinking" por tarea (ausente = desactivado)
-    extract_requirements: false
-
-collection:
-  # Fuentes verificadas (ver docs/JOB_SOURCES.md). adzuna necesita ADZUNA_APP_ID/ADZUNA_APP_KEY en .env;
-  # jooble necesita JOOBLE_API_KEY. capgemini (España), eures y workday (empresas en companies.yaml) no necesitan clave.
-  # Poco útiles para junior en España: remotive, arbeitnow, remoteok, getonbrd, workingnomads, weworkremotely.
-  enabled_sources: [manual, greenhouse, lever, ashby, recruitee, workable, personio, smartrecruiters, teamtailor, workday,
-                    jobicy, capgemini, eures]
-  schedule_hours: 6                  # scripts/schedule.ps1 ejecuta `jobs fetch` cada N horas
-  deactivate_after_missing_runs: 3   # ATS/listados completos: inactivar tras N ejecuciones sin verla
-  stale_after_days: 30               # fuentes paginadas: inactivar si no se ve en N días
-  min_interval_minutes: { remotive: 360, jooble: 360, tecnoempleo: 360, workday: 720 }   # Remotive: máx. 4/día · Jooble: 100/día · Workday limita con 429
-  max_pages: { arbeitnow: 2, adzuna: 2, jooble: 2 }
-  domain_delay_s: 1.0                # pausa mínima entre peticiones al mismo dominio
-  http_timeout_s: 30
-  http_max_retries: 3
-
-matching:
-  top_n_for_llm_analysis: 50         # máx. ofertas analizadas con el LLM por `jobs analyze`
-  analysis_workers: 1                # llamadas simultáneas a Ollama (>1 solo ayuda con OLLAMA_NUM_PARALLEL>1)
-  # Pesos de la puntuación (deben sumar 1). Los componentes sin datos (p. ej. salario no
-  # publicado) no cuentan: se reparte su peso entre los demás.
-  weights: { skills: 0.37, embedding: 0.21, seniority: 0.26, location: 0.11, language: 0.05 }
-  use_learned_weights: true          # usa data/learned_weights.json (jobs weights train) si existe
-  hard_exclude_seniority: [senior]   # filtro duro por experiencia (senior = pide demasiada)
-  must_have_share: 0.75              # dentro de skills: must-have 75 %, nice-to-have 25 %
-  training_credit: 0.5               # skill que solo tienes de formación cuenta la mitad
-  related_credit: 0.5                # skill parecida (PostgreSQL ↔ MySQL) cuenta la mitad
-  embedding_floor: 0.40              # similitud coseno CV↔oferta: <= floor → 0
-  embedding_ceil: 0.60               #                               >= ceil → 1
-  noise_generic_factor: 0.85         # multiplicador si el LLM ve la oferta genérica
-  noise_spam_factor: 0.5             # … o spam
-  stack_avoid_factor: 0.6            # … si un must-have está en search.stack_avoid
-  analysis_max_chars: 12000          # texto máximo de la oferta enviado al LLM
-  embedding_max_chars: 6000          # texto máximo de la oferta para el embedding
-
-output:
-  cv_mode_default: light      # light | full
-  cv_max_pages: 1
-  cv_min_font_pt: 9.5         # si no cabe: compactar hasta aquí y después recortar por relevancia
-  cv_bullet_max_chars: 220    # límites del validador anti-invención
-  cv_summary_max_chars: 450
-  cv_rewrite_temperature: 0.3 # reformular/traducir resumen y bullets
-
-letter:
-  min_words: 200              # longitud del cuerpo (sin saludo ni despedida)
-  max_words: 300
-  length_tolerance: 0.1     # 180–199 o 301–330 palabras = aviso; más allá = error
-  temperature_draft: 0.6      # borrador
-  temperature_critique: 0.2   # autocrítica
-  temperature_revise: 0.5     # revisión final
-  company_claim_max_novel: 2  # frase sobre la empresa con más palabras sin respaldo = inventada
-  default_tone: ""            # vacío = el de config/voice.md (o --tone)
-  # banned_phrases: [...]     # sustituye la lista por defecto de clichés (ver config.py);
-  #                           # las frases entre comillas de «Cosas que nunca diría» de voice.md se suman siempre
-
-tracking:
-  # Candidatura en `applied` sin novedades durante N días → aviso en la app.
-  stale_applied_days: 10
-
-mail_alerts:
-  # Lee (solo lectura, sin marcar como leído) mis propias alertas de empleo por IMAP y las
-  # da de alta en la fuente Manual. No se abre ningún enlace ni se scrapea ninguna web.
-  # Credenciales en .env: JOBHUNTER_IMAP_USER y JOBHUNTER_IMAP_PASSWORD (contraseña de aplicación).
-  enabled: false
-  host: "imap.gmail.com"
-  port: 993
-  folder: "JobAlerts"             # carpeta o etiqueta donde llegan las alertas
-  senders: [linkedin.com, infojobs.net, indeed.com, tecnoempleo.com, glassdoor.com]   # solo remitentes que contengan estos textos
-  lookback_days: 14
-  max_messages: 100
-  # extra_link_patterns: ['empleo\.example\.com/oferta/\d+']   # regex de enlaces de otras webs
-
-notifications:
-  # Resumen diario: notificación de escritorio con las ofertas nuevas y la mejor puntuada.
-  # Con la app abierta salta a esta hora; sin ella, `scripts\digest.ps1 -Install` programa
-  # una tarea diaria que muestra el aviso y se cierra.
-  daily_digest: false
-  time: "09:00"
+# Copia a config/app.yaml
+allow_cloud_llm: false
+
+llm:
+  host: "http://localhost:11434"
+  generation_model: ""      # rellenar tras `jobhunter llm bench` (verificar tag exacto con `ollama list`)
+  embedding_model: "bge-m3"
+  num_ctx: 8192
+  temperature_extract: 0.2
+  temperature_write: 0.6
+  keep_alive: "10m"
+  timeout_s: 300           # máx. por llamada (segundos)
+  connect_timeout_s: 5
+  max_retries: 2            # reintentos de salida estructurada con feedback
+  embed_batch_size: 32
+  think:                    # modo "thinking" por tarea (ausente = desactivado)
+    extract_requirements: false
+
+collection:
+  # Fuentes verificadas (ver docs/JOB_SOURCES.md). adzuna necesita ADZUNA_APP_ID/ADZUNA_APP_KEY en .env;
+  # jooble necesita JOOBLE_API_KEY. capgemini (España), eures y workday (empresas en companies.yaml) no necesitan clave.
+  # Poco útiles para junior en España: remotive, arbeitnow, remoteok, getonbrd, workingnomads, weworkremotely.
+  enabled_sources: [manual, greenhouse, lever, ashby, recruitee, workable, personio, smartrecruiters, teamtailor, workday,
+                    jobicy, capgemini, eures]
+  schedule_hours: 6                  # scripts/schedule.ps1 ejecuta `jobs search` cada N horas
+  deactivate_after_missing_runs: 3   # ATS/listados completos: inactivar tras N ejecuciones sin verla
+  stale_after_days: 30               # fuentes paginadas: inactivar si no se ve en N días
+  min_interval_minutes: { remotive: 360, jooble: 360, tecnoempleo: 360, workday: 720 }   # Remotive: máx. 4/día · Jooble: 100/día · Workday limita con 429
+  max_pages: { arbeitnow: 2, adzuna: 2, jooble: 2 }
+  domain_delay_s: 1.0                # pausa mínima entre peticiones al mismo dominio
+  http_timeout_s: 30
+  http_max_retries: 3
+
+matching:
+  top_n_for_llm_analysis: 50         # máx. ofertas analizadas con el LLM por `jobs analyze`
+  analysis_workers: 1                # llamadas simultáneas a Ollama (>1 solo ayuda con OLLAMA_NUM_PARALLEL>1)
+  # Pesos de la puntuación (deben sumar 1). Los componentes sin datos (p. ej. salario no
+  # publicado) no cuentan: se reparte su peso entre los demás.
+  weights: { skills: 0.37, embedding: 0.21, seniority: 0.26, location: 0.11, language: 0.05 }
+  use_learned_weights: true          # usa data/learned_weights.json (jobs weights train) si existe
+  hard_exclude_seniority: [senior]   # filtro duro por experiencia (senior = pide demasiada)
+  must_have_share: 0.75              # dentro de skills: must-have 75 %, nice-to-have 25 %
+  training_credit: 0.5               # skill que solo tienes de formación cuenta la mitad
+  related_credit: 0.5                # skill parecida (PostgreSQL ↔ MySQL) cuenta la mitad
+  embedding_floor: 0.40              # similitud coseno CV↔oferta: <= floor → 0
+  embedding_ceil: 0.60               #                               >= ceil → 1
+  noise_generic_factor: 0.85         # multiplicador si el LLM ve la oferta genérica
+  noise_spam_factor: 0.5             # … o spam
+  stack_avoid_factor: 0.6            # … si un must-have está en search.stack_avoid
+  analysis_max_chars: 12000          # texto máximo de la oferta enviado al LLM
+  embedding_max_chars: 6000          # texto máximo de la oferta para el embedding
+
+output:
+  cv_mode_default: light      # light | full
+  cv_max_pages: 1
+  cv_min_font_pt: 9.5         # si no cabe: compactar hasta aquí y después recortar por relevancia
+  cv_bullet_max_chars: 220    # límites del validador anti-invención
+  cv_summary_max_chars: 450
+  cv_rewrite_temperature: 0.3 # reformular/traducir resumen y bullets
+
+letter:
+  min_words: 200              # longitud del cuerpo (sin saludo ni despedida)
+  max_words: 300
+  length_tolerance: 0.1     # 180–199 o 301–330 palabras = aviso; más allá = error
+  temperature_draft: 0.6      # borrador
+  temperature_critique: 0.2   # autocrítica
+  temperature_revise: 0.5     # revisión final
+  company_claim_max_novel: 2  # frase sobre la empresa con más palabras sin respaldo = inventada
+  default_tone: ""            # vacío = el de config/voice.md (o --tone)
+  # banned_phrases: [...]     # sustituye la lista por defecto de clichés (ver config.py);
+  #                           # las frases entre comillas de «Cosas que nunca diría» de voice.md se suman siempre
+
+tracking:
+  # Candidatura en `applied` sin novedades durante N días → aviso en la app.
+  stale_applied_days: 10
+
+mail_alerts:
+  # Lee (solo lectura, sin marcar como leído) mis propias alertas de empleo por IMAP y las
+  # da de alta en la fuente Manual. No se abre ningún enlace ni se scrapea ninguna web.
+  # Credenciales en .env: JOBHUNTER_IMAP_USER y JOBHUNTER_IMAP_PASSWORD (contraseña de aplicación).
+  enabled: false
+  host: "imap.gmail.com"
+  port: 993
+  folder: "JobAlerts"             # carpeta o etiqueta donde llegan las alertas
+  senders: [linkedin.com, infojobs.net, indeed.com, tecnoempleo.com, glassdoor.com]   # solo remitentes que contengan estos textos
+  lookback_days: 14
+  max_messages: 100
+  # extra_link_patterns: ['empleo\.example\.com/oferta/\d+']   # regex de enlaces de otras webs
+
+notifications:
+  # Resumen diario: notificación de escritorio con las ofertas nuevas y la mejor puntuada.
+  # Con la app abierta salta a esta hora; sin ella, `scripts\digest.ps1 -Install` programa
+  # una tarea diaria que muestra el aviso y se cierra.
+  daily_digest: false
+  time: "09:00"

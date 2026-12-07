@@ -24,13 +24,21 @@ DEV_TITLE_WORDS = (
     "ruby", "kotlin", "swift", "flutter", "sql", "ingeniero de software",
     "ingeniera de software", "ingeniero informatico", "informatica", "entwickler",
     "softwareentwickler", "integration engineer", "game developer", "embedded",
+    # Variantes de programador/desarrollador de software (no de tratamiento de datos).
+    "dev", "coder", "software development", "desarrollo de software", "desarrollo software",
+    "desarrollo web", "desarrollo de aplicaciones", "programacion de aplicaciones",
+    "analista programador", "analista-programador", "ingeniero de desarrollo de software",
+    "ingeniero informatico", "ingeniera informatica", "tecnico de desarrollo",
+    "tecnico en desarrollo", "app developer", "aplicaciones informaticas",
 )  # fmt: skip
 
 # Títulos que contienen una palabra del vocabulario pero no son de desarrollo.
 NON_DEV_TITLES = re.compile(
     r"business develop|sales develop|\bsdr\b|\bbdr\b|account (?:executive|manager)|"
     r"developer relations manager|desarrollo de negocio|desarrollador[a]? de negocio|"
-    r"web (?:designer|editor|content)|marketing", re.I
+    r"web (?:designer|editor|content)|marketing|"
+    # «Programador» de máquinas o autómatas: no es desarrollo de software.
+    r"control num[eé]rico|\bcnc\b|\bplc\b|aut[oó]matas", re.I
 )
 
 # Remoto abierto a Europa/todo el mundo ("anywhere in France" no lo es).
@@ -53,6 +61,16 @@ def _contains_word(haystack: str, needle: str) -> bool:
     return bool(re.search(rf"(?<![a-z0-9]){n}(?![a-z0-9])", haystack))
 
 
+def _contains_role(haystack: str, needle: str) -> bool:
+    """Como `_contains_word`, pero cada palabra admite plural: «desarrolladores»,
+    «ingenieros informaticos», «developers» (EURES titula con la ocupación en plural)."""
+    words = _fold(needle).split()
+    if not words:
+        return False
+    n = r"\s+".join(rf"{re.escape(w)}(?:e?s)?" for w in words)
+    return bool(re.search(rf"(?<![a-z0-9]){n}(?![a-z0-9])", haystack))
+
+
 @dataclass
 class Relevance:
     relevant: bool
@@ -64,7 +82,7 @@ def role_match(title: str, search: Search) -> str | None:
         return None
     t = _fold(title)
     for w in [*search.roles_include, *DEV_TITLE_WORDS]:
-        if w and _contains_word(t, w):
+        if w and _contains_role(t, w):
             return w
     return None
 

@@ -208,8 +208,18 @@ class Backend:
     def search_now(self, progress: Progress | None = None,
                    only: list[str] | None = None) -> workflow.SearchReport:  # pesado
         return workflow.search_now(self.sf, self.app_cfg, llm=self.llm(),
-                                   embedder=self.embedder(), only=only,
-                                   progress=progress)  # fmt: skip
+                                   embedder=self.embedder(), only=only, progress=progress,
+                                   data_dir=self.paths.data_dir)  # fmt: skip
+
+    def process_pending(self, progress: Progress | None = None) -> workflow.SearchReport:  # pesado
+        """Correo + análisis de todas las ofertas sin analizar + puntuación."""
+        return workflow.process_pending(self.sf, self.app_cfg, llm=self.llm(),
+                                        embedder=self.embedder(), progress=progress,
+                                        data_dir=self.paths.data_dir)  # fmt: skip
+
+    def housekeeping(self) -> dict[str, int]:
+        """Ejecuciones colgadas → fallidas; ofertas de fuentes desactivadas → inactivas."""
+        return jobs.housekeeping(self.sf, self.app_cfg)
 
     def check_completion(self, job_id: int, text: str, force: bool = False) -> jobs.CompleteResult:
         """Comprueba (sin guardar) si el texto copiado completa la oferta."""
@@ -232,17 +242,6 @@ class Backend:
         from jobhunter.services.companies import add_company
 
         return add_company(name, ats, slug)
-
-    def import_mail(self, progress: Progress | None = None) -> Any:  # pesado (red, IMAP)
-        from jobhunter.services.mail_alerts import import_alerts
-
-        if progress:
-            progress("Leyendo alertas del correo…")
-        res = import_alerts(self.sf, self.app_cfg, force=True)
-        if progress:
-            progress("Puntuando…")
-        workflow.rerank(self.sf, self.app_cfg, embedder=None)
-        return res
 
     def add_manual(self, *, url: str = "", text: str = "", title: str = "", company: str = "",
                    progress: Progress | None = None) -> jobs.ManualAddResult:  # pesado (red)

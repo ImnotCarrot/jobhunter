@@ -284,7 +284,9 @@ def to_raw_job(job: AlertJob) -> RawJob:
         location=location,
         country_code=country,
         description_text=text,
-        extra={"via": "email-alert", "alert_site": job.site},
+        # El correo solo trae el resumen: la ficha ofrece completarla (y una reimportación no
+        # pisa la descripción ya completada).
+        extra={"via": "email-alert", "alert_site": job.site, "truncated_description": True},
     )
 
 

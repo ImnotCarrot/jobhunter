@@ -34,6 +34,10 @@ STATUS_TONE = {"ok": "success", "partial": "warning", "failed": "danger", "skipp
 SOURCE_RUN_COL = 9
 
 
+
+PENDING_TIP = ("Importa las alertas del correo, analiza con el LLM todas las ofertas que faltan "
+               "(no solo las 50 de cada búsqueda) y vuelve a puntuar")  # fmt: skip
+
 class ManualOfferDialog(QDialog):
     """URL o texto pegado. Si la URL no se puede descargar, pide pegar el texto."""
 
@@ -177,9 +181,10 @@ class SourcesView(QWidget):
         title.setWordWrap(False)
         top.addWidget(title)
         top.addStretch(1)
-        self.b_mail = QPushButton("Importar alertas del correo")
-        self.b_mail.setAccessibleDescription("Lee en solo lectura tu carpeta de alertas de empleo (IMAP)")
-        self.b_mail.clicked.connect(self.import_mail)
+        self.b_pending = QPushButton("Analizar pendientes")
+        self.b_pending.setToolTip(PENDING_TIP)
+        self.b_pending.setAccessibleDescription(PENDING_TIP)
+        self.b_pending.clicked.connect(self.process_pending)
         self.b_company = QPushButton("Buscar empresa…")
         self.b_company.setAccessibleDescription("Busca el tablero de empleo (ATS) de una empresa")
         self.b_company.clicked.connect(self.discover_company)
@@ -190,7 +195,7 @@ class SourcesView(QWidget):
         self.b_search.setIcon(icon("refresh", "#FFFFFF"))
         self.b_search.setAccessibleDescription("Recolecta, analiza y puntúa en segundo plano")
         self.b_search.clicked.connect(self.search_now)
-        for w in (self.b_mail, self.b_company, self.b_manual, self.b_search):
+        for w in (self.b_pending, self.b_company, self.b_manual, self.b_search):
             top.addWidget(w)
         lay.addLayout(top)
 
@@ -385,15 +390,24 @@ class SourcesView(QWidget):
             return
         self.ctx.bus.message.emit(f"✓ {name} añadida; se usará en la próxima búsqueda", 8000)
 
-    def import_mail(self) -> None:
+    def process_pending(self, *_: Any) -> None:
+        """Correo + todas las ofertas sin analizar + puntuación (en el worker)."""
+        name = "Analizar pendientes"
+        if any(t.name == name for t in self.ctx.runner.active()):
+            self.ctx.bus.message.emit("Ya se están analizando las pendientes", 3000)
+            return
         be = self.ctx.backend
 
-        def done(res: Any) -> None:
-            self.ctx.bus.message.emit(f"Correo: {res.summary()}", 10000)
+        def done(rep: Any) -> None:
+            msg = (f"Pendientes: {rep.mail_new} nueva(s) del correo, {rep.analyzed} "
+                   f"analizada(s), {rep.scored} puntuada(s)")  # fmt: skip
+            if rep.notes:
+                msg += f" · {rep.notes[0][:120]}"
+            self.ctx.bus.message.emit(msg, 10000)
             self.ctx.bus.jobsChanged.emit()
 
-        self.ctx.run("Alertas del correo", lambda p: be.import_mail(p), on_done=done)
-        self.ctx.bus.message.emit("Lectura del correo en cola…", 3000)
+        self.ctx.run(name, lambda p: be.process_pending(p), on_done=done)
+        self.ctx.bus.message.emit("Análisis de pendientes en cola…", 3000)
 
     def add_manual(self) -> None:
         dlg = ManualOfferDialog(self)

@@ -351,13 +351,15 @@ def test_sources_search_now_and_manual_dialog(ui_env, monkeypatch) -> None:
     assert searched == [1] and changed
     assert any("3 nueva(s)" in m and "remoteok" in m and "2 del correo" in m for m in messages)
 
-    # alertas del correo: tarea aparte en el worker
-    mailed: list[int] = []
-    monkeypatch.setattr(be, "import_mail", lambda progress=None, auto=False: (
-        mailed.append(1), SimpleNamespace(summary=lambda: "2 correo(s) leídos"))[-1])
-    v.b_mail.click()
+    # «Analizar pendientes» (correo + análisis de todas + puntuación): tarea aparte en el worker
+    pending: list[int] = []
+    monkeypatch.setattr(be, "process_pending", lambda progress=None: (
+        pending.append(1), SimpleNamespace(mail_new=2, analyzed=7, scored=40, notes=[]))[-1])
+    v.b_pending.click()
+    v.b_pending.click()  # un segundo clic con la primera en marcha no encola otra
     wait_idle(ui_env)
-    assert mailed == [1] and any("Correo: 2 correo(s)" in m for m in messages)
+    assert pending == [1]
+    assert any("2 nueva(s) del correo, 7 analizada(s), 40 puntuada(s)" in m for m in messages)
 
     # alta manual: la URL no se puede descargar → se vuelve a pedir pegando el texto
     from jobhunter.sources.manual import ManualNeedsText
