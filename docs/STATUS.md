@@ -326,3 +326,7 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 - Primera ejecución real de `jobs pending`: 123 ofertas analizadas, 369 puntuadas, pesos reentrenados con 39 valoraciones (acierto 74 %); 0 ejecuciones colgadas y 0 ofertas activas de fuentes desactivadas.
 - Los tests ya no escriben en `data/logs/jobhunter.log`. Copias antiguas de la BD (~460 MB) enviadas a la Papelera.
 - **Pendiente de ti**: instalar la tarea programada (`.\scripts\schedule.ps1 -Install`; la sesión no tenía permiso); probar en la app «Analizar pendientes» y completar una oferta del correo (Indeed/Tecnoempleo: abrir con el enlace de la cabecera, Ctrl+A, Ctrl+C); avisar cuando llegue una alerta real de InfoJobs.
+
+## Traslado a DevProjects (2026-12-07)
+- El repositorio vive ahora en `%USERPROFILE%\DevProjects\JobHunter` (antes `%USERPROFILE%\Project JobHunter\jobhunter`). El código no tenía rutas absolutas; `.venv` se recreó con `uv sync` y los accesos directos con `.\scripts\shortcut.ps1`.
+- Las copias de `scripts/backup.ps1` se guardan en `backups/` dentro del proyecto (ignorada por git) en vez de en la carpeta padre.

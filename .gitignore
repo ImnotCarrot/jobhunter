@@ -1,5 +1,6 @@
 # Datos personales y secretos (nunca a git)
 data/
+backups/
 .env
 .env.*
 !.env.example
