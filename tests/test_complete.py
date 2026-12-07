@@ -176,3 +176,73 @@ def test_reclassify_cleans_stored_keys(sqlite_sessionmaker) -> None:
     assert collector.reclassify_all()["cleaned"] == 1
     with sf() as s:
         assert s.scalars(select(Job)).one().description_text == INTRO
+
+
+# ------------------------------------------------- alertas de correo (2026-12-07)
+
+ALERT_PAGE = (
+    "Tecnoempleo\nBuscar ofertas\nDesarrollador Java Junior\nAcme · Murcia\n"
+    f"{INTRO}\n{REST}\nOfertas similares\nOtra oferta"
+)
+
+
+def _alert_raw():
+    from jobhunter.sources.mail_alerts import AlertJob, to_raw_job
+
+    return to_raw_job(AlertJob("tecnoempleo", "Desarrollador Java Junior", "Acme",
+                               "https://www.tecnoempleo.com/x/rf-0123456789abcdef", "Murcia"))
+
+
+def test_email_alert_jobs_are_truncated_until_completed() -> None:
+    r = _alert_raw()
+    assert r.extra["truncated_description"]
+    # las guardadas antes del cambio solo tienen `via`
+    assert is_truncated("manual", r.description_text, {"via": "email-alert"})
+    assert not is_truncated("manual", "Oferta pegada a mano completa.", None)
+    assert not is_truncated("manual", "x", {"via": "email-alert", "completed_description": True})
+
+
+def test_email_alert_completes_by_title_and_survives_reimport(sqlite_sessionmaker) -> None:
+    sf, cfg = sqlite_sessionmaker, AppConfig()
+    collector = Collector(sf, cfg, Search())
+    with sf() as s:
+        job_id = collector.upsert(s, _alert_raw()).job.id
+        s.commit()
+    # el resumen del correo lo escribimos nosotros: no está en la página, se reconoce el puesto
+    res = complete_description(sf, cfg, job_id, ALERT_PAGE)
+    assert res.seniority == Seniority.SENIOR.value
+    with sf() as s:
+        assert collector.upsert(s, _alert_raw()).kind == "unchanged"  # el correo sigue ahí
+        s.commit()
+    with sf() as s:
+        job = s.get(Job, job_id)
+        assert "5 años" in job.description_text
+        assert not is_truncated(job.source, job.description_text, job.source_meta)
+    with pytest.raises(CompletionError):  # otra oferta distinta no vale
+        complete_description(sf, cfg, job_id, "Otra cosa sin el puesto. " * 20)
+
+
+def test_manual_copy_sites() -> None:
+    from jobhunter.sources.manual import allows_autocapture
+
+    assert allows_autocapture("https://www.adzuna.es/details/123")
+    for url in ("https://www.tecnoempleo.com/x/rf-0123456789abcdef", "https://es.indeed.com/viewjob",
+                "https://www.infojobs.net/x/of-i0123456789", "https://jooble.org/desc/1", ""):
+        assert not allows_autocapture(url)
+
+
+def test_detail_tecnoempleo_waits_for_manual_copy(ui_env) -> None:
+    with ui_env.sf() as s:
+        job = s.get(Job, 1)
+        job.url = "https://www.tecnoempleo.com/x/rf-0123456789abcdef"
+        job.source, job.source_meta = "manual", {"via": "email-alert"}
+        s.commit()
+    v = JobDetailView(ui_env.ctx)
+    ui_env.qtbot.addWidget(v)
+    v.load(1)
+    bar = v.complete_bar
+    bar.desktop = object()  # aunque haya escritorio automatizable, no se teclea en Tecnoempleo
+    bar.auto()
+    assert bar.capture is None and bar.armed
+    assert "no se puede completar sola" in bar.message.text()
+    bar.stop()

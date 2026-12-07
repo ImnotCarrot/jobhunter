@@ -21,6 +21,9 @@ from jobhunter.sources.http import HttpClient
 
 # Jooble: su API es legítima, pero robots.txt prohíbe las fichas (`/desc/`, `?ckey=`).
 BLOCKED_DOMAINS = ("linkedin.com", "indeed.", "glassdoor.", "infojobs.net", "jooble.org")
+# Sitios cuyas fichas abro y copio yo a mano: la app no teclea en ellas (Ctrl+A/C/W).
+# Tecnoempleo: decisión del usuario (2026-12-07); su robots.txt ya vetaba el RSS.
+MANUAL_COPY_DOMAINS = (*BLOCKED_DOMAINS, "tecnoempleo.com")
 MIN_TEXT_CHARS = 300
 
 
@@ -54,6 +57,12 @@ def from_text(
 def is_blocked(url: str) -> bool:
     host = (urlsplit(url).hostname or "").lower()
     return any(d in host for d in BLOCKED_DOMAINS)
+
+
+def allows_autocapture(url: str) -> bool:
+    """¿Puede la app abrir la ficha en mi navegador y copiarla sola?"""
+    host = (urlsplit(url).hostname or "").lower()
+    return bool(host) and not any(d in host for d in MANUAL_COPY_DOMAINS)
 
 
 def _iter_ld(obj: Any):

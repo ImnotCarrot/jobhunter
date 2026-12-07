@@ -32,6 +32,23 @@ def enabled_fetch_sources(app_cfg: AppConfig) -> list[str]:
     return [s for s in app_cfg.collection.enabled_sources if s not in NON_FETCH_SOURCES]
 
 
+def housekeeping(
+    sf: sessionmaker[Session],
+    app_cfg: AppConfig,
+    *,
+    collector: Collector | None = None,
+    also_keep: list[str] | None = None,
+) -> dict[str, int]:
+    """Cierra ejecuciones colgadas e inactiva las ofertas de fuentes desactivadas.
+
+    Barato e idempotente: se llama antes de cada recolección y al abrir la app.
+    """
+    collector = collector or Collector(sf, app_cfg, load_search())
+    keep = {*app_cfg.collection.enabled_sources, *NON_FETCH_SOURCES, *(also_keep or [])}
+    off = collector.deactivate_disabled_sources(keep)
+    return {"stale_runs": collector.close_stale_runs(), "deactivated": sum(off.values())}
+
+
 def fetch_jobs(
     sf: sessionmaker[Session],
     app_cfg: AppConfig,
@@ -41,6 +58,7 @@ def fetch_jobs(
     names = only or enabled_fetch_sources(app_cfg)
     sources = build_sources(names, load_companies())
     collector = Collector(sf, app_cfg, load_search())
+    housekeeping(sf, app_cfg, collector=collector, also_keep=names)
     with build_http_client(app_cfg.collection, sf) as http:
         if progress is None:
             return collector.run(sources, http)
@@ -126,7 +144,12 @@ def complete_description(
         if job is None:
             raise ValueError(f"No existe la oferta #{job_id}.")
         before = job.description_text or ""
-        full = extract_full_description(text, before, job.title, force=force)
+        meta = job.source_meta or {}
+        # El resumen de una alerta de correo lo escribimos nosotros: no está en la página, así
+        # que la oferta se reconoce por el puesto.
+        email_stub = meta.get("via") == "email-alert" and not meta.get("completed_description")
+        full = extract_full_description(text, "" if email_stub else before, job.title,
+                                        force=force)  # fmt: skip
         if not dry_run:
             Collector(sf, app_cfg, load_search()).complete_description(s, job, full)
         res = CompleteResult(job.id, job.title, len(before), len(full), job.seniority.value,
