@@ -111,13 +111,14 @@ def test_workday_fetch_details_only_new_and_spain_first(http) -> None:
     ctx = FetchContext(http=http, known_ids={"R28946"})
     (res,) = src.fetch(ctx)
     assert res.ok and not res.complete and searches.call_count == len(workday.QUERIES)
-    assert detail.call_count == 1 and others.call_count == 1  # R28946 ya se conocía
+    # R28946 ya se conocía y R38616 (Taguig) está fuera de España: sin detalle.
+    assert detail.call_count == 1 and others.call_count == 0
     by_id = {j.external_id: j for j in res.jobs}
     assert set(by_id) == {"R38609", "R38616", "R28946"}
     v = by_id["R38609"]
     assert v.description_html and v.country_code == "ES" and v.remote_hint == "Hybrid"
     assert v.location == "Valencia (FWK), Spain" and v.url.endswith("Backend-Developer_R38609")
-    assert by_id["R38616"].description_html is None  # el detalle falló: se reintenta otro día
+    assert by_id["R38616"].description_html is None
     n = normalize(v)
     assert n.in_spain and n.remote_type.value == "hybrid"
 
@@ -222,10 +223,53 @@ def test_suffix_delay_shares_one_clock_across_hosts() -> None:
 @respx.mock
 def test_workday_failed_query_keeps_the_others(http) -> None:
     base = "https://amadeus.wd502.myworkdayjobs.com/wday/cxs/amadeus/jobs"
-    answers = iter([httpx.Response(429), *(httpx.Response(200, json=WD["list"])
+    answers = iter([httpx.Response(503), *(httpx.Response(200, json=WD["list"])
                                            for _ in workday.QUERIES)])  # fmt: skip
     respx.post(f"{base}/jobs").mock(side_effect=lambda _r: next(answers))
     respx.get(url__startswith=f"{base}/job/").mock(return_value=httpx.Response(404))
     src = workday.WorkdaySource([Company(name="Amadeus", ats="workday", slug="amadeus.wd502/jobs")])
     (res,) = src.fetch(FetchContext(http=http))
     assert res.ok and len(res.jobs) == 3
+
+
+def test_workday_detail_only_where_it_can_be_relevant() -> None:
+    assert workday.worth_detail("Madrid") and workday.worth_detail("Remote - EMEA")
+    assert workday.worth_detail("2 Locations") and workday.worth_detail(None)
+    assert not workday.worth_detail("Bangalore") and not workday.worth_detail("NY-MECHANICVILLE")
+
+
+@respx.mock
+def test_workday_429_stops_the_whole_source_without_retries() -> None:
+    """Un 429 no se reintenta ni se insiste con más búsquedas, detalles u otras empresas."""
+    a = "https://amadeus.wd502.myworkdayjobs.com/wday/cxs/amadeus/jobs"
+    b = "https://bbva.wd3.myworkdayjobs.com/wday/cxs/bbva/BBVA"
+    answers = iter([httpx.Response(200, json=WD["list"]), httpx.Response(429)])
+    search_a = respx.post(f"{a}/jobs").mock(side_effect=lambda _r: next(answers))
+    details = respx.get(url__startswith=f"{a}/job/").mock(
+        return_value=httpx.Response(200, json=WD["detail"]))
+    search_b = respx.post(f"{b}/jobs").mock(return_value=httpx.Response(200, json=WD["list"]))
+    src = workday.WorkdaySource([
+        Company(name="Amadeus", ats="workday", slug="amadeus.wd502/jobs"),
+        Company(name="BBVA", ats="workday", slug="bbva.wd3/BBVA"),
+    ])
+    with HttpClient(domain_delay_s=0, max_retries=3, sleep=lambda _s: None) as client:
+        res_a, res_b = src.fetch(FetchContext(http=client))
+    assert search_a.call_count == 2  # sin reintentos y sin la tercera búsqueda
+    assert details.call_count == 0 and search_b.call_count == 0
+    assert res_a.ok and len(res_a.jobs) == 3  # lo ya traído se guarda
+    assert not res_b.ok and "429" in res_b.error
+    # La ejecución siguiente vuelve a intentarlo.
+    search_b.reset()
+    respx.post(f"{a}/jobs").mock(return_value=httpx.Response(200, json=WD["list"]))
+    with HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda _s: None) as client:
+        list(src.fetch(FetchContext(http=client)))
+    assert search_b.call_count == len(workday.QUERIES)
+
+
+@respx.mock
+def test_retry_statuses_can_exclude_429() -> None:
+    route = respx.get("https://x.test/a").mock(return_value=httpx.Response(429))
+    client = HttpClient(domain_delay_s=0, max_retries=3, sleep=lambda _s: None)
+    with client, pytest.raises(SourceError):
+        client.get("https://x.test/a", retry_statuses=frozenset({503}))
+    assert route.call_count == 1

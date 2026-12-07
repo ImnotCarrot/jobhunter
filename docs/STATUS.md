@@ -330,3 +330,7 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 ## Traslado a DevProjects (2026-12-07)
 - El repositorio vive ahora en `%USERPROFILE%\DevProjects\JobHunter` (antes `%USERPROFILE%\Project JobHunter\jobhunter`). El código no tenía rutas absolutas; `.venv` se recreó con `uv sync` y los accesos directos con `.\scripts\shortcut.ps1`.
 - Las copias de `scripts/backup.ps1` se guardan en `backups/` dentro del proyecto (ignorada por git) en vez de en la carpeta padre.
+
+## Workday ya no se queda colgado (2026-12-07)
+- Con Workday respondiendo 429, cada petición se reintentaba 3 veces (≈20 s con la pausa de 5 s) y aun así se lanzaban las 9 búsquedas y los 15 detalles de cada una de las 4 empresas, casi todos de ofertas de EE. UU./India: de media hora a horas con la ejecución «en curso».
+- Ahora un 429 no se reintenta y corta Workday en esa ejecución (lo ya traído se guarda; las demás empresas constan con el error y se reintentan en la próxima). Solo se piden detalles de ofertas en España, remotas o con ubicación ambigua («2 Locations»). El cliente HTTP admite `retry_statuses` por petición. 3 tests nuevos.

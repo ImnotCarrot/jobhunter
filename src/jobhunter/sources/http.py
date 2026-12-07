@@ -220,6 +220,7 @@ class HttpClient:
         json_body: Any = None,
         conditional: bool = True,
         accept_statuses: tuple[int, ...] = (),
+        retry_statuses: frozenset[int] = RETRY_STATUS,
     ) -> Response:
         full = str(httpx.URL(url, params=params)) if params else url
         key = safe_url(full)
@@ -245,7 +246,7 @@ class HttpClient:
                         f"error de red en {key}: {exc.__class__.__name__}"
                     ) from exc
             else:
-                if resp.status_code not in RETRY_STATUS or attempt >= self.max_retries:
+                if resp.status_code not in retry_statuses or attempt >= self.max_retries:
                     break
             wait = self._retry_wait(attempt, resp)
             log.info("http retry", url=key, status=resp.status_code if resp else None,
