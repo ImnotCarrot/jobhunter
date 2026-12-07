@@ -171,6 +171,10 @@ def main(argv: list[str] | None = None) -> int:
     if not ensure_database(paths):
         return 1
     ctx = build_context(paths, app_cfg)
+    try:  # barato; un fallo aquí no debe impedir abrir la app
+        ctx.backend.housekeeping()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("housekeeping failed", error=type(exc).__name__)
     if digest_only:
         return run_digest_only(app, ctx, instance)
     window = MainWindow(ctx)

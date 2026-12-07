@@ -16,6 +16,24 @@ def _no_learned_weights(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_log(monkeypatch, tmp_path):
+    """Ningún test escribe en el data/logs/ real del usuario (la CLI calcula las rutas desde la
+    raíz del repo aunque el test cambie la BD)."""
+    import jobhunter.log as jlog
+
+    real = jlog.configure_logging
+    real_dir = (ROOT / "data" / "logs").resolve()
+
+    def isolated(*args, log_dir=None, **kwargs):
+        if log_dir is not None and Path(log_dir).resolve() == real_dir:
+            log_dir = tmp_path / "logs"
+        return real(*args, log_dir=log_dir, **kwargs)
+
+    for target in ("jobhunter.log", "jobhunter.cli", "jobhunter.ui.app"):
+        monkeypatch.setattr(f"{target}.configure_logging", isolated, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_desktop(monkeypatch):
     """Ningún test abre el navegador ni envía teclas reales."""
     monkeypatch.setattr("jobhunter.ui.autocapture.default_desktop", lambda: None)
