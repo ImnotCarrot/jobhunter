@@ -43,6 +43,8 @@ from jobhunter.sources.http import HttpClient
 log = get_logger("collect")
 
 MAX_ERRORS_PER_RUN = 50
+STALE_RUN_AFTER = timedelta(hours=3)  # la recolección más lenta (Workday) tarda minutos
+INTERRUPTED = "Interrumpida: la app o el proceso se cerró antes de terminar."
 
 
 def aware(dt: datetime | None) -> datetime | None:
@@ -300,6 +302,41 @@ class Collector:
             Job.source == source, Job.is_active.is_(True), Job.last_seen_at < limit
         )
         return self._deactivate(s, list(s.scalars(q)))
+
+    # ------------------------------------------------------------------ limpieza
+    def close_stale_runs(self, older_than: timedelta = STALE_RUN_AFTER) -> int:
+        """Ejecuciones que nunca terminaron (se cerró la app o el proceso a mitad) → `failed`.
+
+        Solo las que empezaron hace más de `older_than`: otra ejecución en marcha (la tarea
+        programada con la app abierta) no se toca.
+        """
+        limit = self.now() - older_than
+        with self.sf() as s:
+            runs = list(s.scalars(select(Run).where(Run.status.is_(None),
+                                                    Run.started_at < limit)))  # fmt: skip
+            for run in runs:
+                run.status = "failed"
+                run.errors = [{"scope": None, "error": INTERRUPTED}]
+            s.commit()
+        if runs:
+            log.info("stale runs closed", count=len(runs))
+        return len(runs)
+
+    def deactivate_disabled_sources(self, keep: Iterable[str]) -> Counter[str]:
+        """Ofertas activas de fuentes que ya no se recolectan → inactivas (nadie las va a
+        actualizar). Volver a activar la fuente las reactiva al verlas otra vez."""
+        keep = set(keep)
+        counts: Counter[str] = Counter()
+        with self.sf() as s:
+            q = select(Job).where(Job.is_active.is_(True), Job.source.not_in(keep))
+            jobs = list(s.scalars(q))
+            for j in jobs:
+                counts[j.source] += 1
+            self._deactivate(s, jobs)
+            s.commit()
+        if counts:
+            log.info("disabled sources deactivated", **dict(counts))
+        return counts
 
     # ------------------------------------------------------------------ intervalo mínimo
     def _too_soon(self, s: Session, source: str) -> str | None:

@@ -127,6 +127,7 @@ class InboxView(QWidget):
     prepareRequested = Signal(int)
     pasteRequested = Signal()
     searchRequested = Signal()
+    pendingRequested = Signal()
 
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -152,6 +153,11 @@ class InboxView(QWidget):
         self.b_paste = QPushButton("Pegar oferta…")
         self.b_paste.clicked.connect(self.pasteRequested.emit)
         top.addWidget(self.b_paste)
+        self.b_pending = QPushButton("Analizar pendientes")
+        self.b_pending.setToolTip("Importa las alertas del correo, analiza con el LLM todas las "
+                                  "ofertas que faltan y vuelve a puntuar")  # fmt: skip
+        self.b_pending.clicked.connect(self.pendingRequested.emit)
+        top.addWidget(self.b_pending)
         self.b_search = QPushButton("Buscar nuevas ofertas")
         self.b_search.setObjectName("primary")
         self.b_search.setToolTip("Recolecta las ofertas nuevas de todas las fuentes (sin repetidas)")

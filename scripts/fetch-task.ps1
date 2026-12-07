@@ -1,4 +1,5 @@
-﻿# Lo ejecuta la tarea programada (ver schedule.ps1): `jobs fetch` y salida a data/logs/schedule.log.
+﻿# Lo ejecuta la tarea programada (ver schedule.ps1): `jobs search` (correo, recolectar, analizar y
+# puntuar, como «Buscar ahora») y salida a data/logs/schedule.log.
 # Sin procesos residentes: se ejecuta, escribe el log y termina.
 $ErrorActionPreference = 'Continue'
 $root = Join-Path $PSScriptRoot '..'
@@ -9,8 +10,8 @@ $log = Join-Path $logDir 'schedule.log'
 $env:PYTHONIOENCODING = 'utf-8'
 $env:COLUMNS = '120'
 
-"===== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') jobs fetch =====" | Out-File -Append -Encoding utf8 $log
-uv run python -m jobhunter jobs fetch *>&1 | Out-File -Append -Encoding utf8 $log
+"===== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') jobs search =====" | Out-File -Append -Encoding utf8 $log
+uv run python -m jobhunter jobs search *>&1 | Out-File -Append -Encoding utf8 $log
 $code = $LASTEXITCODE
 "exit $code" | Out-File -Append -Encoding utf8 $log
 
