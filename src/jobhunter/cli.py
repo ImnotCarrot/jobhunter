@@ -819,7 +819,47 @@ def jobs_import_mail() -> None:
         raise typer.Exit(1) from None
     console.print(f"[green]✓[/] {res.summary()}.")
     if res.new:
-        console.print("  Puntúalas con: jobs rank")
+        console.print("  Analízalas y puntúalas con: jobs pending")
+
+
+def _run_workflow(kind: str) -> None:
+    """`jobs search` / `jobs pending`: los mismos flujos que los botones de la app."""
+    from rich.markup import escape
+
+    from jobhunter.llm.factory import get_llm_client
+    from jobhunter.services import workflow
+
+    app_cfg = _load_app_or_exit()
+    sf = _db_or_exit()
+    paths = get_paths()
+    llm = (get_llm_client(app_cfg, db_url=paths.db_url)
+           if app_cfg.llm.generation_model else None)  # fmt: skip
+    flow = workflow.search_now if kind == "search" else workflow.process_pending
+    with console.status("Empezando…") as st:
+        rep = flow(sf, app_cfg, llm=llm, embedder=get_llm_client(app_cfg, use_db_cache=False),
+                   progress=lambda msg: st.update(escape(msg)),
+                   data_dir=paths.data_dir)  # fmt: skip
+    parts = [f"{rep.mail_new} nueva(s) del correo"]
+    if kind == "search":
+        parts.insert(0, f"{rep.new} nueva(s) de las fuentes")
+    parts += [f"{rep.analyzed} analizada(s)", f"{rep.scored} puntuada(s)"]
+    console.print(f"[green]✓[/] {' · '.join(parts)}")
+    if kind == "search" and rep.failed:
+        console.print(f"  [yellow]![/] Fallaron: {', '.join(rep.failed)}")
+    for note in rep.notes:
+        console.print(f"  [yellow]![/] {escape(note)}")
+
+
+@jobs_app.command("search")
+def jobs_search() -> None:
+    """Como «Buscar ahora»: correo → recolectar → analizar → puntuar (tarea programada)."""
+    _run_workflow("search")
+
+
+@jobs_app.command("pending")
+def jobs_pending() -> None:
+    """Como «Analizar pendientes»: correo → analizar todas las ofertas sin analizar → puntuar."""
+    _run_workflow("pending")
 
 
 @jobs_app.command("reclassify")
