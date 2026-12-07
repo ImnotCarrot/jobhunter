@@ -172,8 +172,7 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 
 ## Problemas conocidos / pendientes
 - **Revisión de las 3 cartas** (criterio de la Fase 6): `data/output/3571|212|3156/letter.md` (+ PDF/DOCX). Dime qué cambiarías para ajustar prompts y reglas. Dudas concretas que he visto:
-  - #3156 dice «I am finishing my DAM and expect to graduate in 2026». Tu CV pone el DAM con fin `2026` sin mes, así que el validador no puede saber si ya terminaste: solo avisa. Si pones el mes (p. ej. `2026-06`) en `master_cv.yaml`, pasa a ser error.
-  - #212 y #3156 ofrecen «commute to the onsite/hybrid office in Madrid» desde mi localidad por el vehículo propio: viene de tu voice.md, pero no tiene sentido para Madrid. ¿Quieres que el vehículo solo se mencione en ofertas presenciales/híbridas de tu zona?
+  - (Resuelto el 2026-12-02: DAM con fin `2026-06` en el maestro y el vehículo propio solo para Murcia.)
   - #212 «My DAM studies included SQL and Git, which I applied in PlayMatch»: en tu CV PlayMatch es Java/Android Studio/Git (SQL no). Se cuela porque la frase habla de formación; es una limitación conocida de `entry_tech`.
   - Muchos avisos `novel_claim` en frases genéricas («I focus on clean code…»): no bloquean, pero conviene leerlos.
 - El modelo tiende a quedarse en ~200 palabras y cada revisión acorta la carta al quitar frases con problemas: por eso la tolerancia de ±10 % y la orden de ampliar en los reintentos.
@@ -184,22 +183,18 @@ Todo ✓ salvo **modelo de generación sin configurar** (se elegirá en la Fase 
 - En inglés, el **cargo** ahora se traduce (con validación; si el modelo lo infla, vuelve al del maestro). La titulación y los nombres de empresa/centro se quedan como en el maestro. Los CV ya generados en inglés conservan el cargo en español: regenéralos.
 - Las traducciones solo se validan por hechos (tecnologías, cifras, entidades, términos de la oferta); la fidelidad de estilo no se mide. «Pair programming» por «desarrollo en pareja» pasó: revisa el diff.
 - Nombres propios nuevos en una traducción solo generan aviso (en inglés los títulos van en mayúsculas); en el mismo idioma son error.
-- **Adzuna**: falta que pongas `ADZUNA_APP_ID` y `ADZUNA_APP_KEY` en `.env`. Después se verificará con una petición real y se implementará (`sources/adzuna.py`, con fixture).
-- **Tarea programada sin instalar**: ejecuta `.\scripts\schedule.ps1 -Install` cuando quieras activarla.
-- Recruitee, Workable, Personio y SmartRecruiters funcionan, pero `companies.yaml` aún no tiene empresas con esos ATS: búscalas con `sources discover "<empresa>"`.
-- Pocas ofertas junior relevantes (4 + 6 unknown): las empresas actuales son sobre todo scale-ups que contratan perfiles senior. Ampliar `companies.yaml` es lo que más ayuda. Arbeitnow y RemoteOK aportan casi nada para España; se pueden desactivar en `enabled_sources` si meten ruido.
+- Pocas ofertas junior relevantes: las empresas de `companies.yaml` son sobre todo scale-ups que contratan perfiles senior. Ampliar `companies.yaml` (y `sources prune` para retirar las que no aportan) es lo que más ayuda.
 - **Revisión del ranking** (criterio de la Fase 4): dada por completa el 2026-12-02 (los resultados son buenos; hay pocas muestras para afinar al 100 %). Los pesos se ajustan en `config/app.yaml` → `matching`.
 - El LLM aún cuela algún concepto como must-have ("Computer Science", "platform engineering") pese al prompt v4: baja un poco la cobertura de skills en ofertas que piden fundamentos más que stack.
-- Solo 18 ofertas pasan el filtro duro y 4 son junior: el cuello de botella sigue siendo la cantidad de ofertas junior en España (ampliar `companies.yaml`).
 - `min_salary_eur_year` y el componente de salario del ranking se eliminaron (2026-12-02); su peso 0.05 se repartió: skills 0.37 · embedding 0.21 · seniority 0.26 · location 0.11 · language 0.05.
-- El feedback (like/dislike) ajusta pesos con `jobs weights train` o *Ajustes → Pesos del ranking* (hacen falta ≥10 valoraciones; aún tienes 0).
+- El feedback (like/dislike) ajusta los pesos: se reentrenan solos antes de puntuar cuando hay valoraciones nuevas (desde el 2026-12-07); también a mano con `jobs weights train` o *Ajustes → Pesos del ranking*.
 - Remotive solo devolvió 15 ofertas en `software-dev`: su API gratuita está muy recortada.
 - **Smart App Control** está activo: bloquea ejecutables/DLL sin firma y sin reputación. Consecuencias y mitigaciones en `docs/DECISIONS.md`. `uv run jobhunter …` y `uv run pytest` **no funcionan**: usar `uv run python -m jobhunter …` y `uv run python -m pytest`.
 - `config/app.example.yaml` mantiene `generation_model: ""` a propósito (el tag hay que verificarlo en cada equipo). En este equipo, `config/app.yaml` = `qwen3.6:35b-a3b`.
 - Pendiente de ti: puntuar las muestras de redacción del informe `data/output/bench/bench-20261130-162704.md`.
 - Las fixtures de extracción son demasiado fáciles (los 3 modelos sacan 100 %): convendría añadir casos difíciles (ofertas reales anonimizadas) al bench.
 - Ollama informa mal el tamaño/VRAM de `gemma4:31b` en `/api/ps` (2,1 GB): el check de GPU de doctor no es fiable con ese modelo.
-- La cola de tareas de la UI vive en memoria: al cerrar la ventana se pide esperar (los pendientes se cancelan). `llm/queue.py` quedó sin uso.
+- La cola de tareas de la UI vive en memoria: al cerrar la ventana con una tarea en marcha se sale sin esperar (la ejecución queda «Interrumpida» al volver a abrir).
 - UI: la tarea en marcha no se puede cancelar (una llamada a Ollama no se interrumpe a medias). Los atajos I/D/L/K solo actúan con el foco en la tabla de la bandeja.
 - UI: la lista de candidaturas solo muestra ofertas a las que ya has dado un estado; las `new` sin tocar están en la Bandeja.
 - Las capturas de pantalla sin fuentes (plataforma offscreen) no sirven para revisar el aspecto: hay que mirar la ventana real.
@@ -321,3 +316,13 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 - Contraseña de aplicación en `.env`; conexión IMAP correcta. Al principio 0 ofertas: los correos reales usan enlaces de seguimiento. Ahora se reconocen Indeed, Tecnoempleo y Glassdoor sin abrir ningún enlace (ver DECISIONS). Resultado: 26 ofertas (13 Tecnoempleo, 8 Indeed, 5 Glassdoor), 6 relevantes; una segunda importación no crea nada.
 - Las de Indeed y Glassdoor son casi todas de Irlanda e Italia: tus cuentas de esas webs están configuradas para otro país.
 - **Pendiente de ti**: poner Indeed y Glassdoor en España y crear alertas nuevas; crear alertas reales de InfoJobs y LinkedIn (las de InfoJobs recibidas eran promocionales) y avisarme cuando lleguen para comprobar su formato.
+
+## Revisión final (2026-12-07)
+- **Alertas por correo con datos reales**: 19 correos, 40 ofertas (Indeed 23, Tecnoempleo 17), extracción del 100 % de los enlaces de oferta, segunda importación sin duplicados. **InfoJobs**: solo han llegado correos promocionales; sus enlaces pasan por un redirector cifrado (`link.infobz.infojobs.net/ls/click?upn=…`) que no se puede leer sin abrirlo: cuando llegue una alerta real hay que comprobar si trae la URL de la oferta. Indeed «match» sigue recomendando ofertas de Irlanda/Italia (país del perfil de Indeed).
+- **Ofertas del correo completables**: cuentan como recortadas; la ficha ofrece completarlas (reconociendo el puesto) y reimportar no pisa lo completado. **Tecnoempleo** se copia siempre a mano (como Indeed, InfoJobs, LinkedIn, Glassdoor y Jooble).
+- **Regla de puesto**: plurales («desarrolladores», «PROGRAMADORES DE APLICACIONES INFORMÁTICAS», «INGENIEROS INFORMÁTICOS» de EURES) y variantes de desarrollo de software; fuera CNC/PLC/autómatas y, a propósito, los puestos de datos. `jobs reclassify`: 24 ofertas cambian de relevancia.
+- **Botón «Analizar pendientes»** (Bandeja y Fuentes) y `jobs pending`: correo → análisis de todas las ofertas sin analizar → pesos reentrenados si hay valoraciones nuevas → puntuación. `jobs search` = «Buscar ahora» por CLI; la tarea programada lo usa en vez de `jobs fetch`.
+- **Limpieza automática**: ejecuciones colgadas (>3 h sin estado) pasan a «fallida/Interrumpida»; las ofertas de fuentes desactivadas quedan inactivas.
+- Primera ejecución real de `jobs pending`: 123 ofertas analizadas, 369 puntuadas, pesos reentrenados con 39 valoraciones (acierto 74 %); 0 ejecuciones colgadas y 0 ofertas activas de fuentes desactivadas.
+- Los tests ya no escriben en `data/logs/jobhunter.log`. Copias antiguas de la BD (~460 MB) enviadas a la Papelera.
+- **Pendiente de ti**: instalar la tarea programada (`.\scripts\schedule.ps1 -Install`; la sesión no tenía permiso); probar en la app «Analizar pendientes» y completar una oferta del correo (Indeed/Tecnoempleo: abrir con el enlace de la cabecera, Ctrl+A, Ctrl+C); avisar cuando llegue una alerta real de InfoJobs.

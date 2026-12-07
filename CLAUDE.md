@@ -37,8 +37,9 @@ Python 3.12 · uv · PySide6 (Qt Widgets, escritorio) · Jinja2 · SQLite (SQLAl
 - `.\scripts\jh.ps1 sources discover "<empresa>" [--site URL]` / `sources add` — buscar y guardar el ATS de una empresa
 - `.\scripts\jh.ps1 sources prune [--days 30] [--apply]` — empresas de `companies.yaml` que no dan ofertas de mi nivel (las comenta, no las borra)
 - `.\scripts\jh.ps1 jobs import-mail` — importa mis alertas de empleo del buzón (IMAP solo lectura; ver `mail_alerts` en app.yaml)
+- `.\scripts\jh.ps1 jobs pending` (botón «Analizar pendientes») — correo + análisis LLM de todas las ofertas sin analizar + puntuación; `jobs search` = «Buscar ahora» (correo, recolectar, analizar, puntuar)
 - `.\scripts\digest.ps1 -Install|-Now|-Remove` — resumen diario como notificación de escritorio (`notifications` en app.yaml); `jobs digest` lo imprime
-- `.\scripts\schedule.ps1 -Install|-Status|-Remove` — tarea programada de `jobs fetch` (Programador de tareas)
+- `.\scripts\schedule.ps1 -Install|-Status|-Remove` — tarea programada de `jobs search` (Programador de tareas)
 - `.\scripts\run.ps1` (= `uv run python -m jobhunter.ui`) — abrir la aplicación de escritorio (bandeja, ofertas, documentos, candidaturas, fuentes, ajustes)
 - `.\scripts\jh.ps1 cv tailor <id> --note "..."` — indicación de enfoque para el CV (no aporta hechos)
 
