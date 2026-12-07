@@ -106,12 +106,16 @@ def is_truncated(source: str, text: str | None, meta: dict[str, Any] | None) -> 
     Adzuna marca todo, pero solo recorta a 500 caracteres: lo más corto que no acaba en puntos
     suspensivos está entero (al limpiar espacios, un recorte puede quedar por debajo de 500).
     Si se ve la clave de seguimiento, aunque sea cortada, ya se había llegado al final.
+    Las ofertas de alertas de correo están recortadas hasta que las completo.
     """
     text = (text or "").rstrip()
     meta = meta or {}
     if not text:
         return True
-    if not meta.get("truncated_description"):
+    if meta.get("completed_description"):
+        return False
+    # Alertas de correo: solo título, empresa y enlace (también las guardadas antes de marcarlas).
+    if not (meta.get("truncated_description") or meta.get("via") == "email-alert"):
         return False
     if meta.get("whole_description") or has_tracking_key(text):
         return False

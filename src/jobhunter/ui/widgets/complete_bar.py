@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 
 from jobhunter.pipeline.complete import CompletionError
 from jobhunter.services.tracking import JobDetail
-from jobhunter.sources.manual import is_blocked
+from jobhunter.sources.manual import allows_autocapture
 from jobhunter.ui import actions
 from jobhunter.ui.autocapture import AutoCapture, default_desktop
 from jobhunter.ui.common import AppContext, open_url
@@ -97,8 +97,8 @@ class CompleteBar(QWidget):
         self.capture.start()
 
     def _can_automate(self, d: JobDetail) -> bool:
-        # LinkedIn, Indeed, Glassdoor e InfoJobs prohíben automatizar: ahí copio yo a mano.
-        return self.desktop is not None and bool(d.url) and not is_blocked(d.url)
+        # LinkedIn, Indeed, Glassdoor, InfoJobs, Jooble y Tecnoempleo: ahí copio yo a mano.
+        return self.desktop is not None and bool(d.url) and allows_autocapture(d.url)
 
     def _captured(self, text: str) -> None:
         self._release_capture()
