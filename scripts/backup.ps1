@@ -2,11 +2,11 @@
 .SYNOPSIS
   Copia de seguridad de data/ (BD, CV maestro, facts, documentos) y config/ en un zip con fecha.
 .EXAMPLE
-  .\scripts\backup.ps1                       # -> ..\backups\jobhunter-AAAAMMDD-HHMMSS.zip
+  .\scripts\backup.ps1                       # -> backups\jobhunter-AAAAMMDD-HHMMSS.zip (ignorado por git)
   .\scripts\backup.ps1 -Destino D:\copias -Mantener 10
 #>
 param(
-    [string]$Destino = (Join-Path (Split-Path $PSScriptRoot -Parent) "..\backups"),
+    [string]$Destino = (Join-Path (Split-Path $PSScriptRoot -Parent) "backups"),
     [int]$Mantener = 10
 )
 $ErrorActionPreference = "Stop"
