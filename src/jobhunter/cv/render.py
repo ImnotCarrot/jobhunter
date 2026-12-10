@@ -10,6 +10,7 @@ Fuente: Carlito (SIL OFL, métrica de Calibri) embebida en base64; Chromium la i
 from __future__ import annotations
 
 import base64
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -49,15 +50,31 @@ def font_css() -> str:
     return "\n".join(rules)
 
 
+_EMAIL_RE = re.compile(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$")
+_URL_RE = re.compile(r"^(https?://)?([\w-]+\.)+[a-z]{2,}(/\S*)?$", re.IGNORECASE)
+
+
+def link_href(text: str) -> str:
+    """Destino del enlace para un dato de contacto o una URL ("" si no es enlazable)."""
+    text = text.strip()
+    if _EMAIL_RE.match(text):
+        return f"mailto:{text}"
+    if _URL_RE.match(text):
+        return text if text.lower().startswith(("http://", "https://")) else f"https://{text}"
+    return ""
+
+
 @lru_cache(maxsize=1)
 def _env() -> jinja2.Environment:
-    return jinja2.Environment(
+    env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(str(TEMPLATES_DIR)),
         autoescape=jinja2.select_autoescape(["html", "j2"]),
         undefined=jinja2.StrictUndefined,
         trim_blocks=True,
         lstrip_blocks=True,
     )
+    env.filters["href"] = link_href
+    return env
 
 
 def _dates(cv: TailoredCV) -> dict[str, str]:

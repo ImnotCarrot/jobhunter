@@ -7,8 +7,10 @@ from conftest import chromium_available, load_example_cv
 from jobhunter.cv.labels import fmt_periods, fmt_range
 from jobhunter.cv.render import (
     BASE_FONT_PT,
+    TEMPLATES_DIR,
     _font_steps,
     fit_and_render,
+    link_href,
     open_renderer,
     render_html,
     trim_once,
@@ -44,6 +46,26 @@ def test_html_is_ats_friendly(example_cv) -> None:
     assert "font-family: 'Carlito'" in html
     en = render_html(base_from_master(cv, 1, "en", "light"))
     assert "<h2>Work experience</h2>" in en and "<h2>Education</h2>" in en
+
+
+def test_html_disables_ligatures_for_ats(example_cv) -> None:
+    # With the "fi" ligature (U+FB01) pdfminer/pypdf read "gráﬁcas" and ATS keyword search fails.
+    cv, _ = example_cv
+    html = render_html(base_from_master(cv, 1, "es", "light"))
+    assert "font-variant-ligatures: none" in html
+    letter_css = (TEMPLATES_DIR.parent.parent / "letter" / "templates" / "letter.css").read_text(
+        encoding="utf-8"
+    )
+    assert "font-variant-ligatures: none" in letter_css
+
+
+def test_contact_links_are_clickable() -> None:
+    assert link_href("ana@example.com") == "mailto:ana@example.com"
+    assert link_href("github.com/ana") == "https://github.com/ana"
+    assert link_href("https://ana.dev/") == "https://ana.dev/"
+    assert link_href("600 00 00 00") == ""
+    assert link_href("Murcia") == ""
+    assert link_href("Carné de conducir") == ""
 
 
 def test_font_steps_never_below_minimum() -> None:
