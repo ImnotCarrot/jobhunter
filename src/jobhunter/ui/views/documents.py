@@ -208,7 +208,7 @@ class DocumentsView(QWidget):
         row.addWidget(caption)
         row.addWidget(self.mode, 1)
         regen.body.addLayout(row)
-        self.hint = HintEdit("Indicación («más breve», «destaca PlayMatch»…)",
+        self.hint = HintEdit("Indicación («más breve», «destaca el proyecto final»…)",
                              "Indicación para regenerar")  # fmt: skip
         regen.body.addWidget(self.hint)
         buttons = QHBoxLayout()

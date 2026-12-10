@@ -16,7 +16,7 @@
   <p class="contact">
     {%- for item in contact -%}
       {%- if not loop.first %}<span class="sep">|</span>{% endif -%}
-      {{ item }}
+      {%- if item | href %}<a href="{{ item | href }}">{{ item }}</a>{% else %}{{ item }}{% endif -%}
     {%- endfor -%}
   </p>
 </header>
@@ -60,7 +60,7 @@
   <h2>{{ L.projects }}</h2>
   {% for p in cv.projects %}
   <div class="entry">
-    <p><span class="title">{{ p.name }}</span>{% if p.url %}<span class="sep">|</span><span class="org">{{ p.url }}</span>{% endif %}</p>
+    <p><span class="title">{{ p.name }}</span>{% if p.url %}<span class="sep">|</span><span class="org">{% if p.url | href %}<a href="{{ p.url | href }}">{{ p.url }}</a>{% else %}{{ p.url }}{% endif %}</span>{% endif %}</p>
     {% if dates[p.id] %}<p class="dates">{{ dates[p.id] }}</p>{% endif %}
     {% if p.description %}<p class="desc">{{ p.description.text }}</p>{% endif %}
     {% if p.bullets %}

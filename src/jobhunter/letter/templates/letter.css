@@ -11,6 +11,9 @@
 html, body { margin: 0; padding: 0; }
 body {
   font-family: Carlito, Calibri, "Segoe UI", Arial, sans-serif;
+  /* Sin ligaduras: con "ﬁ" (U+FB01) los lectores de ATS no encuentran "gráficas" o "certificación". */
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "clig" 0;
   font-size: var(--fs);
   line-height: 1.4;
   color: var(--ink);

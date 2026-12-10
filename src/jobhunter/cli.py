@@ -290,7 +290,7 @@ def cv_tailor(
     no_llm: bool = typer.Option(False, "--no-llm", help="Solo reglas: sin selección, resumen "
                                 "ni traducción con el LLM."),  # fmt: skip
     note: str = typer.Option("", "--note", help="Indicación de enfoque («más corto», «destaca "
-                             "PlayMatch»…); no aporta hechos."),  # fmt: skip
+                             "el proyecto final»…); no aporta hechos."),  # fmt: skip
 ) -> None:
     """CV adaptado a una oferta: data/output/<id>/cv.pdf, cv.json, cv_diff.md, report.json."""
     from rich.markup import escape
