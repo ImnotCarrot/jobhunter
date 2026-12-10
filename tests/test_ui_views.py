@@ -274,11 +274,11 @@ def test_documents_regenerate_with_hint(ui_env, monkeypatch) -> None:
     ui_env.qtbot.addWidget(v)
     v.load(1)  # aún sin documentos: el visor muestra el aviso y la regeneración funciona
     assert v.cv_pdf.page_count == 0
-    v.hint.setText("destaca PlayMatch")
+    v.hint.setText("destaca el proyecto final")
     v.b_regen_cv.click()
     v.b_regen_letter.click()
     wait_idle(ui_env)
-    assert calls == ["cv:1:light:None:destaca PlayMatch", "letter:1:destaca PlayMatch"]
+    assert calls == ["cv:1:light:None:destaca el proyecto final", "letter:1:destaca el proyecto final"]
     v.load(1)
     assert v.cv_pdf.page_count == 1
 

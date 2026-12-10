@@ -85,7 +85,7 @@ class TailorOptions:
     temperature_select: float | None = None  # None = temperature_extract del cliente
     temperature_write: float = 0.3
     use_cache: bool = True
-    # Indicación libre del candidato («más corto», «destaca PlayMatch»…): orienta el enfoque
+    # Indicación libre del candidato («más corto», «destaca el proyecto final»…): orienta el enfoque
     # del resumen y de los bullets reformulados; no aporta hechos (el validador no cambia).
     instructions: str = ""
 
