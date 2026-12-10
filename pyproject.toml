@@ -1,8 +1,10 @@
 [project]
 name = "jobhunter"
-version = "0.1.0"
+version = "1.0.0"
 description = "Asistente local de búsqueda de empleo (ofertas junior, CV adaptado y cartas con LLM local)"
-readme = "LEEME.md"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",
@@ -22,6 +24,9 @@ dependencies = [
     "structlog>=26.1.0",
     "typer>=0.29.3",
 ]
+
+[project.urls]
+Repository = "https://github.com/ImnotCarrot/jobhunter"
 
 [project.scripts]
 jobhunter = "jobhunter.cli:app"

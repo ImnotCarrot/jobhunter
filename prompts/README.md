@@ -1,4 +1,6 @@
-# JobHunter — cómo usar este paquete con Claude Code
+# Cómo se construyó JobHunter con Claude Code
+
+Este es el kit con el que arranqué el proyecto (antes se llamaba `LEEME.md`): las reglas de `CLAUDE.md`, las especificaciones de `docs/` y un encargo por fase en esta carpeta. Cada fase se hizo en una sesión, empezando en modo plan, y lo que salió de cada una está en [`docs/STATUS.md`](../docs/STATUS.md) y [`docs/DECISIONS.md`](../docs/DECISIONS.md). Para instalar y usar la app, ve al [README](../README.md).
 
 ## 1. Requisitos previos (PowerShell)
 ```powershell
@@ -50,7 +52,7 @@ Si quieres ver resultados útiles cuanto antes: 0 → 1 → 2 → 3 ya te da rec
 ## 5. Contenido
 ```
 CLAUDE.md                 ← lo lee Claude Code automáticamente
-LEEME.md                  ← este archivo
+prompts/README.md         ← este archivo
 docs/                     ← especificaciones (arquitectura, fuentes, CV, carta, LLM, estado, decisiones)
 prompts/                  ← un prompt por fase, listos para pegar
 config/                   ← plantillas de configuración

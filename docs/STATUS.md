@@ -334,3 +334,9 @@ IMAP contra un buzón real (hacen falta tus credenciales de aplicación y un cor
 ## Workday ya no se queda colgado (2026-12-07)
 - Con Workday respondiendo 429, cada petición se reintentaba 3 veces (≈20 s con la pausa de 5 s) y aun así se lanzaban las 9 búsquedas y los 15 detalles de cada una de las 4 empresas, casi todos de ofertas de EE. UU./India: de media hora a horas con la ejecución «en curso».
 - Ahora un 429 no se reintenta y corta Workday en esa ejecución (lo ya traído se guarda; las demás empresas constan con el error y se reintentan en la próxima). Solo se piden detalles de ofertas en España, remotas o con ubicación ambigua («2 Locations»). El cliente HTTP admite `retry_statuses` por petición. 3 tests nuevos.
+
+## Publicación como portafolio (2026-12-10)
+- `README.md` con capturas (`docs/img/`, datos de demostración), arquitectura, el validador anti-invención, stack, instalación y método de trabajo; `LICENSE` (MIT); CI en Windows (`.github/workflows/ci.yml`), Dependabot y plantilla de PR. `LEEME.md` pasa a `prompts/README.md`.
+- Examen ATS del CV: las plantillas ya no usan ligaduras (rompían «fi» en pdfminer/pypdf) y los enlaces del CV son clicables. 2 tests nuevos.
+- `test_cli_bench_unknown_model` ya no depende de `config/app.yaml` (fallaba en un clon limpio). Suite completa en verde en un clon sin `data/` ni configuración.
+- Sin nombres de mis proyectos en el código (texto de ayuda de la indicación).
