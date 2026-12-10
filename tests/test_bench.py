@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -136,9 +137,15 @@ def test_fixture_loader_errors(tmp_path: Path) -> None:
         load_job_fixtures(tmp_path)
 
 
-def test_cli_bench_unknown_model(monkeypatch) -> None:
+def test_cli_bench_unknown_model(monkeypatch, tmp_path: Path) -> None:
     import jobhunter.llm.bench as bench_mod
     from jobhunter.cli import app
+
+    # Independent of the developer's config/app.yaml (absent on a fresh clone and in CI).
+    root = Path(__file__).resolve().parents[1]
+    (tmp_path / "config").mkdir()
+    shutil.copy(root / "config" / "app.example.yaml", tmp_path / "config" / "app.yaml")
+    monkeypatch.setenv("JOBHUNTER_HOME", str(tmp_path))
 
     def fake_run_bench(*_a, **_kw):
         raise BenchError("Modelos no instalados: nope")
