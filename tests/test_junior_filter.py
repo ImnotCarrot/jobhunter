@@ -144,3 +144,37 @@ def test_extra_exclude_title_from_profile():
 ])  # fmt: skip
 def test_soft_marker_only_covers_what_it_qualifies(text: str, expected: Seniority) -> None:
     assert classify("Data Engineer", text).seniority is expected
+
+
+@pytest.mark.parametrize(
+    ("line", "low", "high"),
+    [
+        ("3+ años de experiencia", 3, 3),
+        ("Experiencia de 3 a 5 años", 3, 5),
+        ("2-4 years of experience", 2, 4),
+        ("At least two years of experience", 2, 2),
+        ("Three (3) years of professional experience", 3, 3),
+        ("24 meses de experiencia", 2, 2),
+        ("Experiencia: 1,5 años", 1.5, 1.5),
+    ],
+)
+def test_year_mentions_amounts(line, low, high) -> None:
+    """Qué cantidades reconoce `_AMOUNT`, en años."""
+    from jobhunter.pipeline.experience import year_mentions
+
+    (hit,) = year_mentions(line)
+    assert (hit.low, hit.high) == (low, high)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Contrato de 2 años",  # duración del contrato
+        "Somos una empresa con 20 años en el mercado",  # la empresa habla de sí misma
+        "Grado de 4 años en Informática",  # estudios
+    ],
+)
+def test_year_mentions_ignores_other_figures(line) -> None:
+    from jobhunter.pipeline.experience import year_mentions
+
+    assert year_mentions(line) == []
