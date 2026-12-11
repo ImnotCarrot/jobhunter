@@ -282,138 +282,174 @@ def _map_review_path(path: str) -> str:
     return path
 
 
-def convert(imported: ImportedCV, pdf_text: str, aliases: TechAliases) -> Conversion:
-    g = Grounder(pdf_text, aliases)
-    ids = _Ids()
-    flags: list[tuple[str, str]] = []
-    not_found = "no aparece en el PDF"
+_NOT_FOUND = "no aparece en el PDF"
 
-    def check(path: str, value: str) -> None:
-        if value and not g.has(value):
-            flags.append((path, not_found))
 
-    def techs(path: str, values: list[str]) -> list[str]:
+class _Converter:
+    """Pasa el CV que devuelve el LLM al formato del YAML maestro, sección a sección.
+
+    Cada valor se comprueba contra el texto del PDF; lo que no aparece se anota en `flags`
+    (acabará como `# REVISAR` en el YAML).
+    """
+
+    def __init__(self, pdf_text: str, aliases: TechAliases) -> None:
+        self.g = Grounder(pdf_text, aliases)
+        self.aliases = aliases
+        self.ids = _Ids()
+        self.flags: list[tuple[str, str]] = []
+
+    # ------------------------------------------------------------------ comprobaciones
+
+    def check(self, path: str, value: str) -> None:
+        if value and not self.g.has(value):
+            self.flags.append((path, _NOT_FOUND))
+
+    def techs(self, path: str, values: list[str]) -> list[str]:
+        """Tecnologías normalizadas («JS» → «JavaScript»), marcando las que no están en el PDF."""
         out = []
         for t in values:
             if not t.strip():
                 continue
-            out.append(aliases.normalize(t))
-            if not g.has_tech(t):
-                flags.append((f"{path}[{len(out) - 1}]", f"{not_found} (tecnología)"))
+            out.append(self.aliases.normalize(t))
+            if not self.g.has_tech(t):
+                self.flags.append((f"{path}[{len(out) - 1}]", f"{_NOT_FOUND} (tecnología)"))
         return out
 
-    def date(path: str, value: str, *, end: bool) -> str:
+    def date(self, path: str, value: str, *, end: bool) -> str:
         v, ok = _norm_date(value, end=end)
         if not ok:
-            flags.append((path.rsplit(".", 1)[0], f"fecha no interpretable ('{value}')"))
-        elif v and not g.has_date(v):
-            flags.append((path, "fecha inferida: no aparece así en el PDF"))
+            self.flags.append((path.rsplit(".", 1)[0], f"fecha no interpretable ('{value}')"))
+        elif v and not self.g.has_date(v):
+            self.flags.append((path, "fecha inferida: no aparece así en el PDF"))
         return v
 
-    b = imported.basics
-    basics = b.model_dump()
-    for key in ("name", "label", "email", "phone", "location"):
-        check(f"basics.{key}", getattr(b, key))
-    for key in ("github", "linkedin", "portfolio"):
-        check(f"basics.links.{key}", getattr(b.links, key))
-
-    data: dict = {"basics": basics, "summary_variants": []}
-    if imported.summary.strip():
-        data["summary_variants"].append(
-            {"id": ids.make("sum", "main"), "text": imported.summary.strip(), "tags": []}
-        )
-        check("summary_variants[0].text", imported.summary)
-
-    data["education"] = []
-    for i, e in enumerate(imported.education):
-        p = f"education[{i}]"
-        for key in ("institution", "degree", "area", "location"):
-            check(f"{p}.{key}", getattr(e, key))
-        for j, d in enumerate(e.details):
-            check(f"{p}.details[{j}]", d)
-        data["education"].append({
-            "id": ids.make("edu", e.degree or e.institution),
-            "institution": e.institution, "degree": e.degree, "area": e.area,
-            "location": e.location,
-            "start": date(f"{p}.start", e.start, end=False),
-            "end": date(f"{p}.end", e.end, end=True),
-            "details": [d for d in e.details if d.strip()],
-        })  # fmt: skip
-
-    data["experience"] = []
-    for i, x in enumerate(imported.experience):
-        p = f"experience[{i}]"
-        for key in ("company", "role", "location"):
-            check(f"{p}.{key}", getattr(x, key))
-        exp_id = ids.make("exp", x.company or x.role)
-        bullets = []
-        for j, bl in enumerate(x.bullets):
-            check(f"{p}.bullets[{j}].text", bl.text)
-            bullets.append({
-                "id": ids.make(exp_id, f"b{j + 1}"),
+    def bullets(self, path: str, owner_id: str, bullets: list) -> list[dict]:
+        out = []
+        for j, bl in enumerate(bullets):
+            self.check(f"{path}.bullets[{j}].text", bl.text)
+            out.append({
+                "id": self.ids.make(owner_id, f"b{j + 1}"),
                 "text": bl.text.strip(),
-                "tech": techs(f"{p}.bullets[{j}].tech", bl.tech),
+                "tech": self.techs(f"{path}.bullets[{j}].tech", bl.tech),
                 "tags": [],
             })  # fmt: skip
-        data["experience"].append({
-            "id": exp_id, "company": x.company, "role": x.role, "location": x.location,
-            "start": date(f"{p}.start", x.start, end=False),
-            "end": date(f"{p}.end", x.end, end=True),
-            "bullets": bullets,
-        })  # fmt: skip
+        return out
 
-    data["projects"] = []
-    for i, pr in enumerate(imported.projects):
-        p = f"projects[{i}]"
-        for key in ("name", "url", "description"):
-            check(f"{p}.{key}", getattr(pr, key))
-        prj_id = ids.make("prj", pr.name)
-        bullets = []
-        for j, bl in enumerate(pr.bullets):
-            check(f"{p}.bullets[{j}].text", bl.text)
-            bullets.append({
-                "id": ids.make(prj_id, f"b{j + 1}"), "text": bl.text.strip(),
-                "tech": techs(f"{p}.bullets[{j}].tech", bl.tech), "tags": [],
+    # ------------------------------------------------------------------ secciones
+
+    def basics(self, imported: ImportedCV) -> dict:
+        b = imported.basics
+        for key in ("name", "label", "email", "phone", "location"):
+            self.check(f"basics.{key}", getattr(b, key))
+        for key in ("github", "linkedin", "portfolio"):
+            self.check(f"basics.links.{key}", getattr(b.links, key))
+        return b.model_dump()
+
+    def summary_variants(self, imported: ImportedCV) -> list[dict]:
+        if not imported.summary.strip():
+            return []
+        self.check("summary_variants[0].text", imported.summary)
+        return [{"id": self.ids.make("sum", "main"), "text": imported.summary.strip(), "tags": []}]
+
+    def education(self, imported: ImportedCV) -> list[dict]:
+        out = []
+        for i, e in enumerate(imported.education):
+            p = f"education[{i}]"
+            for key in ("institution", "degree", "area", "location"):
+                self.check(f"{p}.{key}", getattr(e, key))
+            for j, d in enumerate(e.details):
+                self.check(f"{p}.details[{j}]", d)
+            out.append({
+                "id": self.ids.make("edu", e.degree or e.institution),
+                "institution": e.institution, "degree": e.degree, "area": e.area,
+                "location": e.location,
+                "start": self.date(f"{p}.start", e.start, end=False),
+                "end": self.date(f"{p}.end", e.end, end=True),
+                "details": [d for d in e.details if d.strip()],
             })  # fmt: skip
-        data["projects"].append({
-            "id": prj_id, "name": pr.name, "url": pr.url, "description": pr.description,
-            "bullets": bullets, "tech": techs(f"{p}.tech", pr.tech), "tags": [],
-        })  # fmt: skip
+        return out
 
-    data["skills"] = []
-    for i, sg in enumerate(imported.skills):
-        items = []
-        for t in sg.items:
-            if not t.strip():
-                continue
-            items.append({"name": aliases.normalize(t)})
-            if not g.has_tech(t):
-                flags.append((f"skills[{i}].items[{len(items) - 1}].name", not_found))
-        check(f"skills[{i}].category", sg.category)
-        data["skills"].append(
-            {"id": ids.make("sk", sg.category or f"grupo{i + 1}"), "category": sg.category,
-             "items": items}
-        )  # fmt: skip
+    def experience(self, imported: ImportedCV) -> list[dict]:
+        out = []
+        for i, x in enumerate(imported.experience):
+            p = f"experience[{i}]"
+            for key in ("company", "role", "location"):
+                self.check(f"{p}.{key}", getattr(x, key))
+            exp_id = self.ids.make("exp", x.company or x.role)
+            bullets = self.bullets(p, exp_id, x.bullets)
+            out.append({
+                "id": exp_id, "company": x.company, "role": x.role, "location": x.location,
+                "start": self.date(f"{p}.start", x.start, end=False),
+                "end": self.date(f"{p}.end", x.end, end=True),
+                "bullets": bullets,
+            })  # fmt: skip
+        return out
 
-    data["languages"] = []
-    for i, la in enumerate(imported.languages):
-        check(f"languages[{i}].lang", la.lang)
-        check(f"languages[{i}].level", la.level)
-        data["languages"].append({"lang": la.lang, "level": la.level})
+    def projects(self, imported: ImportedCV) -> list[dict]:
+        out = []
+        for i, pr in enumerate(imported.projects):
+            p = f"projects[{i}]"
+            for key in ("name", "url", "description"):
+                self.check(f"{p}.{key}", getattr(pr, key))
+            prj_id = self.ids.make("prj", pr.name)
+            bullets = self.bullets(p, prj_id, pr.bullets)
+            out.append({
+                "id": prj_id, "name": pr.name, "url": pr.url, "description": pr.description,
+                "bullets": bullets, "tech": self.techs(f"{p}.tech", pr.tech), "tags": [],
+            })  # fmt: skip
+        return out
 
-    data["certifications"] = []
-    for i, c in enumerate(imported.certifications):
-        p = f"certifications[{i}]"
-        check(f"{p}.name", c.name)
-        check(f"{p}.issuer", c.issuer)
-        data["certifications"].append({
-            "id": ids.make("cert", c.name), "name": c.name, "issuer": c.issuer,
-            "date": date(f"{p}.date", c.date, end=False), "url": "",
-        })  # fmt: skip
+    def skills(self, imported: ImportedCV) -> list[dict]:
+        out = []
+        for i, sg in enumerate(imported.skills):
+            items = []
+            for t in sg.items:
+                if not t.strip():
+                    continue
+                items.append({"name": self.aliases.normalize(t)})
+                if not self.g.has_tech(t):
+                    self.flags.append((f"skills[{i}].items[{len(items) - 1}].name", _NOT_FOUND))
+            self.check(f"skills[{i}].category", sg.category)
+            out.append({"id": self.ids.make("sk", sg.category or f"grupo{i + 1}"),
+                        "category": sg.category, "items": items})  # fmt: skip
+        return out
 
-    for rf in imported.review:
-        flags.append((_map_review_path(rf.path), rf.reason.strip() or "dudoso según el LLM"))
-    return Conversion(data=data, flags=flags)
+    def languages(self, imported: ImportedCV) -> list[dict]:
+        out = []
+        for i, la in enumerate(imported.languages):
+            self.check(f"languages[{i}].lang", la.lang)
+            self.check(f"languages[{i}].level", la.level)
+            out.append({"lang": la.lang, "level": la.level})
+        return out
+
+    def certifications(self, imported: ImportedCV) -> list[dict]:
+        out = []
+        for i, c in enumerate(imported.certifications):
+            p = f"certifications[{i}]"
+            self.check(f"{p}.name", c.name)
+            self.check(f"{p}.issuer", c.issuer)
+            out.append({
+                "id": self.ids.make("cert", c.name), "name": c.name, "issuer": c.issuer,
+                "date": self.date(f"{p}.date", c.date, end=False), "url": "",
+            })  # fmt: skip
+        return out
+
+
+def convert(imported: ImportedCV, pdf_text: str, aliases: TechAliases) -> Conversion:
+    c = _Converter(pdf_text, aliases)
+    data = {
+        "basics": c.basics(imported),
+        "summary_variants": c.summary_variants(imported),
+        "education": c.education(imported),
+        "experience": c.experience(imported),
+        "projects": c.projects(imported),
+        "skills": c.skills(imported),
+        "languages": c.languages(imported),
+        "certifications": c.certifications(imported),
+    }
+    for rf in imported.review:  # lo que el propio LLM marcó como dudoso
+        c.flags.append((_map_review_path(rf.path), rf.reason.strip() or "dudoso según el LLM"))
+    return Conversion(data=data, flags=c.flags)
 
 
 # --------------------------------------------------------------------------- orquestación

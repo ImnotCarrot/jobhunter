@@ -37,7 +37,13 @@ from jobhunter.pipeline.normalize import (
     normalize,
 )
 from jobhunter.pipeline.relevance import assess
-from jobhunter.sources.base import FetchContext, JobSource, RawJob, describe_error
+from jobhunter.sources.base import (
+    FetchContext,
+    JobSource,
+    RawJob,
+    ScopeResult,
+    describe_error,
+)
 from jobhunter.sources.http import HttpClient
 
 log = get_logger("collect")
@@ -96,6 +102,16 @@ class DuplicateIndex:
 
     def candidates(self, company: str) -> list[Candidate]:
         return self.by_company.get(norm_company(company), [])
+
+
+@dataclass
+class _Tally:
+    """Recuento de una ejecución de una fuente."""
+
+    stats: Counter[str] = field(default_factory=Counter)
+    errors: list[dict[str, Any]] = field(default_factory=list)
+    scopes_ok: int = 0
+    scopes_err: int = 0
 
 
 class Collector:
@@ -359,6 +375,7 @@ class Collector:
 
     # ------------------------------------------------------------------ una fuente
     def run_source(self, source: JobSource, http: HttpClient) -> SourceRunResult:
+        """Recolecta una fuente y deja constancia en `runs`. Un fallo no detiene el resto."""
         name = source.name
         with self.sf() as s:
             reason = getattr(source, "skip_reason", None) or self._too_soon(s, name)
@@ -371,78 +388,88 @@ class Collector:
                 return SourceRunResult(name, run.id, "skipped", {}, [], reason)
             s.commit()
 
-            stats: Counter[str] = Counter()
-            errors: list[dict[str, Any]] = []
-            scopes_ok = scopes_err = 0
-            known = {
-                e for (e,) in s.execute(
-                    select(Job.external_id).where(
-                        Job.source == name, Job.description_text.is_not(None)
-                    )
-                )
-            }  # fmt: skip
-            ctx = FetchContext(http=http, known_ids=known, max_pages=self.cfg.max_pages.get(name))
+            tally = _Tally()
+            ctx = FetchContext(http=http, known_ids=self._known_ids(s, name),
+                               max_pages=self.cfg.max_pages.get(name))  # fmt: skip
             try:
                 for res in source.fetch(ctx):
-                    if not res.ok:
-                        scopes_err += 1
-                        errors.append({"scope": res.scope, "error": res.error})
-                        log.warning("source scope failed", source=name, scope=res.scope,
-                                    error=res.error)  # fmt: skip
-                        continue
-                    scopes_ok += 1
-                    seen: set[str] = set()
-                    for raw in res.jobs:
-                        stats["fetched"] += 1
-                        try:
-                            with s.begin_nested():
-                                out = self.upsert(s, raw)
-                        except Exception as exc:  # noqa: BLE001
-                            stats["job_errors"] += 1
-                            if len(errors) < MAX_ERRORS_PER_RUN:
-                                errors.append({"scope": res.scope, "job": raw.external_id,
-                                               "error": describe_error(exc)})  # fmt: skip
-                            seen.add(str(raw.external_id))
-                            continue
-                        seen.add(out.job.external_id)
-                        stats[out.kind] += 1
-                        if out.reactivated:
-                            stats["reactivated"] += 1
-                        if out.kind == "new":
-                            stats[out.job.seniority.value] += 1
-                            if out.job.is_relevant:
-                                stats["relevant_new"] += 1
-                                stats[f"relevant_{out.job.seniority.value}"] += 1
-                    if source.complete_listing and res.complete:
-                        stats["deactivated"] += self._mark_missing(s, name, res.scope, seen)
-                    s.commit()
+                    self._save_scope(s, source, res, tally)
             except Exception as exc:  # noqa: BLE001  (fallo inesperado de la fuente entera)
                 s.rollback()
-                scopes_err += 1
-                errors.append({"scope": None, "error": describe_error(exc)})
+                tally.scopes_err += 1
+                tally.errors.append({"scope": None, "error": describe_error(exc)})
                 log.error("source failed", source=name, error=describe_error(exc))
+            if not source.complete_listing and tally.scopes_ok:
+                tally.stats["deactivated"] += self._expire_stale(s, name)
+            return self._finish_run(s, run.id, name, tally)
 
-            if not source.complete_listing and scopes_ok:
-                stats["deactivated"] += self._expire_stale(s, name)
+    def _known_ids(self, s: Session, source: str) -> set[str]:
+        """Ofertas de la fuente que ya tienen descripción (no hace falta pedir su detalle)."""
+        rows = s.execute(select(Job.external_id).where(
+            Job.source == source, Job.description_text.is_not(None)))  # fmt: skip
+        return {e for (e,) in rows}
 
-            if scopes_err and not scopes_ok:
-                status = "failed"
-            elif scopes_err:
-                status = "partial"
-            else:
-                status = "ok"
-            run = s.get(Run, run.id)
-            assert run is not None
-            run.status = status
-            run.finished_at = self.now()
-            run.fetched = stats["fetched"]
-            run.new = stats["new"]
-            run.updated = stats["updated"]
-            run.stats = dict(stats)
-            run.errors = errors or None
-            s.commit()
-            log.info("source done", source=name, status=status, **{k: v for k, v in stats.items()})
-            return SourceRunResult(name, run.id, status, dict(stats), errors)
+    def _save_scope(
+        self, s: Session, source: JobSource, res: ScopeResult, tally: _Tally
+    ) -> None:
+        """Guarda las ofertas de un ámbito (una empresa, una consulta…)."""
+        if not res.ok:
+            tally.scopes_err += 1
+            tally.errors.append({"scope": res.scope, "error": res.error})
+            log.warning("source scope failed", source=source.name, scope=res.scope,
+                        error=res.error)  # fmt: skip
+            return
+        tally.scopes_ok += 1
+        seen: set[str] = set()
+        for raw in res.jobs:
+            seen.add(self._save_job(s, raw, res.scope, tally))
+        if source.complete_listing and res.complete:
+            tally.stats["deactivated"] += self._mark_missing(s, source.name, res.scope, seen)
+        s.commit()
+
+    def _save_job(self, s: Session, raw: RawJob, scope: str | None, tally: _Tally) -> str:
+        """Inserta o actualiza una oferta y la cuenta. Devuelve su id externo."""
+        stats = tally.stats
+        stats["fetched"] += 1
+        try:
+            with s.begin_nested():  # si esta oferta falla, solo se deshace ella
+                out = self.upsert(s, raw)
+        except Exception as exc:  # noqa: BLE001
+            stats["job_errors"] += 1
+            if len(tally.errors) < MAX_ERRORS_PER_RUN:
+                tally.errors.append({"scope": scope, "job": raw.external_id,
+                                     "error": describe_error(exc)})  # fmt: skip
+            return str(raw.external_id)
+        stats[out.kind] += 1
+        if out.reactivated:
+            stats["reactivated"] += 1
+        if out.kind == "new":
+            stats[out.job.seniority.value] += 1
+            if out.job.is_relevant:
+                stats["relevant_new"] += 1
+                stats[f"relevant_{out.job.seniority.value}"] += 1
+        return out.job.external_id
+
+    def _finish_run(self, s: Session, run_id: int, name: str, tally: _Tally) -> SourceRunResult:
+        if tally.scopes_err and not tally.scopes_ok:
+            status = "failed"
+        elif tally.scopes_err:
+            status = "partial"
+        else:
+            status = "ok"
+        stats = tally.stats
+        run = s.get(Run, run_id)
+        assert run is not None
+        run.status = status
+        run.finished_at = self.now()
+        run.fetched = stats["fetched"]
+        run.new = stats["new"]
+        run.updated = stats["updated"]
+        run.stats = dict(stats)
+        run.errors = tally.errors or None
+        s.commit()
+        log.info("source done", source=name, status=status, **dict(stats))
+        return SourceRunResult(name, run.id, status, dict(stats), tally.errors)
 
     def run(self, sources: list[JobSource], http: HttpClient) -> list[SourceRunResult]:
         results = []
