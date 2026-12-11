@@ -21,7 +21,7 @@ from jobhunter.sources import (
 from jobhunter.sources import smartrecruiters as sr
 from jobhunter.sources.base import FetchContext
 from jobhunter.sources.companies import Company, load_companies
-from jobhunter.sources.http import HttpClient
+from jobhunter.sources.http import HttpClient, HttpSettings
 from jobhunter.sources.registry import build_sources
 
 FIX = Path(__file__).parent / "fixtures" / "sources"
@@ -33,7 +33,7 @@ def _json(name: str):
 
 @pytest.fixture
 def http():
-    c = HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda s: None)
+    c = HttpClient(HttpSettings(domain_delay_s=0, max_retries=0), sleep=lambda s: None)
     yield c
     c.close()
 
@@ -318,7 +318,8 @@ def test_adzuna_fetch_sends_keys_and_isolates_failures(caplog):
         side_effect=[httpx.Response(200, json=_json("adzuna.json")), httpx.Response(500)]
     )
     src = AdzunaSource("ID123", "KEY456", queries=("a", "b"))
-    ctx = FetchContext(http=HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda s: None))
+    http = HttpClient(HttpSettings(domain_delay_s=0, max_retries=0), sleep=lambda s: None)
+    ctx = FetchContext(http=http)
     res = list(src.fetch(ctx))
     assert [r.scope for r in res] == ["a", "b"]
     assert res[0].ok and len(res[0].jobs) == 4 and not res[0].complete

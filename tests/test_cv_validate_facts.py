@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from jobhunter.cv.aliases import TechAliases
 from jobhunter.cv.facts import build_facts, extract_numbers, generate_facts
 from jobhunter.cv.interview import (
+    NewProject,
     add_bullet,
     add_entry,
     add_project,
@@ -182,10 +183,8 @@ def test_add_bullet_keeps_comments_and_validates(cv_file, aliases) -> None:
 
 def test_add_project_and_entry(cv_file, aliases) -> None:
     for _ in range(2):
-        pid = add_project(
-            cv_file, "PadelBook", "Otra app", ["Flask"], bullets=[("API en Flask", ["Flask"])],
-            aliases=aliases,
-        )  # fmt: skip
+        new = NewProject("PadelBook", "Otra app", ["Flask"], bullets=[("API en Flask", ["Flask"])])
+        pid = add_project(cv_file, new, aliases=aliases)
     assert pid == "prj_padelbook_2"  # id único aunque el nombre se repita
     cid = add_entry(cv_file, "certifications", {"name": "Curso X", "issuer": "Y",
                                                  "date": "2024-05"}, aliases)  # fmt: skip

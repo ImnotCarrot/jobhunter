@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -34,60 +34,103 @@ def _period(start: str, end: str) -> str:
 
 
 def build_questions(cv: MasterCV) -> list[Question]:
-    q: list[Question] = []
-    add = lambda t, s, p=2: q.append(Question(t, s, p))  # noqa: E731
+    """Preguntas para completar el CV maestro, de la más a la menos importante (1 → 3)."""
+    q = [
+        *_ask_experience(cv),
+        *_ask_projects(cv),
+        *_ask_bullet_tech(cv),
+        *_ask_education(cv),
+        *_ask_profile(cv),
+        *_ask_numbers(cv),
+    ]
+    return sorted(q, key=lambda x: x.priority)  # estable: respeta el orden dentro de cada nivel
 
+
+def _non_tech(cv: MasterCV) -> set[str]:
+    return {x.id for x in cv.experience if not is_technical(x)}
+
+
+def _ask_experience(cv: MasterCV) -> list[Question]:
+    out = []
     for x in cv.experience:
         where = f"{x.role or 'tu puesto'} en {x.company or '?'} ({_period(x.start, x.end)})"
         if is_technical(x) and len(x.bullets) < 3:
-            add(x.id, f"{where}: ¿qué tareas concretas hiciste? Para cada una: qué construiste, "
-                "con qué tecnologías y para qué servía. (Solo cifras que puedas confirmar.)", 1)
-    if not any("fct" in (x.role + x.company).lower() or "práctic" in x.role.lower()
-               or "intern" in x.role.lower() for x in cv.experience):  # fmt: skip
-        add("experience", "¿Hiciste FCT/prácticas que no aparezcan en el CV? Empresa, fechas, "
-            "puesto, qué hiciste y con qué tecnologías.", 1)  # fmt: skip
+            out.append(Question(x.id, f"{where}: ¿qué tareas concretas hiciste? Para cada una: "
+                                "qué construiste, con qué tecnologías y para qué servía. (Solo "
+                                "cifras que puedas confirmar.)", 1))  # fmt: skip
+    has_internship = any(
+        "fct" in (x.role + x.company).lower() or "práctic" in x.role.lower()
+        or "intern" in x.role.lower() for x in cv.experience
+    )  # fmt: skip
+    if not has_internship:
+        out.append(Question("experience", "¿Hiciste FCT/prácticas que no aparezcan en el CV? "
+                            "Empresa, fechas, puesto, qué hiciste y con qué tecnologías.", 1))
+    return out
 
+
+def _ask_projects(cv: MasterCV) -> list[Question]:
+    out = []
     if len(cv.projects) < 3:
-        add("projects", "¿Tienes proyectos propios, de clase, el proyecto final/TFG o de "
-            "hackathons que no estén en el CV? Para cada uno: nombre, qué hace, tu papel, "
-            "tecnologías, enlace (GitHub/demo) y fechas.", 1)  # fmt: skip
+        out.append(Question("projects", "¿Tienes proyectos propios, de clase, el proyecto "
+                            "final/TFG o de hackathons que no estén en el CV? Para cada uno: "
+                            "nombre, qué hace, tu papel, tecnologías, enlace (GitHub/demo) y "
+                            "fechas.", 1))  # fmt: skip
     for p in cv.projects:
         if not p.bullets or not p.description:
-            add(p.id, f"Proyecto «{p.name}»: ¿qué problema resuelve y qué parte hiciste tú? "
-                "¿Con qué tecnologías? ¿Tiene enlace?", 1)  # fmt: skip
+            out.append(Question(p.id, f"Proyecto «{p.name}»: ¿qué problema resuelve y qué parte "
+                                "hiciste tú? ¿Con qué tecnologías? ¿Tiene enlace?", 1))  # fmt: skip
+    return out
 
-    non_tech = {x.id for x in cv.experience if not is_technical(x)}
-    for _path, parent, b in cv.iter_bullets():
-        if not b.tech and parent not in non_tech:
-            add(b.id, f"«{b.text}»: ¿qué tecnologías usaste ahí?", 2)
 
-    for e in cv.education:
-        if not e.details:
-            add(e.id, f"{e.degree or 'Tus estudios'} ({_period(e.start, e.end)}): ¿proyecto "
-                "final, nota media, asignaturas o logros que quieras destacar?", 2)  # fmt: skip
+def _ask_bullet_tech(cv: MasterCV) -> list[Question]:
+    non_tech = _non_tech(cv)
+    return [
+        Question(b.id, f"«{b.text}»: ¿qué tecnologías usaste ahí?", 2)
+        for _path, parent, b in cv.iter_bullets()
+        if not b.tech and parent not in non_tech
+    ]
 
+
+def _ask_education(cv: MasterCV) -> list[Question]:
+    return [
+        Question(e.id, f"{e.degree or 'Tus estudios'} ({_period(e.start, e.end)}): ¿proyecto "
+                 "final, nota media, asignaturas o logros que quieras destacar?", 2)
+        for e in cv.education
+        if not e.details
+    ]  # fmt: skip
+
+
+def _ask_profile(cv: MasterCV) -> list[Question]:
+    """Certificaciones, variantes del resumen, skills sin respaldo e idiomas."""
+    out = []
     if not cv.certifications:
-        add("certifications", "¿Cursos o certificaciones (nombre, emisor, fecha, enlace)?", 2)
+        out.append(Question("certifications",
+                            "¿Cursos o certificaciones (nombre, emisor, fecha, enlace)?", 2))
     if len(cv.summary_variants) < 2:
-        add("summary_variants", "¿A qué tipo de puesto apuntas (backend, frontend, fullstack, "
-            "datos…)? Dame 2–3 frases tuyas para cada enfoque y las guardo como variantes "
-            "del resumen.", 2)  # fmt: skip
-
+        out.append(Question("summary_variants", "¿A qué tipo de puesto apuntas (backend, "
+                            "frontend, fullstack, datos…)? Dame 2–3 frases tuyas para cada "
+                            "enfoque y las guardo como variantes del resumen.", 2))  # fmt: skip
     used = {t.lower() for t in cv.used_tech()}
     for name in cv.skills_needing_evidence():
         if name.lower() not in used:
-            add("skills", f"Tienes «{name}» en skills: ¿en qué proyecto o experiencia lo "
-                "usaste? (Si en ninguno, ¿lo mantenemos?)", 2)  # fmt: skip
-
-    unquantified = [
-        b for _p, par, b in cv.iter_bullets() if par not in non_tech and not extract_numbers(b.text)
-    ]
-    for b in unquantified[:3]:
-        add(b.id, f"«{b.text}»: ¿hay un dato verificable (nº de usuarios, pantallas, tests, "
-            "% de mejora)? Solo si es exacto; si no, lo dejamos así.", 3)  # fmt: skip
+            out.append(Question("skills", f"Tienes «{name}» en skills: ¿en qué proyecto o "
+                                "experiencia lo usaste? (Si en ninguno, ¿lo mantenemos?)", 2))
     if not cv.languages:
-        add("languages", "¿Qué idiomas hablas y con qué nivel (certificado si lo hay)?", 2)
-    return sorted(q, key=lambda x: x.priority)
+        out.append(Question("languages",
+                            "¿Qué idiomas hablas y con qué nivel (certificado si lo hay)?", 2))
+    return out
+
+
+def _ask_numbers(cv: MasterCV) -> list[Question]:
+    """Hasta 3 bullets técnicos sin ninguna cifra."""
+    non_tech = _non_tech(cv)
+    plain = [b for _p, par, b in cv.iter_bullets()
+             if par not in non_tech and not extract_numbers(b.text)]  # fmt: skip
+    return [
+        Question(b.id, f"«{b.text}»: ¿hay un dato verificable (nº de usuarios, pantallas, tests, "
+                 "% de mejora)? Solo si es exacto; si no, lo dejamos así.", 3)
+        for b in plain[:3]
+    ]  # fmt: skip
 
 
 # --------------------------------------------------------------------------- escritura
@@ -158,32 +201,36 @@ def add_bullet(
     return new_id
 
 
-def add_project(
-    path: Path,
-    name: str,
-    description: str,
-    tech: list[str],
-    *,
-    url: str = "",
-    start: str = "",
-    end: str = "",
-    bullets: list[tuple[str, list[str]]] | None = None,
-    tags: list[str] | None = None,
-    aliases: TechAliases | None = None,
-) -> str:
+@dataclass
+class NewProject:
+    """Proyecto que se añade al CV maestro. `bullets`: (texto, tecnologías) de cada logro."""
+
+    name: str
+    description: str
+    tech: list[str]
+    url: str = ""
+    start: str = ""
+    end: str = ""
+    bullets: list[tuple[str, list[str]]] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+
+
+def add_project(path: Path, new: NewProject, *, aliases: TechAliases | None = None) -> str:
+    """Añade el proyecto con ids nuevos (conserva los comentarios del YAML) y devuelve su id."""
     aliases = aliases or get_aliases()
     root = load_rt(path)
     used = _ids_in(root)
-    prj_id = _new_id(used, "prj", name)
+    prj_id = _new_id(used, "prj", new.name)
     used.add(prj_id)
     bl = []
-    for i, (text, btech) in enumerate(bullets or [], 1):
+    for i, (text, btech) in enumerate(new.bullets, 1):
         bid = _new_id(used, f"{prj_id}_b{i}")
         used.add(bid)
         bl.append({"id": bid, "text": text.strip(), "tech": list(btech), "tags": []})
     project = {
-        "id": prj_id, "name": name.strip(), "url": url, "description": description.strip(),
-        "start": start, "end": end, "bullets": bl, "tech": list(tech), "tags": tags or [],
+        "id": prj_id, "name": new.name.strip(), "url": new.url,
+        "description": new.description.strip(), "start": new.start, "end": new.end,
+        "bullets": bl, "tech": list(new.tech), "tags": list(new.tags),
     }  # fmt: skip
     if root.get("projects") is None:
         root["projects"] = CommentedSeq()

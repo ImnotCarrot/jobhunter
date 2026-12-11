@@ -10,24 +10,33 @@ from dataclasses import dataclass
 
 from jobhunter.pipeline import sections
 
+# ----------------------------------------------------------------- cantidades («3+ años»)
+
 _NUM_WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
     "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "cero": 0, "un": 1, "uno": 1, "una": 1,
     "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9,
-    "diez": 10, "doce": 12, "ein": 1, "einem": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5,
+    "diez": 10, "doce": 12,
 }  # fmt: skip
-_NUM = r"(?:\d{1,2}(?:[.,]\d)?|(?:" + "|".join(_NUM_WORDS) + r")(?![a-zñ]))"
-_PAREN = r"(?:\s*\(\w{1,6}\))?"  # "three (3) years"
+# Una cifra («3», «1,5») o un número escrito («three», «dos»).
+_NUMBER = r"(?:\d{1,2}(?:[.,]\d)?|(?:" + "|".join(_NUM_WORDS) + r")(?![a-zñ]))"
+_PAREN = r"(?:\s*\(\w{1,6}\))?"  # «three (3) years»
+_OR_MORE = r"(?:\+|or more|or above|o más|o mas)?"
+_RANGE_SEP = r"(?:-|–|—|/|to\b|a\b|y\b|o\b|or\b|and\b|hasta\b)"  # «3 a 5», «2-4»
+_UNIT = r"(?P<unit>years?|yrs?|años?|anos?|months?|meses|mes)(?![a-zñ])"
 _AMOUNT = re.compile(
-    r"(?<![\w.,])(?P<plus>\+\s?)?(?P<lo>" + _NUM + r")" + _PAREN +
-    r"\s*(?:\+|or more|or above|o más|o mas)?\s*"
-    r"(?:(?:-|–|—|/|to\b|a\b|y\b|o\b|or\b|and\b|bis\b|hasta\b)\s*"
-    r"(?P<hi>" + _NUM + r")" + _PAREN + r"\s*\+?)?"
-    r"[\s\-]*(?P<unit>years?|yrs?|años?|anos?|jahre[n]?|months?|meses|mes|monate[n]?)(?![a-zñ])",
+    r"(?<![\w.,])"  # no va pegada a otra cifra ni a una palabra
+    r"(?P<plus>\+\s?)?"  # «+2 años»
+    rf"(?P<lo>{_NUMBER}){_PAREN}\s*{_OR_MORE}\s*"  # primera cifra
+    rf"(?:{_RANGE_SEP}\s*(?P<hi>{_NUMBER}){_PAREN}\s*\+?)?"  # segunda cifra, si es un rango
+    rf"[\s\-]*{_UNIT}",
     re.I,
 )
+
+# ----------------------------------------------------------------- contexto de la frase
+
 _EXPERIENCE = re.compile(
-    r"experienc|experiencia|erfahrung|\bexp\b|trabajando|desarrollando|programando|"
+    r"experienc|experiencia|\bexp\b|trabajando|desarrollando|programando|"
     r"\bworking\b|\bdeveloping\b", re.I
 )
 _MINIMUM = re.compile(r"(?:m[ií]nimo|minimum|min\.|at least|al menos)\W*(?:de |of )?$", re.I)
@@ -37,7 +46,7 @@ _CANDIDATE = re.compile(
 )
 _SOFT = re.compile(
     r"valorable|deseable|se valorar|valoraremos|nice to have|\ba plus\b|preferred|"
-    r"preferably|preferiblemente|ideally|idealmente|bonus|wünschenswert|"
+    r"preferably|preferiblemente|ideally|idealmente|bonus|"
     r"no (?:es )?imprescindible|not (?:required|necessary|mandatory)", re.I
 )
 # «preferiblemente en banca»: seguido de algo, matiza ese algo y no los años.
@@ -71,23 +80,28 @@ _COMPANY = re.compile(
 _MAX_PLAUSIBLE_YEARS = 15  # más es lo que la empresa cuenta de sí misma
 _SENTENCE_END = re.compile(r"[.;!?](?=\s)|•")
 
-_NO_EXPERIENCE = re.compile(
-    r"sin (?:necesidad de )?experiencia(?: (?:previa|laboral|profesional))*(?! (?:en|con)\b)|"
+# ----------------------------------------------------------------- «sin experiencia»
+
+_KIND_ES = r"(?: (?:previa|laboral|profesional))*"  # «experiencia previa laboral»
+_NOT_WITH_ES = r"(?! (?:en|con)\b)"  # «sin experiencia en Java» habla de Java, no del puesto
+_NOT_WITH_EN = r"(?! (?:with|in)\b)"
+_KIND_EN = r"(?:(?:prior|previous|professional|work|working) )*"
+_NO_EXPERIENCE_PATTERNS = [
+    rf"sin (?:necesidad de )?experiencia{_KIND_ES}{_NOT_WITH_ES}",
     r"no (?:se )?(?:requiere|requerimos|necesita|necesitas|necesitamos|precisa|exige|pedimos)n?"
-    r" (?:de )?(?:tener )?experiencia(?: (?:previa|laboral|profesional))*(?! (?:en|con)\b)|"
+    rf" (?:de )?(?:tener )?experiencia{_KIND_ES}{_NOT_WITH_ES}",
     r"no (?:es|hace falta|ser[aá]) (?:necesari[ao] |imprescindible |obligatori[ao] )?"
-    r"(?:tener |contar con )?experiencia(?: (?:previa|laboral|profesional))*(?! (?:en|con)\b)|"
-    r"experiencia(?: previa)? no (?:es )?(?:necesaria|requerida|imprescindible)|"
-    r"primer empleo|primera experiencia (?:laboral|profesional)|"
-    r"\bno (?:(?:prior|previous|professional|work|working) )*experience"
-    r"(?: (?:is )?(?:required|needed|necessary))?\b(?! (?:with|in)\b)|"
-    r"experience(?: is)? not (?:required|needed|necessary)|"
-    r"without (?:(?:prior|previous|professional|work) )*experience\b(?! (?:with|in)\b)|"
-    r"(?:don'?t|don’t|do not) need (?:any )?(?:(?:prior|previous) )?experience\b"
-    r"(?! (?:with|in)\b)|"
+    rf"(?:tener |contar con )?experiencia{_KIND_ES}{_NOT_WITH_ES}",
+    r"experiencia(?: previa)? no (?:es )?(?:necesaria|requerida|imprescindible)",
+    r"primer empleo",
+    r"primera experiencia (?:laboral|profesional)",
+    rf"\bno {_KIND_EN}experience(?: (?:is )?(?:required|needed|necessary))?\b{_NOT_WITH_EN}",
+    r"experience(?: is)? not (?:required|needed|necessary)",
+    rf"without (?:(?:prior|previous|professional|work) )*experience\b{_NOT_WITH_EN}",
+    rf"(?:don'?t|don’t|do not) need (?:any )?(?:(?:prior|previous) )?experience\b{_NOT_WITH_EN}",
     r"\bfirst job\b(?! (?:will|is|was|would))",
-    re.I,
-)
+]
+_NO_EXPERIENCE = re.compile("|".join(_NO_EXPERIENCE_PATTERNS), re.I)
 _NEGATED = re.compile(
     r"(?:abstenerse|no (?:se )?(?:aceptan|admiten|consideran)|will not|cannot|not consider)"
     r"[^.;]{0,60}$", re.I
@@ -143,29 +157,52 @@ def _is_optional(before: str, after: str) -> bool:
     )
 
 
+def _years(m: re.Match[str]) -> tuple[float, float, bool]:
+    """(mínimo, máximo, ¿estaba en meses?) de una cantidad, siempre en años."""
+    low = _to_number(m["lo"])
+    high = max(low, _to_number(m["hi"])) if m["hi"] else low
+    months = m["unit"].lower().startswith(("mes", "month"))
+    if months:
+        return low / 12, high / 12, True
+    return low, high, False
+
+
+def _is_other_figure(low: float, before: str, after: str) -> bool:
+    """¿La cifra habla de otra cosa (contrato, estudios, edad, historia de la empresa)?"""
+    return bool(
+        low > _MAX_PLAUSIBLE_YEARS
+        or _NOT_BEFORE.search(before)
+        or _NOT_AFTER.search(after)
+        or _COMPANY.search(before)
+    )
+
+
+def _asks_for_experience(
+    line: str, m: re.Match[str], before: str, after: str, section: str, months: bool
+) -> bool:
+    """¿La cifra es experiencia pedida? Basta una de estas pistas."""
+    if _EXPERIENCE.search(f"{before} {after}"):  # «años de experiencia», «working with»
+        return True
+    marked = bool(m["plus"]) or "+" in m.group(0) or bool(_MINIMUM.search(before))
+    if not months and (section in (sections.REQUIREMENTS, sections.NICE) or marked):
+        return True  # «3+ years» o una cifra en el apartado de requisitos
+    if not months and _CANDIDATE.search(before):  # «el candidato tendrá 6 años en Java»
+        return True
+    rest = re.sub(r"[\W_]+", "", line[: m.start()] + line[m.end() :])
+    return len(rest) < 12  # la línea es poco más que la cifra
+
+
 def year_mentions(line: str, section: str = sections.ABOUT) -> list[Mention]:
     """Cantidades de experiencia pedidas en una línea."""
     if section == sections.BENEFITS:
         return []
     out = []
     for m in _AMOUNT.finditer(line):
-        low = _to_number(m["lo"])
-        high = max(low, _to_number(m["hi"])) if m["hi"] else low
-        months = m["unit"].lower().startswith(("mes", "month", "monat"))
-        if months:
-            low, high = low / 12, high / 12
+        low, high, months = _years(m)
         before, after = _sentence(line, m.start(), m.end())
-        if (low > _MAX_PLAUSIBLE_YEARS or _NOT_BEFORE.search(before) or _NOT_AFTER.search(after)
-                or _COMPANY.search(before)):  # fmt: skip
+        if _is_other_figure(low, before, after):
             continue
-        rest = re.sub(r"[\W_]+", "", line[: m.start()] + line[m.end():])
-        marked = bool(m["plus"]) or "+" in m.group(0) or bool(_MINIMUM.search(before))
-        if not (
-            _EXPERIENCE.search(f"{before} {after}")
-            or (not months and (section in (sections.REQUIREMENTS, sections.NICE) or marked))
-            or (not months and _CANDIDATE.search(before))
-            or len(rest) < 12  # la línea es poco más que la cifra
-        ):
+        if not _asks_for_experience(line, m, before, after, section, months):
             continue
         optional = section == sections.NICE or _is_optional(before, after)
         suffix = _SUFFIX.match(line[m.end():])
@@ -184,21 +221,24 @@ def no_experience_mentions(line: str) -> list[tuple[int, int, str]]:
     ]
 
 
-_JUNIOR = re.compile(
-    r"\b(?:juniors?|jr\b\.?|entry[- ]level|reci[eé]n (?:titulad|graduad|licenciad)[oa](?:/a)?s?|"
-    r"titulad[oa]s recientes|new grad(?:uate)?s?|recent graduates?|"
-    r"becari[oa](?:/a)?s?|trainee(?:s|ship)?|"
+_JUNIOR_PATTERNS = [
+    r"juniors?", r"jr\b\.?", r"entry[- ]level",
+    r"reci[eé]n (?:titulad|graduad|licenciad)[oa](?:/a)?s?", r"titulad[oa]s recientes",
+    r"new grad(?:uate)?s?", r"recent graduates?",
+    r"becari[oa](?:/a)?s?", r"trainee(?:s|ship)?",
     # «intern» suelto sale en textos ajenos al puesto («during an internship»): con contexto.
     r"(?:this(?: is)?(?: an?)?|looking for an?|hiring an?|seeking an?) (?:[\w\-]+ ){0,2}?"
-    r"intern(?:ship)?|intern(?:ship)? (?:position|role|opportunity)|"
+    r"intern(?:ship)?",
+    r"intern(?:ship)? (?:position|role|opportunity)",
     # «prácticas» solo cuando es el tipo de puesto, no «buenas prácticas».
     r"(?:estudiante|alumn[oa]|desarrollador[a]?|programador[a]?|contrato|incorporaci[oó]n) en "
-    r"pr[aá]cticas|(?:beca|contrato|convenio|puesto|oferta|programa|per[ií]odo) de pr[aá]cticas|"
+    r"pr[aá]cticas",
+    r"(?:beca|contrato|convenio|puesto|oferta|programa|per[ií]odo) de pr[aá]cticas",
     r"(?<!buenas )(?<!mejores )pr[aá]cticas "
-    r"(?:profesionales|(?:no )?remuneradas|(?:extra)?curriculares|de (?:fp|empresa|verano))|"
-    r"beca (?:remunerada|de colaboraci[oó]n))(?!\w)",
-    re.I,
-)
+    r"(?:profesionales|(?:no )?remuneradas|(?:extra)?curriculares|de (?:fp|empresa|verano))",
+    r"beca (?:remunerada|de colaboraci[oó]n)",
+]
+_JUNIOR = re.compile(r"\b(?:" + "|".join(_JUNIOR_PATTERNS) + r")(?!\w)", re.I)
 # «Mentorizarás a perfiles junior», «de junior a senior»: no es el nivel del puesto.
 _NOT_THE_ROLE = re.compile(
     r"(?:\b(?:mentor\w*|coach\w*|guid(?:e|es|ing)|gui(?:ar|ar[aá]s|ando)|supervis\w*|"

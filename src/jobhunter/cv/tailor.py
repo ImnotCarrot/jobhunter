@@ -68,6 +68,16 @@ _DUMMY_USER: dict[str, dict[str, Any]] = {
 
 
 @dataclass(frozen=True)
+class Candidate:
+    """Lo que se sabe del candidato: CV maestro, hechos permitidos, alias y perfil de búsqueda."""
+
+    cv: MasterCV
+    facts: dict[str, Any]
+    aliases: TechAliases
+    ctx: MatchContext
+
+
+@dataclass(frozen=True)
 class JobInfo:
     id: int
     title: str
@@ -558,16 +568,14 @@ class Tailor:
 
 
 def tailor_cv(
-    cv: MasterCV,
-    facts: dict[str, Any],
-    aliases: TechAliases,
-    ctx: MatchContext,
-    validator: CVValidator,
+    who: Candidate,
     job: JobInfo,
+    validator: CVValidator,
     llm: LLMClient | None,
     opts: TailorOptions,
     progress: Callable[[str], None] | None = None,
 ) -> TailorResult:
+    cv, facts, aliases, ctx = who.cv, who.facts, who.aliases, who.ctx
     lang = opts.lang or offer_lang(job)
     tcv = base_from_master(cv, job.id, lang, opts.mode)
     tcv.source_lang = source_lang(cv)

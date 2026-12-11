@@ -88,7 +88,7 @@ def role_match(title: str, search: Search) -> str | None:
 
 
 def location_ok(job: NormalizedJob, search: Search) -> tuple[bool, str]:
-    loc = job.location or ""
+    """¿Me sirve la ubicación/modalidad de la oferta? Devuelve (sí/no, motivo legible)."""
     if search.locations.europe_only:
         out = outside_europe(
             location=job.location, country_code=job.country_code,
@@ -96,40 +96,47 @@ def location_ok(job: NormalizedJob, search: Search) -> tuple[bool, str]:
         )  # fmt: skip
         if out:
             return False, out
-    countries = {c.upper() for c in search.locations.remote_countries}
-    cities = [_fold(c) for c in search.locations.onsite_cities]
-    modes = set(search.work_modes_ok)
-
     if job.remote_type is RemoteType.REMOTE:
-        if "remote" not in modes:
-            return False, "remoto no está en work_modes_ok"
-        if not loc:
-            return True, "remoto sin restricción de ubicación"
-        if job.in_spain and ("ES" in countries or not countries):
-            return True, "remoto desde España"
-        if REMOTE_OK_MARKERS.search(loc):
-            return True, f"remoto compatible («{loc}»)"
-        # "Remote", "Remote - Fully" … sin país: sin restricción conocida.
-        if not _REMOTE_WORDS.sub(" ", loc).strip():
-            return True, f"remoto sin país («{loc}»)"
-        return False, f"remoto restringido a «{loc}»"
+        return _remote_ok(job, search)
+    return _onsite_ok(job, search)
 
+
+def _remote_ok(job: NormalizedJob, search: Search) -> tuple[bool, str]:
+    loc = job.location or ""
+    countries = {c.upper() for c in search.locations.remote_countries}
+    if "remote" not in search.work_modes_ok:
+        return False, "remoto no está en work_modes_ok"
+    if not loc:
+        return True, "remoto sin restricción de ubicación"
+    if job.in_spain and ("ES" in countries or not countries):
+        return True, "remoto desde España"
+    if REMOTE_OK_MARKERS.search(loc):
+        return True, f"remoto compatible («{loc}»)"
+    # "Remote", "Remote - Fully" … sin país: sin restricción conocida.
+    if not _REMOTE_WORDS.sub(" ", loc).strip():
+        return True, f"remoto sin país («{loc}»)"
+    return False, f"remoto restringido a «{loc}»"
+
+
+def _onsite_ok(job: NormalizedJob, search: Search) -> tuple[bool, str]:
+    """Híbrida, presencial o sin modalidad: tiene que ser en España y en una de mis ciudades."""
+    loc = job.location or ""
     if not loc:
         return True, "ubicación desconocida"
     if not job.in_spain:
-        # Ofertas híbridas/presenciales fuera de España no sirven.
         return False, f"fuera de España («{loc}»)"
     mode = job.remote_type.value
-    if job.remote_type is not RemoteType.UNKNOWN and mode not in modes:
+    if job.remote_type is not RemoteType.UNKNOWN and mode not in search.work_modes_ok:
         return False, f"modalidad {mode} no está en work_modes_ok"
+    cities = [_fold(c) for c in search.locations.onsite_cities]
     if not cities:
         return True, "España"
     floc = _fold(loc)
     for c in cities:
         if _contains_word(floc, c):
             return True, f"en {c.title()}"
-    if is_spain(loc) and not any(ch.isalpha() for ch in re.sub(
-            r"(?i)spain|españa|espana", "", loc)):  # fmt: skip
+    without_country = re.sub(r"(?i)spain|españa|espana", "", loc)
+    if is_spain(loc) and not any(ch.isalpha() for ch in without_country):
         return True, "España (sin ciudad)"
     return False, f"España, pero fuera de onsite_cities («{loc}»)"
 

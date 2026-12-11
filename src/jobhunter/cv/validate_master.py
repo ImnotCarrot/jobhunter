@@ -69,85 +69,122 @@ def validate_master(
 
 
 def check_gaps(cv: MasterCV, today: date) -> list[Issue]:
-    w: list[Issue] = []
-    add = lambda p, m: w.append(Issue(p, m))  # noqa: E731
+    """Huecos y avisos del CV maestro (no impiden usarlo)."""
+    return [
+        *_gaps_basics(cv),
+        *_gaps_experience(cv, today),
+        *_gaps_education(cv, today),
+        *_gaps_projects(cv),
+        *_gaps_bullets(cv),
+        *_gaps_texts(cv),
+        *_gaps_skills(cv),
+    ]
 
-    b = cv.basics
-    for key in ("name", "email", "phone", "location"):
-        if not getattr(b, key):
-            add(f"basics.{key}", "vacío")
+
+def _gaps_dates(path: str, start: str, end: str, today: date) -> list[Issue]:
+    now = (today.year, today.month, today.day)
+    out = []
+    if not start:
+        out.append(Issue(f"{path}.start", "sin fecha de inicio"))
+    if not end:
+        out.append(Issue(f"{path}.end", "sin fecha de fin (usa 'present' si sigue)"))
+    s = date_key(start)
+    if s and s > now:
+        out.append(Issue(f"{path}.start", "fecha de inicio en el futuro"))
+    e = date_key(end) if end and end != "present" else None
+    if e and e > now:
+        out.append(Issue(f"{path}.end",
+                         "fecha de fin futura (¿prevista? indícalo o usa 'present')"))  # fmt: skip
+    return out
+
+
+def _gaps_basics(cv: MasterCV) -> list[Issue]:
+    out = [Issue(f"basics.{k}", "vacío") for k in ("name", "email", "phone", "location")
+           if not getattr(cv.basics, k)]  # fmt: skip
     if not cv.summary_variants:
-        add("summary_variants", "sin resumen: añade al menos una variante")
+        out.append(Issue("summary_variants", "sin resumen: añade al menos una variante"))
+    return out
 
-    now_key = (today.year, today.month, today.day)
 
-    def dates(path: str, start: str, end: str, *, needs_end: bool = True) -> None:
-        if not start:
-            add(f"{path}.start", "sin fecha de inicio")
-        if needs_end and not end:
-            add(f"{path}.end", "sin fecha de fin (usa 'present' si sigue)")
-        s = date_key(start)
-        if s and s > now_key:
-            add(f"{path}.start", "fecha de inicio en el futuro")
-        e = date_key(end) if end and end != "present" else None
-        if e and e > now_key:
-            add(f"{path}.end", "fecha de fin futura (¿prevista? indícalo o usa 'present')")
-
+def _gaps_experience(cv: MasterCV, today: date) -> list[Issue]:
     if not cv.experience:
-        add("experience", "vacío: incluye prácticas/FCT si las tienes")
+        return [Issue("experience", "vacío: incluye prácticas/FCT si las tienes")]
+    out = []
     for i, x in enumerate(cv.experience):
         p = f"experience[{i}] ({x.id})"
         if not x.company or not x.role:
-            add(p, "falta empresa o puesto")
-        dates(p, x.start, x.end)
+            out.append(Issue(p, "falta empresa o puesto"))
+        out.extend(_gaps_dates(p, x.start, x.end, today))
         if not x.bullets:
-            add(p, "sin bullets: describe qué hiciste y con qué")
+            out.append(Issue(p, "sin bullets: describe qué hiciste y con qué"))
         elif len(x.bullets) < 2:
-            add(p, "solo 1 bullet: añade más si hay material real")
+            out.append(Issue(p, "solo 1 bullet: añade más si hay material real"))
+    return out
 
+
+def _gaps_education(cv: MasterCV, today: date) -> list[Issue]:
+    out = []
     for i, e in enumerate(cv.education):
         p = f"education[{i}] ({e.id})"
         if not e.institution or not e.degree:
-            add(p, "falta centro o titulación")
-        dates(p, e.start, e.end)
+            out.append(Issue(p, "falta centro o titulación"))
+        out.extend(_gaps_dates(p, e.start, e.end, today))
+    return out
 
+
+def _gaps_projects(cv: MasterCV) -> list[Issue]:
     if not cv.projects:
-        add("projects", "sin proyectos: en un perfil junior son lo más importante")
+        return [Issue("projects", "sin proyectos: en un perfil junior son lo más importante")]
+    out = []
     for i, pr in enumerate(cv.projects):
         p = f"projects[{i}] ({pr.id})"
         if not pr.description:
-            add(p, "sin descripción")
+            out.append(Issue(p, "sin descripción"))
         if not pr.bullets:
-            add(p, "sin bullets")
+            out.append(Issue(p, "sin bullets"))
         if not pr.tech and not any(bl.tech for bl in pr.bullets):
-            add(p, "sin tecnologías")
+            out.append(Issue(p, "sin tecnologías"))
+    return out
 
+
+def _gaps_bullets(cv: MasterCV) -> list[Issue]:
     non_tech = {x.id for x in cv.experience if not is_technical(x)}
+    out = []
     for path, parent, bl in cv.iter_bullets():
         if not bl.tech and parent not in non_tech:
-            add(f"{path} ({bl.id})", "bullet sin tecnologías")
+            out.append(Issue(f"{path} ({bl.id})", "bullet sin tecnologías"))
         if len(bl.text) < 25:
-            add(f"{path} ({bl.id})", "bullet muy corto")
+            out.append(Issue(f"{path} ({bl.id})", "bullet muy corto"))
+    return out
 
-    seen_texts: dict[str, str] = {}
+
+def _gaps_texts(cv: MasterCV) -> list[Issue]:
+    """Placeholders y textos repetidos."""
+    out = []
+    seen: dict[str, str] = {}
     for path, id_, text in cv.iter_texts():
         if _PLACEHOLDER_RE.search(text):
-            add(f"{path} ({id_})", "contiene un placeholder (TODO, [...], {{…}})")
+            out.append(Issue(f"{path} ({id_})", "contiene un placeholder (TODO, [...], {{…}})"))
         key = " ".join(text.lower().split())
-        if key in seen_texts:
-            add(f"{path} ({id_})", f"texto duplicado de {seen_texts[key]}")
+        if key in seen:
+            out.append(Issue(f"{path} ({id_})", f"texto duplicado de {seen[key]}"))
         else:
-            seen_texts[key] = id_
+            seen[key] = id_
+    return out
 
+
+def _gaps_skills(cv: MasterCV) -> list[Issue]:
+    """Tecnologías usadas que faltan en skills, y skills sin respaldo."""
+    out = []
     used = cv.used_tech()
     skills = {s.lower() for s in cv.skill_names()}
     for tech in sorted(used, key=str.lower):
         if tech.lower() not in skills:
-            add("skills", f"'{tech}' aparece en bullets/proyectos pero no en skills")
+            out.append(Issue("skills", f"'{tech}' aparece en bullets/proyectos pero no en skills"))
     used_lower = {t.lower() for t in used}
     for name in cv.skills_needing_evidence():
         if name.lower() not in used_lower:
-            add("skills", f"'{name}' no tiene respaldo en ningún bullet o proyecto")
+            out.append(Issue("skills", f"'{name}' no tiene respaldo en ningún bullet o proyecto"))
     if not cv.languages:
-        add("languages", "vacío")
-    return w
+        out.append(Issue("languages", "vacío"))
+    return out

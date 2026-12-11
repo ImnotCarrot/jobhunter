@@ -10,7 +10,7 @@ from jobhunter.config import AppConfig, CollectionConfig, Locations, Search
 from jobhunter.db.models import Job, Run, Seniority
 from jobhunter.pipeline.collect import Collector
 from jobhunter.sources.base import RawJob, ScopeResult
-from jobhunter.sources.http import HttpClient
+from jobhunter.sources.http import HttpClient, HttpSettings
 
 DESC = "<p>Buscamos programador junior para nuestro equipo de pagos. Python, Django y SQL.</p>" * 3
 
@@ -53,7 +53,8 @@ class Clock:
 
 @pytest.fixture
 def http():
-    c = HttpClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)), max_retries=0)
+    c = HttpClient(HttpSettings(max_retries=0),
+                   transport=httpx.MockTransport(lambda r: httpx.Response(500)))
     yield c
     c.close()
 

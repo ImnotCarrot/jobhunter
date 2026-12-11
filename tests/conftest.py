@@ -267,3 +267,16 @@ def make_pdf(path: Path, text: str = "hola") -> None:
     with pymupdf.open() as doc:
         doc.new_page().insert_text((72, 72), text)
         doc.save(str(path))
+
+
+def patch_cli(monkeypatch: pytest.MonkeyPatch, name: str, value: object) -> None:
+    """Sustituye un helper de `jobhunter.cli.common` en todos los módulos de la CLI que lo usan."""
+    import importlib
+    import pkgutil
+
+    import jobhunter.cli as cli_pkg
+
+    for info in pkgutil.iter_modules(cli_pkg.__path__):
+        module = importlib.import_module(f"jobhunter.cli.{info.name}")
+        if hasattr(module, name):
+            monkeypatch.setattr(module, name, value)

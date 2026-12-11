@@ -11,7 +11,7 @@ import respx
 
 from jobhunter.sources import jooble
 from jobhunter.sources.base import FetchContext, SourceError
-from jobhunter.sources.http import HttpClient, safe_url
+from jobhunter.sources.http import HttpClient, HttpSettings, safe_url
 
 DATA = json.loads(
     (Path(__file__).parent / "fixtures" / "sources" / "jooble.json").read_text(encoding="utf-8")
@@ -21,7 +21,7 @@ KEY = "clave-secreta-123"
 
 @pytest.fixture
 def http():
-    with HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda _s: None) as client:
+    with HttpClient(HttpSettings(domain_delay_s=0, max_retries=0), sleep=lambda _s: None) as client:
         yield client
 
 

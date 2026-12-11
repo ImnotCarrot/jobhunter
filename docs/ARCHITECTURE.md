@@ -17,7 +17,7 @@ jobhunter/
 │   ├── jobhunter.db
 │   └── output/{job_id}/     # cv.pdf, cv.json, cv_diff.md, letter.md, letter.pdf, report.json
 ├── src/jobhunter/
-│   ├── cli.py               # Typer
+│   ├── cli/                 # Typer: un módulo por grupo de órdenes (jobs, cv, letter…)
 │   ├── config.py
 │   ├── db/                  # modelos, sesión, repositorios
 │   ├── llm/                 # cliente Ollama, structured output, embeddings, caché

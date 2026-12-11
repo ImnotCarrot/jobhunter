@@ -64,79 +64,23 @@ def build_coverage(
     tech_months: int = 0,
     master_text: str = "",
 ) -> dict[str, Any]:
+    """Qué pide la oferta, qué tienes, qué se ve en este CV y qué no tienes (con honestidad)."""
     shown = expand_glossary(fold(visible_text(tcv)))
     master = expand_glossary(fold(master_text))
-    items: list[CoverageItem] = []
-
-    def add(reqs: list[str], kind: Kind) -> None:
-        for r in _dedupe(reqs):
-            m = match_skill(ctx, r)
-            status = m.status
-            if status == "missing" and _in_text(r, master):
-                status = "mentioned"  # "testing" ↔ "pruebas de un chat"
-            in_cv = (m.via is not None and _in_text(m.via, shown)) or _in_text(r, shown)
-            items.append(CoverageItem(r, kind, status, m.via, in_cv))
-
-    if req is not None:
-        add(req.must_have_skills, "must")
-        add([n for n in req.nice_to_have_skills if n not in req.must_have_skills], "nice")
-        add([k for k in req.ats_keywords
-             if k not in req.must_have_skills + req.nice_to_have_skills], "keyword")  # fmt: skip
-    else:
-        add(detect_technologies(ctx.aliases, job_text), "must")
-
-    def summary_line(kind: Kind, label: str) -> str | None:
-        sel = [i for i in items if i.kind == kind]
-        if not sel:
-            return None
-        have = [i for i in sel if i.status == "have"]
-        s = f"Cubres {len(have)}/{len(sel)} {label}."
-        partial = [f"{i.requirement} ({STATUS_ES[i.status]}"
-                   + (f": {i.via})" if i.via else ")")
-                   for i in sel if i.status in ("training", "related", "mentioned")]  # fmt: skip
-        missing = [i.requirement for i in sel if i.status == "missing"]
-        if partial:
-            s += " Parcial: " + ", ".join(partial) + "."
-        if missing:
-            s += " No lo tienes: " + ", ".join(missing) + "."
-        return s
-
+    items = _coverage_items(ctx, req, job_text, shown, master)
+    must_label = "obligatorios" if req is not None else "tecnologías detectadas"
     lines = [
-        summary_line("must", "obligatorios" if req is not None else "tecnologías detectadas"),
-        summary_line("nice", "valorables"),
+        _summary_line(items, "must", must_label),
+        _summary_line(items, "nice", "valorables"),
+        _keywords_line(items),
     ]
-    kws = [i for i in items if i.kind == "keyword"]
-    if kws:
-        seen = [i.requirement for i in kws if i.in_cv]
-        absent = [i.requirement for i in kws if not i.in_cv]
-        line = f"Palabras clave ATS en tu CV: {len(seen)}/{len(kws)}."
-        if absent:
-            line += " No aparecen (y no se añaden sin respaldo): " + ", ".join(absent) + "."
-        lines.append(line)
     # Tienes la skill pero el CV no la muestra (p. ej. recortada por espacio)
     hidden = [i.requirement for i in items if i.status != "missing" and not i.in_cv]
     if hidden:
         lines.append("Las tienes pero no se ven en este CV: " + ", ".join(hidden) + ".")
-
-    years: dict[str, Any] | None = None
-    if req is not None and req.min_years_experience:
-        have_y = round(tech_months / 12, 1)
-        ok = have_y >= req.min_years_experience
-        years = {"required": req.min_years_experience, "have": have_y, "ok": ok}
-        if not ok:
-            lines.append(f"Piden {req.min_years_experience} año(s) de experiencia; tu experiencia "
-                         f"técnica suma {have_y} (prácticas incluidas).")  # fmt: skip
-    langs: list[dict[str, Any]] = []
-    if req is not None:
-        for sl in req.spoken_languages:
-            code = lang_code(sl.lang)
-            mine = ctx.languages.get(code or "", 0)
-            need = lang_level(sl.level)
-            ok = mine > 0 and (need == 0 or mine >= need)
-            langs.append({"lang": sl.lang, "level": sl.level, "ok": ok})
-            if not ok:
-                what = "no consta en tu CV" if mine == 0 else "tu nivel es inferior al pedido"
-                lines.append(f"Idioma {sl.lang}{f' ({sl.level})' if sl.level else ''}: {what}.")
+    years, years_line = _years(req, tech_months)
+    langs, lang_lines = _languages(ctx, req)
+    lines += [years_line, *lang_lines]
     return {
         "summary": [ln for ln in lines if ln],
         "items": [asdict(i) for i in items],
@@ -144,3 +88,89 @@ def build_coverage(
         "languages": langs,
         "analyzed": req is not None,
     }
+
+
+def _coverage_items(
+    ctx: MatchContext, req: JobRequirements | None, job_text: str, shown: str, master: str
+) -> list[CoverageItem]:
+    """Cada requisito de la oferta con su estado (lo tienes, de formación, parecido, no)."""
+    if req is None:  # sin análisis: las tecnologías que se detectan en el texto
+        detected = detect_technologies(ctx.aliases, job_text)
+        groups: list[tuple[list[str], Kind]] = [(detected, "must")]
+    else:
+        nice = [n for n in req.nice_to_have_skills if n not in req.must_have_skills]
+        known = req.must_have_skills + req.nice_to_have_skills
+        groups = [
+            (req.must_have_skills, "must"),
+            (nice, "nice"),
+            ([k for k in req.ats_keywords if k not in known], "keyword"),
+        ]
+    items: list[CoverageItem] = []
+    for reqs, kind in groups:
+        for r in _dedupe(reqs):
+            m = match_skill(ctx, r)
+            status = m.status
+            if status == "missing" and _in_text(r, master):
+                status = "mentioned"  # "testing" ↔ "pruebas de un chat"
+            in_cv = (m.via is not None and _in_text(m.via, shown)) or _in_text(r, shown)
+            items.append(CoverageItem(r, kind, status, m.via, in_cv))
+    return items
+
+
+def _summary_line(items: list[CoverageItem], kind: Kind, label: str) -> str | None:
+    """«Cubres 2/5 obligatorios. Parcial: … No lo tienes: …»"""
+    sel = [i for i in items if i.kind == kind]
+    if not sel:
+        return None
+    have = [i for i in sel if i.status == "have"]
+    line = f"Cubres {len(have)}/{len(sel)} {label}."
+    partial = [f"{i.requirement} ({STATUS_ES[i.status]}" + (f": {i.via})" if i.via else ")")
+               for i in sel if i.status in ("training", "related", "mentioned")]  # fmt: skip
+    missing = [i.requirement for i in sel if i.status == "missing"]
+    if partial:
+        line += " Parcial: " + ", ".join(partial) + "."
+    if missing:
+        line += " No lo tienes: " + ", ".join(missing) + "."
+    return line
+
+
+def _keywords_line(items: list[CoverageItem]) -> str | None:
+    kws = [i for i in items if i.kind == "keyword"]
+    if not kws:
+        return None
+    seen = [i.requirement for i in kws if i.in_cv]
+    absent = [i.requirement for i in kws if not i.in_cv]
+    line = f"Palabras clave ATS en tu CV: {len(seen)}/{len(kws)}."
+    if absent:
+        line += " No aparecen (y no se añaden sin respaldo): " + ", ".join(absent) + "."
+    return line
+
+
+def _years(
+    req: JobRequirements | None, tech_months: int
+) -> tuple[dict[str, Any] | None, str | None]:
+    if req is None or not req.min_years_experience:
+        return None, None
+    have = round(tech_months / 12, 1)
+    ok = have >= req.min_years_experience
+    years = {"required": req.min_years_experience, "have": have, "ok": ok}
+    if ok:
+        return years, None
+    return years, (f"Piden {req.min_years_experience} año(s) de experiencia; tu experiencia "
+                   f"técnica suma {have} (prácticas incluidas).")  # fmt: skip
+
+
+def _languages(
+    ctx: MatchContext, req: JobRequirements | None
+) -> tuple[list[dict[str, Any]], list[str]]:
+    langs: list[dict[str, Any]] = []
+    lines: list[str] = []
+    for sl in req.spoken_languages if req is not None else []:
+        mine = ctx.languages.get(lang_code(sl.lang) or "", 0)
+        need = lang_level(sl.level)
+        ok = mine > 0 and (need == 0 or mine >= need)
+        langs.append({"lang": sl.lang, "level": sl.level, "ok": ok})
+        if not ok:
+            what = "no consta en tu CV" if mine == 0 else "tu nivel es inferior al pedido"
+            lines.append(f"Idioma {sl.lang}{f' ({sl.level})' if sl.level else ''}: {what}.")
+    return langs, lines

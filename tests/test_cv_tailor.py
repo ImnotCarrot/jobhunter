@@ -6,7 +6,7 @@ import re
 import pytest
 
 from jobhunter.config import MatchingConfig, Search
-from jobhunter.cv.tailor import JobInfo, TailorOptions, selection_model, tailor_cv
+from jobhunter.cv.tailor import Candidate, JobInfo, TailorOptions, selection_model, tailor_cv
 from jobhunter.cv.validate import CVValidator
 from jobhunter.llm.errors import OllamaUnavailableError
 from jobhunter.llm.fake import FakeLLMClient
@@ -39,7 +39,7 @@ def env(example_cv, aliases):
     def run(job, llm, **opts):
         v = CVValidator(cv, facts, aliases, job_company=job.company, job_text=job.description,
                         offer_terms=["Kubernetes"])  # fmt: skip
-        res = tailor_cv(cv, facts, aliases, ctx, v, job, llm, TailorOptions(**opts))
+        res = tailor_cv(Candidate(cv, facts, aliases, ctx), job, v, llm, TailorOptions(**opts))
         return res, v
 
     return cv, run

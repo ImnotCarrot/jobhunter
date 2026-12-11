@@ -6,7 +6,7 @@ import respx
 
 from jobhunter.sources.base import SourceError
 from jobhunter.sources.discover import discover, slug_variants
-from jobhunter.sources.http import HttpClient
+from jobhunter.sources.http import HttpClient, HttpSettings
 from jobhunter.sources.manual import ManualNeedsText, from_text, from_url
 
 FIX = Path(__file__).parent / "fixtures" / "sources"
@@ -14,7 +14,7 @@ FIX = Path(__file__).parent / "fixtures" / "sources"
 
 @pytest.fixture
 def http():
-    c = HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda s: None)
+    c = HttpClient(HttpSettings(domain_delay_s=0, max_retries=0), sleep=lambda s: None)
     yield c
     c.close()
 

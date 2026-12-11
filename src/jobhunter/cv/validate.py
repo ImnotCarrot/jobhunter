@@ -22,21 +22,16 @@ Ningún mensaje incluye datos personales salvo el propio texto validado (va a re
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
-from typing import Any, Literal
+from typing import Any
 
+from jobhunter.cv import rules
 from jobhunter.cv.aliases import TechAliases, norm_key
 from jobhunter.cv.facts import extract_numbers
+from jobhunter.cv.rules import Issue, Severity, digits, fold
 from jobhunter.cv.schema import MasterCV, date_key, is_technical
 from jobhunter.cv.tailored import TailoredCV, TText
-
-Severity = Literal["error", "warning"]
-
-
-def fold(s: str) -> str:
-    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
 
 
 @dataclass
@@ -93,29 +88,22 @@ class Scope:
     translated: bool = False
 
 
+@dataclass(frozen=True)
+class _Text:
+    """Un texto a validar, ya preparado para las reglas."""
+
+    text: str
+    folded: str
+    orig_folded: str
+    ref: str  # con qué se comparan las palabras nuevas (el original o, en el resumen, el CV)
+    scope: Scope
+
+
 # --------------------------------------------------------------------------- patrones
 
-_PLACEHOLDER_RE = re.compile(
-    r"\[[^\]]{0,60}\]|\{\{.*?\}\}|<[^<>]{1,40}>|\b(?:TODO|TBD|XXX|FIXME)\b|lorem ipsum|\.\.\.\]",
-    re.I,
-)
 # Términos con pinta técnica: CamelCase, mayúscula interna, sigla, letras+dígitos, + # o .js
 _TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9+#.\-/]*[A-Za-z0-9+#]|[A-Za-z]")
 _CAP_WORD_RE = re.compile(r"\b[A-ZÁÉÍÓÚÑÜ][a-záéíóúñüç]{2,}\b")
-_NUMBER_WORDS = {
-    "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8,
-    "nueve": 9, "diez": 10, "once": 11, "doce": 12, "quince": 15, "veinte": 20,
-    "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
-    "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20,
-}  # fmt: skip
-_QUANTIFIERS = ("decenas", "docenas", "cientos", "centenares", "miles", "millones", "dozens",
-                "hundreds", "thousands", "millions", "multiples", "numerous", "numerosos",
-                "numerosas")  # fmt: skip
-_YEARS_RE = re.compile(
-    r"(?:(\d+(?:[.,]\d+)?|un|una|one|a|an|" + "|".join(_NUMBER_WORDS) + r")\s*\+?\s*"
-    r"(?:anos?|years?)\s*(?:de|of)\s*(?:experiencia|experience|professional experience))"
-    r"|(?:experiencia (?:profesional )?de (\d+|un|una|" + "|".join(_NUMBER_WORDS) + r")\s*anos?)",
-)
 _ROLE_TERMS = (
     r"\bsenior\b", r"\bsr\b", r"\blead(?:er|ing|s)?\b", r"\bled\b", r"\blider", r"\bjef[ea]s?\b",
     r"\bhead of\b", r"\bmanager\b", r"\bgerente\b", r"\bdirector", r"\barquitect", r"\barchitect",
@@ -148,10 +136,6 @@ _BASE_WHITELIST = frozenset({
     "italiano", "italian", "chino", "chinese",
 })  # fmt: skip
 _SENTENCE_BOUNDARY = set(".:!?·—–-|(•;\n\"'“")
-
-
-def digits(n: str) -> str:
-    return re.sub(r"\D", "", n)
 
 
 def _sentences(text: str) -> list[str]:
@@ -263,111 +247,142 @@ class CVValidator:
     # ------------------------------------------------------------------ texto
 
     def check_text(self, text: str, scope: Scope, path: str = "") -> list[Violation]:
-        out: list[Violation] = []
-
-        def add(rule: str, reason: str, sev: Severity = "error") -> None:
-            out.append(Violation(rule, path or scope.kind, text, reason, sev))
-
+        """Aplica al texto todas las reglas `_rule_*` y devuelve lo que no pasa."""
         if not text.strip():
-            add("length", "texto vacío")
-            return out
-        # placeholders
-        for m in _PLACEHOLDER_RE.finditer(text):
-            if m.group(0) not in scope.original:
-                add("placeholder", f"marcador sin resolver «{m.group(0)}»")
-        # longitud
-        n, n0 = len(text), len(scope.original)
-        if scope.kind == "summary":
-            if n > self.limits.summary_max_chars:
-                add("length", f"resumen de {n} caracteres (máx. {self.limits.summary_max_chars})")
-        else:
-            cap = max(int(n0 * 1.6), n0 + 40)
-            if scope.kind == "bullet":
-                cap = min(cap, max(self.limits.bullet_max_chars, n0))
-            if n > cap:
-                add("length", f"{n} caracteres (máx. {cap} para este elemento)")
-        folded = fold(text)
+            return [Violation("length", path or scope.kind, text, "texto vacío")]
         orig_folded = fold(scope.original)
-        # cifras
-        for num in extract_numbers(text):
-            d = digits(num)
-            if d and d not in scope.allowed_numbers:
-                add("number", f"la cifra «{num}» no está en el original")
-        for word, value in _NUMBER_WORDS.items():
-            new = re.search(rf"\b{word}\b", folded) and not re.search(rf"\b{word}\b", orig_folded)
-            if new and str(value) not in scope.allowed_numbers:
-                add("number", f"la cantidad «{word}» no está en el original")
-        for q in _QUANTIFIERS:
-            if re.search(rf"\b{q}\b", folded) and not re.search(rf"\b{q}\b", orig_folded):
-                add("number", f"la cantidad «{q}» no está en el original")
-        # años de experiencia
-        for m in _YEARS_RE.finditer(folded):
-            raw = m.group(1) or m.group(2) or ""
-            claimed = _years_value(raw)
-            if claimed is not None and claimed * 12 > self.tech_months + 3:
-                have = self.tech_months / 12
-                add("years_claim", f"declara {raw} año(s) de experiencia; las fechas de tu "
-                                   f"experiencia técnica suman {have:.1f}")  # fmt: skip
-        # tecnologías
-        for t in sorted(self.detect_tech(text)):
-            if t not in scope.allowed_tech:
-                where = "el CV maestro" if scope.kind == "summary" else "el original"
-                add("tech", f"la tecnología «{t}» no está en {where}")
-            elif t in self.training and scope.kind == "summary":
-                sent = next((s for s in _sentences(text) if t.lower() in s.lower()), text)
+        ref = self.corpus_folded if scope.kind == "summary" else expand_glossary(orig_folded)
+        t = _Text(text, fold(text), orig_folded, ref, scope)
+        checks = (
+            self._rule_placeholder, self._rule_length, self._rule_numbers, self._rule_years,
+            self._rule_tech, self._rule_unknown_terms, self._rule_proper_nouns,
+            self._rule_offer_phrases, self._rule_novel_words, self._rule_offer_terms,
+            self._rule_role_inflation,
+        )  # fmt: skip
+        found = [
+            Violation(rule, path or scope.kind, text, reason, sev)
+            for check in checks
+            for rule, reason, sev in check(t)
+        ]
+        return _dedupe(found)
+
+    # ------------------------------------------------------------------ reglas de un texto
+
+    def _rule_placeholder(self, t: _Text) -> list[Issue]:
+        return rules.placeholders(t.text, t.scope.original)
+
+    def _rule_length(self, t: _Text) -> list[Issue]:
+        n, n0 = len(t.text), len(t.scope.original)
+        if t.scope.kind == "summary":
+            cap = self.limits.summary_max_chars
+            if n > cap:
+                return [("length", f"resumen de {n} caracteres (máx. {cap})", "error")]
+            return []
+        cap = max(int(n0 * 1.6), n0 + 40)  # una reformulación puede crecer, pero poco
+        if t.scope.kind == "bullet":
+            cap = min(cap, max(self.limits.bullet_max_chars, n0))
+        if n > cap:
+            return [("length", f"{n} caracteres (máx. {cap} para este elemento)", "error")]
+        return []
+
+    def _rule_numbers(self, t: _Text) -> list[Issue]:
+        return rules.numbers(t.text, t.folded, t.scope.allowed_numbers, t.orig_folded,
+                             "el original")  # fmt: skip
+
+    def _rule_years(self, t: _Text) -> list[Issue]:
+        return rules.years_claim(t.folded, self.tech_months)
+
+    def _rule_tech(self, t: _Text) -> list[Issue]:
+        """Tecnologías que el elemento no tiene, o de formación presentadas como experiencia."""
+        out: list[Issue] = []
+        for tech in sorted(self.detect_tech(t.text)):
+            if tech not in t.scope.allowed_tech:
+                where = "el CV maestro" if t.scope.kind == "summary" else "el original"
+                out.append(("tech", f"la tecnología «{tech}» no está en {where}", "error"))
+            elif tech in self.training and t.scope.kind == "summary":
+                sent = next((s for s in _sentences(t.text) if tech.lower() in s.lower()), t.text)
                 if _TRAINING_WORDS.search(fold(sent)):
-                    pass  # presentada como formación
-                elif _EXPERIENCE_WORDS.search(fold(sent)):
-                    add("tech", f"«{t}» es solo de formación y se presenta como experiencia")
+                    continue  # presentada como formación
+                if _EXPERIENCE_WORDS.search(fold(sent)):
+                    out.append(("tech", f"«{tech}» es solo de formación y se presenta como "
+                                        "experiencia", "error"))  # fmt: skip
                 else:
-                    add("tech", f"«{t}» es solo de formación: preséntala como tal", "warning")
-        # términos técnicos desconocidos
-        for tok in _TOKEN_RE.findall(text):
+                    out.append(("tech", f"«{tech}» es solo de formación: preséntala como tal",
+                                "warning"))  # fmt: skip
+        return out
+
+    def _rule_unknown_terms(self, t: _Text) -> list[Issue]:
+        """Palabras con pinta técnica (K8s, GraphQL) que no salen en el CV maestro."""
+        original_keys = {norm_key(p) for p in re.findall(r"\S+", t.scope.original)}
+        out: list[Issue] = []
+        for tok in _TOKEN_RE.findall(t.text):
             tok = tok.rstrip(".-/")
             if not _looks_technical(tok) or self.aliases.is_known(tok):
                 continue
             if norm_key(tok) in self.corpus_keys or fold(tok) in self.whitelist:
                 continue
-            if any(norm_key(tok) == norm_key(p) for p in re.findall(r"\S+", scope.original)):
+            if norm_key(tok) in original_keys:
                 continue
-            add("unknown_term", f"«{tok}» no aparece en el CV maestro")
-        # nombres propios
-        for m in _CAP_WORD_RE.finditer(text):
+            out.append(("unknown_term", f"«{tok}» no aparece en el CV maestro", "error"))
+        return out
+
+    def _rule_proper_nouns(self, t: _Text) -> list[Issue]:
+        """Nombres propios (en mayúscula a mitad de frase) que no están en el CV."""
+        out: list[Issue] = []
+        for m in _CAP_WORD_RE.finditer(t.text):
             w = fold(m.group(0))
-            if w in self.corpus_words or w in self.whitelist or w in orig_folded.split():
+            if w in self.corpus_words or w in self.whitelist or w in t.orig_folded.split():
                 continue
             if self.aliases.is_known(m.group(0)):
                 continue  # ya lo cubre la regla de tecnologías
-            prev = text[: m.start()].rstrip()
+            prev = t.text[: m.start()].rstrip()
             at_start = not prev or prev[-1] in _SENTENCE_BOUNDARY
             if w in self.job_proper:
-                add("proper_noun", f"«{m.group(0)}» viene de la oferta, no de tu CV")
-            elif not at_start and scope.kind not in ("label", "category", "lang"):
-                # En el mismo idioma, una mayúscula a mitad de frase es un nombre propio nuevo
-                # (producto, empresa…). En una traducción puede ser un título en inglés: aviso.
-                sev: Severity = "warning" if scope.translated else "error"
-                add("proper_noun", f"«{m.group(0)}» no aparece en el CV maestro", sev)
-        # expresiones copiadas de la oferta sin respaldo en el original
-        ref = self.corpus_folded if scope.kind == "summary" else expand_glossary(orig_folded)
-        for phrase in offer_phrases(folded, self.job_folded, ref):
-            add("offer_phrase", f"«{phrase}» viene de la oferta y no tiene respaldo en el original")
-        # reformulación en el mismo idioma: palabras de contenido nuevas = hechos nuevos
-        if not scope.translated and scope.kind in ("bullet", "summary", "description"):
-            novel = novel_words(folded, ref)
-            if len(novel) >= 2:
-                add("novel_words", "añade contenido que no está en el original: "
-                                   + ", ".join(novel[:6]))  # fmt: skip
-        # requisitos de la oferta que no tienes
-        for term in self.offer_terms:
-            if _in_folded(term, folded) and not _in_folded(term, expand_glossary(orig_folded)):
-                add("offer_term", f"«{term}» lo pide la oferta, pero no está en tu CV maestro")
-        # cargos / responsabilidades infladas
+                out.append(("proper_noun", f"«{m.group(0)}» viene de la oferta, no de tu CV",
+                            "error"))  # fmt: skip
+            elif not at_start and t.scope.kind not in ("label", "category", "lang"):
+                # En el mismo idioma es un nombre propio nuevo (producto, empresa…). En una
+                # traducción puede ser un título en inglés: solo aviso.
+                sev: Severity = "warning" if t.scope.translated else "error"
+                out.append(("proper_noun", f"«{m.group(0)}» no aparece en el CV maestro", sev))
+        return out
+
+    def _rule_offer_phrases(self, t: _Text) -> list[Issue]:
+        """Expresiones copiadas de la oferta sin respaldo («clean code»)."""
+        return [
+            ("offer_phrase", f"«{p}» viene de la oferta y no tiene respaldo en el original",
+             "error")
+            for p in offer_phrases(t.folded, self.job_folded, t.ref)
+        ]  # fmt: skip
+
+    def _rule_novel_words(self, t: _Text) -> list[Issue]:
+        """Al reformular en el mismo idioma, palabras de contenido nuevas = hechos nuevos."""
+        if t.scope.translated or t.scope.kind not in ("bullet", "summary", "description"):
+            return []
+        novel = novel_words(t.folded, t.ref)
+        if len(novel) < 2:
+            return []
+        return [("novel_words", "añade contenido que no está en el original: "
+                 + ", ".join(novel[:6]), "error")]  # fmt: skip
+
+    def _rule_offer_terms(self, t: _Text) -> list[Issue]:
+        """Requisitos de la oferta que no tienes y aparecen en el texto."""
+        orig = expand_glossary(t.orig_folded)
+        return [
+            ("offer_term", f"«{term}» lo pide la oferta, pero no está en tu CV maestro", "error")
+            for term in self.offer_terms
+            if _in_folded(term, t.folded) and not _in_folded(term, orig)
+        ]
+
+    def _rule_role_inflation(self, t: _Text) -> list[Issue]:
+        """Cargos o niveles («senior», «experto») que no están en el CV maestro."""
+        out: list[Issue] = []
         for pat in _ROLE_TERMS:
-            m = re.search(pat + r"[a-z]*", folded)
+            m = re.search(pat + r"[a-z]*", t.folded)
             if m and not re.search(pat, self.corpus_folded):
-                add("role_inflation", f"«{m.group(0)}» no está en el CV maestro (cargo o "
-                                      "responsabilidad no respaldada)")  # fmt: skip
-        return _dedupe(out)
+                out.append(("role_inflation", f"«{m.group(0)}» no está en el CV maestro (cargo "
+                            "o responsabilidad no respaldada)", "error"))  # fmt: skip
+        return out
 
     # ------------------------------------------------------------------ CV completo
 
@@ -407,94 +422,123 @@ class CVValidator:
             ))  # fmt: skip
 
     def _check_entities(self, tcv: TailoredCV) -> list[Violation]:
+        """Empresa, cargo, fechas, centro, enlaces…: deben ser idénticos al CV maestro por id."""
         out: list[Violation] = []
-        cv = self.cv
+        for check in (
+            self._entities_basics, self._entities_summary, self._entities_experience,
+            self._entities_projects, self._entities_education, self._entities_skills,
+            self._entities_languages, self._entities_certifications,
+        ):  # fmt: skip
+            check(tcv, out)
+        return out
 
-        def bad(path: str, what: str, value: str) -> None:
-            out.append(Violation("entity", path, value, f"{what} distinto del CV maestro"))
-
-        b = cv.basics
+    def _entities_basics(self, tcv: TailoredCV, out: list[Violation]) -> None:
+        b = self.cv.basics
         for name in ("name", "email", "phone", "location"):
             if getattr(tcv.basics, name) != getattr(b, name):
-                bad(f"basics.{name}", name, getattr(tcv.basics, name))
+                out.append(_differs(f"basics.{name}", name, getattr(tcv.basics, name)))
         links = {k: v for k, v in b.links.model_dump().items() if v}
         if tcv.basics.links != links:
-            bad("basics.links", "enlaces", str(tcv.basics.links))
-        _check_originals(out, "basics.label", [tcv.basics.label] if tcv.basics.label else [],
-                         [b.label] if b.label else [])  # fmt: skip
+            out.append(_differs("basics.links", "enlaces", str(tcv.basics.links)))
+        label = [tcv.basics.label] if tcv.basics.label else []
+        _check_originals(out, "basics.label", label, [b.label] if b.label else [])
         _check_originals(out, "basics.extras", tcv.basics.extras, list(b.extras))
-        if tcv.summary is not None:
-            variants = {s.id: s.text for s in cv.summary_variants}
-            if tcv.summary_source_id not in variants:
-                bad("summary", "variante de resumen", str(tcv.summary_source_id))
-            elif tcv.summary.original != variants[tcv.summary_source_id]:
-                bad("summary", "texto original del resumen", tcv.summary.original)
 
-        exps = {x.id: x for x in cv.experience}
+    def _entities_summary(self, tcv: TailoredCV, out: list[Violation]) -> None:
+        if tcv.summary is None:
+            return
+        variants = {s.id: s.text for s in self.cv.summary_variants}
+        if tcv.summary_source_id not in variants:
+            out.append(_differs("summary", "variante de resumen", str(tcv.summary_source_id)))
+        elif tcv.summary.original != variants[tcv.summary_source_id]:
+            out.append(_differs("summary", "texto original del resumen", tcv.summary.original))
+
+    def _entities_experience(self, tcv: TailoredCV, out: list[Violation]) -> None:
+        master = {x.id: x for x in self.cv.experience}
         for x in tcv.experience:
-            m = exps.get(x.id)
+            path = f"experience[{x.id}]"
+            m = master.get(x.id)
             if m is None:
-                bad(f"experience[{x.id}]", "experiencia inexistente", x.id)
+                out.append(_differs(path, "experiencia inexistente", x.id))
                 continue
-            for f in ("company", "role", "location", "start", "end"):
-                if getattr(x, f) != getattr(m, f):
-                    bad(f"experience[{x.id}].{f}", _FIELD_ES[f], getattr(x, f))
-            _check_originals(out, f"experience[{x.id}].role",
-                             [x.role_text] if x.role_text else [], [m.role])  # fmt: skip
+            _check_fields(out, path, x, m, ("company", "role", "location", "start", "end"))
+            _check_originals(out, f"{path}.role", [x.role_text] if x.role_text else [], [m.role])
             if [(p.start, p.end) for p in x.periods] != [(p.start, p.end) for p in m.periods]:
-                bad(f"experience[{x.id}].periods", "periodos", str(x.periods))
-            _check_bullets(out, f"experience[{x.id}]", x.bullets, {bl.id: bl.text for bl in
-                                                                  m.bullets})  # fmt: skip
-        projs = {p.id: p for p in cv.projects}
+                out.append(_differs(f"{path}.periods", "periodos", str(x.periods)))
+            _check_bullets(out, path, x.bullets, {bl.id: bl.text for bl in m.bullets})
+
+    def _entities_projects(self, tcv: TailoredCV, out: list[Violation]) -> None:
+        master = {p.id: p for p in self.cv.projects}
         for p in tcv.projects:
-            m = projs.get(p.id)
+            path = f"projects[{p.id}]"
+            m = master.get(p.id)
             if m is None:
-                bad(f"projects[{p.id}]", "proyecto inexistente", p.id)
+                out.append(_differs(path, "proyecto inexistente", p.id))
                 continue
-            for f in ("name", "url", "start", "end"):
-                if getattr(p, f) != getattr(m, f):
-                    bad(f"projects[{p.id}].{f}", _FIELD_ES[f], getattr(p, f))
+            _check_fields(out, path, p, m, ("name", "url", "start", "end"))
             if p.tech != list(m.tech):
-                bad(f"projects[{p.id}].tech", "tecnologías del proyecto", ", ".join(p.tech))
+                out.append(_differs(f"{path}.tech", "tecnologías del proyecto", ", ".join(p.tech)))
             if p.description is not None and p.description.original != m.description:
-                bad(f"projects[{p.id}].description", "descripción original", p.description.original)
-            _check_bullets(out, f"projects[{p.id}]", p.bullets, {bl.id: bl.text for bl in
-                                                                m.bullets})  # fmt: skip
-        edus = {e.id: e for e in cv.education}
+                out.append(_differs(f"{path}.description", "descripción original",
+                                    p.description.original))  # fmt: skip
+            _check_bullets(out, path, p.bullets, {bl.id: bl.text for bl in m.bullets})
+
+    def _entities_education(self, tcv: TailoredCV, out: list[Violation]) -> None:
+        master = {e.id: e for e in self.cv.education}
         for e in tcv.education:
-            m = edus.get(e.id)
+            path = f"education[{e.id}]"
+            m = master.get(e.id)
             if m is None:
-                bad(f"education[{e.id}]", "formación inexistente", e.id)
+                out.append(_differs(path, "formación inexistente", e.id))
                 continue
-            for f in ("institution", "degree", "area", "location", "start", "end"):
-                if getattr(e, f) != getattr(m, f):
-                    bad(f"education[{e.id}].{f}", _FIELD_ES[f], getattr(e, f))
-            _check_originals(out, f"education[{e.id}].details", e.details, list(m.details))
-        groups = {g.id: g for g in cv.skills}
+            fields = ("institution", "degree", "area", "location", "start", "end")
+            _check_fields(out, path, e, m, fields)
+            _check_originals(out, f"{path}.details", e.details, list(m.details))
+
+    def _entities_skills(self, tcv: TailoredCV, out: list[Violation]) -> None:
+        master = {g.id: g for g in self.cv.skills}
         for g in tcv.skills:
-            m = groups.get(g.id)
+            path = f"skills[{g.id}]"
+            m = master.get(g.id)
             if m is None:
-                bad(f"skills[{g.id}]", "grupo de skills inexistente", g.id)
+                out.append(_differs(path, "grupo de skills inexistente", g.id))
                 continue
             if g.category.original != m.category:
-                bad(f"skills[{g.id}].category", "categoría original", g.category.original)
+                what, value = "categoría original", g.category.original
+                out.append(_differs(f"{path}.category", what, value))
             known = {i.name: i.is_training for i in m.items}
             for item in g.items:
                 if item.name not in known:
-                    bad(f"skills[{g.id}]", "skill que no está en el grupo", item.name)
+                    out.append(_differs(path, "skill que no está en el grupo", item.name))
                 elif item.training != known[item.name]:
-                    bad(f"skills[{g.id}].{item.name}", "nivel (formación)", item.name)
-        langs = [(la.lang, la.level) for la in cv.languages]
-        if [(la.lang.original, la.level.original) for la in tcv.languages] != langs[
-            : len(tcv.languages)
-        ]:
-            bad("languages", "idiomas", str([la.lang.text for la in tcv.languages]))
-        certs = {c.id: c for c in cv.certifications}
+                    out.append(_differs(f"{path}.{item.name}", "nivel (formación)", item.name))
+
+    def _entities_languages(self, tcv: TailoredCV, out: list[Violation]) -> None:
+        master = [(la.lang, la.level) for la in self.cv.languages]
+        shown = [(la.lang.original, la.level.original) for la in tcv.languages]
+        if shown != master[: len(tcv.languages)]:
+            names = str([la.lang.text for la in tcv.languages])
+            out.append(_differs("languages", "idiomas", names))
+
+    def _entities_certifications(self, tcv: TailoredCV, out: list[Violation]) -> None:
+        master = {c.id: c for c in self.cv.certifications}
         for c in tcv.certifications:
-            m = certs.get(c.id)
+            m = master.get(c.id)
             if m is None or (c.name, c.issuer, c.date) != (m.name, m.issuer, m.date):
-                bad(f"certifications[{c.id}]", "certificación", c.name)
-        return out
+                out.append(_differs(f"certifications[{c.id}]", "certificación", c.name))
+
+
+def _differs(path: str, what: str, value: str) -> Violation:
+    return Violation("entity", path, value, f"{what} distinto del CV maestro")
+
+
+def _check_fields(
+    out: list[Violation], path: str, item: Any, master: Any, fields: tuple[str, ...]
+) -> None:
+    """Campos que se copian tal cual del maestro (empresa, fechas, centro…)."""
+    for f in fields:
+        if getattr(item, f) != getattr(master, f):
+            out.append(_differs(f"{path}.{f}", _FIELD_ES[f], getattr(item, f)))
 
 
 _FIELD_ES = {
@@ -644,18 +688,6 @@ def _looks_technical(tok: str) -> bool:
     if tok.isupper() and tok.isalpha():
         return True
     return bool(re.search(r"[a-z][A-Z]", tok))  # CamelCase / mayúscula interna
-
-
-def _years_value(raw: str) -> float | None:
-    raw = raw.strip()
-    if raw in ("un", "una", "one", "a", "an"):
-        return 1
-    if raw in _NUMBER_WORDS:
-        return _NUMBER_WORDS[raw]
-    try:
-        return float(raw.replace(",", "."))
-    except ValueError:
-        return None
 
 
 def _months_between(start: str, end: str) -> int:

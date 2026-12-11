@@ -18,41 +18,35 @@ Cada violación lleva la frase completa donde está el problema (para marcarla e
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
 from rapidfuzz import fuzz
 
+from jobhunter.cv import rules
 from jobhunter.cv.aliases import TechAliases, norm_key
 from jobhunter.cv.facts import extract_numbers
+from jobhunter.cv.rules import Issue, Severity, digits, fold
 from jobhunter.cv.schema import PRESENT, MasterCV, date_key
 from jobhunter.cv.tailored import TailoredCV
 from jobhunter.cv.validate import (
     _BASE_WHITELIST,
     _CAP_WORD_RE,
-    _NUMBER_WORDS,
-    _PLACEHOLDER_RE,
-    _QUANTIFIERS,
     _ROLE_TERMS,
     _SENTENCE_BOUNDARY,
     _STOP,
     _TOKEN_RE,
     _TRAINING_WORDS,
-    _YEARS_RE,
     CVValidator,
-    Severity,
     ValidationReport,
     Violation,
     _content_words,
     _in_folded,
     _looks_technical,
     _present,
-    _years_value,
-    digits,
     expand_glossary,
-    fold,
 )
 from jobhunter.letter.model import MARK_CLOSE, MARK_OPEN, LetterBody, count_words
 
@@ -215,6 +209,30 @@ class _Entry:
     folded_names: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class _Sentence:
+    """Una frase de la carta y lo que ya se sabe de ella."""
+
+    text: str
+    folded: str
+    claims: bool  # afirma algo en primera persona («he trabajado con…»)
+    learning: bool  # habla de aprender algo que aún no tiene
+    as_training: bool  # lo presenta como formación («en el ciclo vi…»)
+    named: list[_Entry]  # proyectos o experiencias del CV que nombra
+    about_company: bool  # habla de la empresa
+
+
+@dataclass(frozen=True)
+class LetterRules:
+    """Reglas de forma de la carta (de `letter` en app.yaml)."""
+
+    min_words: int = 200
+    max_words: int = 300
+    length_tolerance: float = 0.0  # ±10 % = 0.1: fuera del rango pero dentro de esto, aviso
+    banned_phrases: tuple[str, ...] = ()  # clichés
+    company_claim_max_novel: int = 2  # palabras nuevas toleradas en una frase sobre la empresa
+
+
 @dataclass
 class LetterSources:
     """Todo lo que la carta puede citar."""
@@ -236,18 +254,15 @@ class LetterValidator:
         facts: Mapping[str, Any],
         aliases: TechAliases,
         src: LetterSources,
-        *,
-        min_words: int = 200,
-        max_words: int = 300,
-        banned_phrases: Iterable[str] = (),
-        company_claim_max_novel: int = 2,
-        length_tolerance: float = 0.0,
+        rules: LetterRules | None = None,
     ) -> None:
+        rules = rules or LetterRules()
         self.src = src
         self.aliases = aliases
-        self.min_words, self.max_words = min_words, max_words
-        self.max_novel = company_claim_max_novel
-        self.tolerance = length_tolerance
+        self.min_words, self.max_words = rules.min_words, rules.max_words
+        self.max_novel = rules.company_claim_max_novel
+        self.tolerance = rules.length_tolerance
+        banned_phrases = rules.banned_phrases
         self.base = CVValidator(
             cv,
             facts,
@@ -349,72 +364,81 @@ class LetterValidator:
     # ------------------------------------------------------------------ frase a frase
 
     def _check_sentence(self, sent: str, path: str) -> list[Violation]:
-        out: list[Violation] = []
+        """Aplica a una frase todas las reglas `_rule_*`."""
+        s = self._prepare(sent)
+        checks = (
+            self._rule_placeholder, self._rule_cliche, self._rule_numbers, self._rule_years,
+            self._rule_tech, self._rule_unknown_terms, self._rule_education_status,
+            self._rule_offer_terms, self._rule_role_inflation, self._rule_proper_nouns,
+            self._rule_company_claims, self._rule_novel_content,
+        )  # fmt: skip
+        return [
+            Violation(rule, path, sent, reason, sev)
+            for check in checks
+            for rule, reason, sev in check(s)
+        ]
 
-        def add(rule: str, reason: str, sev: Severity = "error") -> None:
-            out.append(Violation(rule, path, sent, reason, sev))
-
+    def _prepare(self, sent: str) -> _Sentence:
         folded = fold(sent)
-        # placeholders
-        for m in _PLACEHOLDER_RE.finditer(sent):
-            add("placeholder", f"marcador sin resolver «{m.group(0)}»")
-        # clichés
-        for phrase, pat in self.banned:
-            if re.search(pat, folded):
-                add("cliche", f"cliché prohibido «{phrase}»")
-        # cifras
-        for num in extract_numbers(sent):
-            d = digits(num)
-            if d and d not in self.allowed_numbers:
-                add("number", f"la cifra «{num}» no está en tu CV, la oferta ni tu nota")
-        for word, value in _NUMBER_WORDS.items():
-            if (
-                re.search(rf"\b{word}\b", folded)
-                and str(value) not in self.allowed_numbers
-                and not re.search(rf"\b{word}\b", self.all_folded)
-            ):
-                add("number", f"la cantidad «{word}» no está en tu CV, la oferta ni tu nota")
-        for q in _QUANTIFIERS:
-            if re.search(rf"\b{q}\b", folded) and not re.search(rf"\b{q}\b", self.all_folded):
-                add("number", f"la cantidad «{q}» no tiene respaldo")
-        # años de experiencia
-        for m in _YEARS_RE.finditer(folded):
-            raw = m.group(1) or m.group(2) or ""
-            claimed = _years_value(raw)
-            if claimed is not None and claimed * 12 > self.base.tech_months + 3:
-                have = self.base.tech_months / 12
-                add(
-                    "years_claim",
-                    f"declara {raw} año(s) de experiencia; las fechas de tu "
-                    f"experiencia técnica suman {have:.1f}",
-                )
-        claims = bool(_CLAIM.search(folded))
-        learning = bool(_LEARNING.search(folded))
-        # tecnologías
-        named = [e for e in self.entries if any(_in_folded(n, folded) for n in e.folded_names)]
-        as_training = bool(_TRAINING_WORDS.search(folded))
-        for t in sorted(self.base.detect_tech(sent)):
+        about_company = bool(_COMPANY_REF.search(folded)) or any(
+            re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", folded)
+            for w in self.company_words
+            if len(w) > 2
+        )
+        return _Sentence(
+            text=sent,
+            folded=folded,
+            claims=bool(_CLAIM.search(folded)),
+            learning=bool(_LEARNING.search(folded)),
+            as_training=bool(_TRAINING_WORDS.search(folded)),
+            named=[e for e in self.entries if any(_in_folded(n, folded) for n in e.folded_names)],
+            about_company=about_company,
+        )
+
+    # ------------------------------------------------------------------ reglas de una frase
+
+    def _rule_placeholder(self, s: _Sentence) -> list[Issue]:
+        return rules.placeholders(s.text)
+
+    def _rule_cliche(self, s: _Sentence) -> list[Issue]:
+        return [
+            ("cliche", f"cliché prohibido «{phrase}»", "error")
+            for phrase, pat in self.banned
+            if re.search(pat, s.folded)
+        ]
+
+    def _rule_numbers(self, s: _Sentence) -> list[Issue]:
+        return rules.numbers(s.text, s.folded, self.allowed_numbers, self.all_folded,
+                             "tu CV, la oferta ni tu nota")  # fmt: skip
+
+    def _rule_years(self, s: _Sentence) -> list[Issue]:
+        return rules.years_claim(s.folded, self.base.tech_months)
+
+    def _rule_tech(self, s: _Sentence) -> list[Issue]:
+        """Tecnologías que no tengo, de formación como experiencia o en el proyecto equivocado."""
+        out: list[Issue] = []
+        for t in sorted(self.base.detect_tech(s.text)):
             if t in self.base.all_tech:
-                if t in self.base.training and not as_training:
-                    add("training", f"«{t}» es solo de formación: preséntala como tal "
-                                    "(en el ciclo, en clase), no como experiencia")  # fmt: skip
-                elif named and not any(t in e.techs for e in named):
-                    where = ", ".join(e.label for e in named)
+                if t in self.base.training and not s.as_training:
+                    reason = (f"«{t}» es solo de formación: preséntala como tal (en el ciclo, en "
+                              "clase), no como experiencia")  # fmt: skip
+                    out.append(("training", reason, "error"))
+                elif s.named and not any(t in e.techs for e in s.named):
+                    where = ", ".join(e.label for e in s.named)
                     # Con lenguaje de formación puede ser legítimo («en clase vi SQL; en X usé
                     # Java»), pero también una atribución falsa: se avisa en vez de callar.
-                    add("entry_tech", f"«{t}» no figura en {where} en tu CV",
-                        "warning" if as_training else "error")  # fmt: skip
-                continue
-            if t in self.offer_tech and (learning or not claims):
-                add(
-                    "tech",
-                    f"«{t}» lo pide la oferta pero no está en tu CV: no lo presentes como tuyo",
-                    "warning",
-                )
+                    sev: Severity = "warning" if s.as_training else "error"
+                    out.append(("entry_tech", f"«{t}» no figura en {where} en tu CV", sev))
+            elif t in self.offer_tech and (s.learning or not s.claims):
+                out.append(("tech", f"«{t}» lo pide la oferta pero no está en tu CV: no lo "
+                            "presentes como tuyo", "warning"))  # fmt: skip
             else:
-                add("tech", f"la tecnología «{t}» no está en tu CV maestro")
-        # términos técnicos desconocidos
-        for tok in _TOKEN_RE.findall(sent):
+                out.append(("tech", f"la tecnología «{t}» no está en tu CV maestro", "error"))
+        return out
+
+    def _rule_unknown_terms(self, s: _Sentence) -> list[Issue]:
+        out: list[Issue] = []
+        for tok in _TOKEN_RE.findall(s.text):
             tok = tok.rstrip(".-/")
             if not _looks_technical(tok) or self.aliases.is_known(tok):
                 continue
@@ -423,96 +447,105 @@ class LetterValidator:
                 continue
             if fold(tok) in _BASE_WHITELIST or fold(tok) in _LETTER_WHITELIST:
                 continue
-            add("unknown_term", f"«{tok}» no aparece en tu CV, la oferta ni tu nota")
-        # formación en curso que según las fechas del CV ya terminó
-        if _STUDYING.search(folded):
-            status = self._education_status()
-            if status == "finished":
-                add("education_status", "dice que aún estudias, pero según tu CV tu formación "
-                                        "ya terminó")  # fmt: skip
-            elif status == "ambiguous":
-                add("education_status", "dice que aún estudias; tu CV no deja claro si ya "
-                                        "terminaste (pon el mes de fin en master_cv.yaml)",
-                    "warning")  # fmt: skip
-        # requisitos de la oferta que no tengo
-        tech_keys = {norm_key(t) for t in self.base.detect_tech(sent)}
+            out.append(("unknown_term", f"«{tok}» no aparece en tu CV, la oferta ni tu nota",
+                        "error"))  # fmt: skip
+        return out
+
+    def _rule_education_status(self, s: _Sentence) -> list[Issue]:
+        """«Estoy terminando el ciclo» cuando según el CV ya terminó."""
+        if not _STUDYING.search(s.folded):
+            return []
+        status = self._education_status()
+        if status == "finished":
+            return [("education_status", "dice que aún estudias, pero según tu CV tu formación "
+                     "ya terminó", "error")]  # fmt: skip
+        if status == "ambiguous":
+            return [("education_status", "dice que aún estudias; tu CV no deja claro si ya "
+                     "terminaste (pon el mes de fin en master_cv.yaml)", "warning")]  # fmt: skip
+        return []
+
+    def _rule_offer_terms(self, s: _Sentence) -> list[Issue]:
+        """Requisitos de la oferta que no tengo, presentados como propios."""
+        tech_keys = {norm_key(t) for t in self.base.detect_tech(s.text)}
+        sev: Severity = "error" if s.claims and not s.learning else "warning"
+        out: list[Issue] = []
         for term in self.base.offer_terms:
             if norm_key(self.aliases.normalize(term)) in tech_keys:
                 continue  # ya lo cubre la regla de tecnologías
-            if _in_folded(term, folded) and not _in_folded(term, self.me_folded):
-                sev: Severity = "error" if claims and not learning else "warning"
-                add("offer_term", f"«{term}» lo pide la oferta pero no está en tu CV maestro", sev)
-        # cargos / nivel inflado
-        about_company = bool(_COMPANY_REF.search(folded)) or any(
-            re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", folded)
-            for w in self.company_words
-            if len(w) > 2
-        )
-        company_praise = about_company and any(re.search(p, folded) for p in _COMPANY_CLAIMS)
+            if _in_folded(term, s.folded) and not _in_folded(term, self.me_folded):
+                out.append(("offer_term", f"«{term}» lo pide la oferta pero no está en tu CV "
+                            "maestro", sev))  # fmt: skip
+        return out
+
+    def _rule_role_inflation(self, s: _Sentence) -> list[Issue]:
+        """Cargos o niveles («senior», «lideré») que no están en mi CV."""
+        praise = s.about_company and any(re.search(p, s.folded) for p in _COMPANY_CLAIMS)
+        out: list[Issue] = []
         for pat in _ROLE_TERMS:
-            m = re.search(pat + r"[a-z]*", folded)
+            m = re.search(pat + r"[a-z]*", s.folded)
             if not m or re.search(pat, self.me_folded):
                 continue
-            if re.search(pat, self.ext_folded) or company_praise:
-                # Habla de la oferta («el mentor que ofrecéis») o es un elogio a la empresa
-                # (lo cubre `company_claim`): solo cuenta si lo afirma como propio.
-                if not claims:
+            sev: Severity = "error"
+            if re.search(pat, self.ext_folded) or praise:
+                # Habla de la oferta («el mentor que ofrecéis») o elogia a la empresa (lo cubre
+                # `company_claim`): solo cuenta si lo afirma como propio.
+                if not s.claims:
                     continue
                 sev = "warning"
-            else:
-                sev = "error"
-            add(
-                "role_inflation",
-                f"«{m.group(0)}» no está en tu CV (cargo o nivel no respaldado)",
-                sev,
-            )
-        # nombres propios
-        for m in _CAP_WORD_RE.finditer(sent):
+            out.append(("role_inflation", f"«{m.group(0)}» no está en tu CV (cargo o nivel no "
+                        "respaldado)", sev))  # fmt: skip
+        return out
+
+    def _rule_proper_nouns(self, s: _Sentence) -> list[Issue]:
+        out: list[Issue] = []
+        for m in _CAP_WORD_RE.finditer(s.text):
             w = fold(m.group(0))
-            prev = sent[: m.start()].rstrip()
+            prev = s.text[: m.start()].rstrip()
             if not prev or prev[-1] in _SENTENCE_BOUNDARY:
-                continue
+                continue  # a principio de frase va en mayúscula cualquier palabra
             if w in self.all_words or w in _BASE_WHITELIST or w in self.company_words:
                 continue
             if self.aliases.is_known(m.group(0)):
                 continue
-            add("proper_noun", f"«{m.group(0)}» no está en la oferta, tu nota ni tu CV")
-        # afirmaciones sobre la empresa
-        for pat in _COMPANY_CLAIMS:
-            if pat in _ROLEISH_CLAIMS and not about_company:
-                continue
-            m = re.search(pat + r"[a-z]*", folded)
-            # Por raíz: «values» vale si la oferta dice «What we value».
-            stem = re.escape(re.sub(r"[^a-z]", "", m.group(0))[:5]) if m else ""
-            if (
-                m
-                and not re.search(pat, self.ext_folded)
-                and not re.search(rf"(?<![a-z]){stem}", self.ext_folded)
-            ):
-                add(
-                    "company_claim",
-                    f"«{m.group(0)}»: dato o elogio sobre la empresa que no "
-                    "dice la oferta ni tu nota",
-                )
-        if about_company:
-            novel = self._novel(folded)
-            if len(novel) > self.max_novel:
-                sev = "warning" if _FIRST_PERSON.search(folded) else "error"
-                add(
-                    "company_claim",
-                    "frase sobre la empresa con contenido que no sale de la "
-                    "oferta, tu nota ni tu CV: " + ", ".join(novel[:6]),
-                    sev,
-                )
-        elif named or _FIRST_PERSON.search(folded):
-            # Lo que cuento de mis proyectos/prácticas: contenido nuevo = hecho nuevo.
-            novel = self._novel(folded, self.me_words, self.me_prefixes)
-            if len(novel) > self.max_novel:
-                sev = "error" if named else "warning"
-                what = ", ".join(e.label for e in named) if named else "ti"
-                add("novel_claim", f"cuenta sobre {what} cosas que no están en tu CV: "
-                                   + ", ".join(novel[:6]), sev)  # fmt: skip
+            out.append(("proper_noun", f"«{m.group(0)}» no está en la oferta, tu nota ni tu CV",
+                        "error"))  # fmt: skip
         return out
+
+    def _rule_company_claims(self, s: _Sentence) -> list[Issue]:
+        """Elogios o datos de la empresa («líder», «fundada en») que no respaldan oferta ni nota."""
+        out: list[Issue] = []
+        for pat in _COMPANY_CLAIMS:
+            if pat in _ROLEISH_CLAIMS and not s.about_company:
+                continue
+            m = re.search(pat + r"[a-z]*", s.folded)
+            if not m or re.search(pat, self.ext_folded):
+                continue
+            # Por raíz: «values» vale si la oferta dice «What we value».
+            stem = re.escape(re.sub(r"[^a-z]", "", m.group(0))[:5])
+            if not re.search(rf"(?<![a-z]){stem}", self.ext_folded):
+                out.append(("company_claim", f"«{m.group(0)}»: dato o elogio sobre la empresa "
+                            "que no dice la oferta ni tu nota", "error"))  # fmt: skip
+        return out
+
+    def _rule_novel_content(self, s: _Sentence) -> list[Issue]:
+        """Palabras de contenido que no salen de ninguna fuente: hechos nuevos."""
+        if s.about_company:
+            novel = self._novel(s.folded)
+            if len(novel) <= self.max_novel:
+                return []
+            sev: Severity = "warning" if _FIRST_PERSON.search(s.folded) else "error"
+            return [("company_claim", "frase sobre la empresa con contenido que no sale de la "
+                     "oferta, tu nota ni tu CV: " + ", ".join(novel[:6]), sev)]  # fmt: skip
+        if s.named or _FIRST_PERSON.search(s.folded):
+            # Lo que cuento de mis proyectos/prácticas: contenido nuevo = hecho nuevo.
+            novel = self._novel(s.folded, self.me_words, self.me_prefixes)
+            if len(novel) <= self.max_novel:
+                return []
+            sev = "error" if s.named else "warning"
+            what = ", ".join(e.label for e in s.named) if s.named else "ti"
+            return [("novel_claim", f"cuenta sobre {what} cosas que no están en tu CV: "
+                     + ", ".join(novel[:6]), sev)]  # fmt: skip
+        return []
 
     def _novel(
         self, folded: str, ref_words: set[str] | None = None, ref_prefixes: set[str] | None = None
@@ -651,6 +684,7 @@ def feedback_text(report: ValidationReport) -> str:
 
 
 __all__ = [
+    "LetterRules",
     "LetterSources",
     "LetterValidator",
     "count_words",
