@@ -1,6 +1,6 @@
 """Componentes base del sistema de diseño."""
 
-from jobhunter.ui.icons import APP_ICO, APP_ICON_SIZES, ICON_DIR, icon, write_app_ico
+from jobhunter.ui.icons import APP_ICO, ICON_DIR, icon, make_app_icon
 from jobhunter.ui.theme import score_tone
 from jobhunter.ui.widgets.badge import Badge
 from jobhunter.ui.widgets.chips import ChipRow
@@ -41,11 +41,7 @@ def test_badge_chips_score_segmented_navbar(qtbot) -> None:
         qtbot.addWidget(w)
 
 
-def test_app_ico_export(qapp, tmp_path) -> None:
-    from PySide6.QtGui import QImage
-
-    path = write_app_ico(tmp_path / "app.ico")
-    data = path.read_bytes()
-    assert data[:6] == bytes([0, 0, 1, 0, len(APP_ICON_SIZES), 0])
-    assert not QImage(str(path)).isNull()
+def test_app_icon_loads(qapp) -> None:
     assert APP_ICO.is_file()
+    assert not make_app_icon().isNull()
+

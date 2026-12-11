@@ -1,9 +1,8 @@
 """Completar descripciones recortadas.
 
-Al abrir la ficha de una oferta incompleta se captura sola (ver `ui/autocapture.py`). Si no se
-puede o falla, se escucha el portapapeles hasta que copio un texto que contiene el comienzo de esa
-oferta (o cancelo, o salgo de la ficha). El texto copiado no se guarda ni se registra si no es de
-la oferta.
+Al abrir la ficha de una oferta incompleta se escucha el portapapeles hasta que copio un texto
+que contiene el comienzo de esa oferta (o cancelo, o salgo de la ficha). La app no abre ni copia
+nada por su cuenta. El texto copiado no se guarda ni se registra si no es de la oferta.
 """
 
 from __future__ import annotations
@@ -13,16 +12,14 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 
 from jobhunter.pipeline.complete import CompletionError
 from jobhunter.services.tracking import JobDetail
-from jobhunter.sources.manual import allows_autocapture
 from jobhunter.ui import actions
-from jobhunter.ui.autocapture import AutoCapture, default_desktop
-from jobhunter.ui.common import AppContext, open_url
+from jobhunter.ui.common import AppContext
 
 IDLE = ("Descripción recortada: la fuente solo entrega el comienzo. Vuelve a abrir la ficha para "
         "completarla.")  # fmt: skip
 ARMED = ("Esperando el texto: en el navegador pulsa Ctrl+A y Ctrl+C (o selecciona solo la "
          "oferta). Se completa sola al reconocerla.")  # fmt: skip
-BY_HAND = "Esta oferta no se puede completar sola: ábrela con el enlace de la cabecera."
+OPEN = "Ábrela con el enlace de la cabecera."
 SAVING = "Texto reconocido: guardando y reanalizando…"
 MIN_CLIP = 100  # copias más cortas (una palabra, un enlace) se ignoran sin avisar
 
@@ -35,8 +32,6 @@ class CompleteBar(QWidget):
         self._armed = False
         self._rejected = ""
         self._saving: set[int] = set()  # capturadas y aún en la cola de trabajo
-        self.desktop = default_desktop()
-        self.capture: AutoCapture | None = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
@@ -66,53 +61,21 @@ class CompleteBar(QWidget):
         """Muestra el aviso si la oferta está recortada; cambiar de oferta deja de escuchar."""
         same = detail is not None and self.detail is not None and (
             detail.job_id == self.detail.job_id)  # fmt: skip
-        if self.capture is not None and (not same or not detail.truncated):
-            self.capture.cancel()
         self.detail = detail
         if not same or not detail.truncated:
             self.stop()
         self.setVisible(detail is not None and detail.truncated)
 
     def auto(self) -> None:
-        """Se llama al abrir la ficha: completa la oferta si lo que hay es un recorte."""
+        """Se llama al abrir la ficha: si la oferta está recortada, espera a que la copie."""
         d = self.detail
-        if d is None or not d.truncated or self.capture is not None:
+        if d is None or not d.truncated:
             return
         if d.job_id in self._saving:
             self._show(SAVING)
-        elif self._can_automate(d):
-            self._capture(d)
         else:
             self._listen()
-            self._show(f"{BY_HAND} {ARMED}")
-
-    def _capture(self, d: JobDetail) -> None:
-        self.stop()
-        job_id = d.job_id
-        self.capture = AutoCapture(
-            self.desktop, self.window(), d.url, d.title,
-            lambda text: self.ctx.backend.check_completion(job_id, text), open_url)  # fmt: skip
-        self.capture.succeeded.connect(self._captured)
-        self.capture.failed.connect(self._capture_failed)
-        self.capture.start()
-
-    def _can_automate(self, d: JobDetail) -> bool:
-        # LinkedIn, Indeed, Glassdoor, InfoJobs, Jooble y Tecnoempleo: ahí copio yo a mano.
-        return self.desktop is not None and bool(d.url) and allows_autocapture(d.url)
-
-    def _captured(self, text: str) -> None:
-        self._release_capture()
-        self._accept(text, force=False)
-
-    def _capture_failed(self, reason: str) -> None:
-        self._release_capture()
-        self._listen()  # la pestaña sigue abierta: queda la captura a mano
-        self._show(f"⚠ {reason} {ARMED}")
-
-    def _release_capture(self) -> None:
-        if self.capture is not None:
-            self.capture.deleteLater()
-            self.capture = None
+            self._show(f"{OPEN} {ARMED}")
 
     def _listen(self) -> None:
         if not self._armed:

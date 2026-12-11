@@ -175,9 +175,6 @@ class MatchingWeights(_Strict):
 
 class MatchingConfig(_Strict):
     top_n_for_llm_analysis: int = Field(50, ge=1)
-    # Llamadas simultáneas a Ollama al analizar ofertas. Solo acelera si Ollama tiene
-    # OLLAMA_NUM_PARALLEL>1 (medido: 3 en paralelo ≈ 1,4× más rápido que en serie).
-    analysis_workers: int = Field(1, ge=1, le=8)
     weights: MatchingWeights = Field(default_factory=MatchingWeights)
     # Si existe data/learned_weights.json (ver `jobs weights train`), sustituye a `weights`.
     use_learned_weights: bool = True
