@@ -104,36 +104,74 @@ def _indeed_job_url(target: str) -> str:
     return canonical_url(target) or target
 
 
-def _site_url(href: str, extra: list[re.Pattern[str]]) -> tuple[str, str] | None:
-    if _INDEED_CTS.search(href):
-        data = decode_indeed_cts(href) or {}
-        target = str(data.get("u") or "")
-        click = str((data.get("m") or {}).get("clickType") or "")
-        # Solo la oferta: los demás (perfil, «no me interesa», baja…) no son ofertas.
-        if click == "viewjob" or (not click and _INDEED.search(target)):
-            return "indeed", _indeed_job_url(target)
+# --------------------------------------------------------------------------- un lector por web
+# Cada lector recibe el `href` de un enlace del correo y devuelve (web, URL de la oferta) o None.
+
+SiteUrl = tuple[str, str]
+
+
+def _indeed_tracking(href: str) -> SiteUrl | None:
+    """Enlace cifrado de Indeed: solo cuenta si lleva a la oferta (no al perfil, a la baja…)."""
+    data = decode_indeed_cts(href)
+    if data is None:
         return None
-    if _TECNOEMPLEO_TRACK.search(href):
-        dest = tecnoempleo_dest(href) or ""
-        if m := _TECNOEMPLEO.search(dest):
-            return "tecnoempleo", "https://www." + m.group(0)
-        return None
+    target = str(data.get("u") or "")
+    click = str((data.get("m") or {}).get("clickType") or "")
+    if click == "viewjob" or (not click and _INDEED.search(target)):
+        return "indeed", _indeed_job_url(target)
+    return None
+
+
+def _tecnoempleo_tracking(href: str) -> SiteUrl | None:
+    if m := _TECNOEMPLEO.search(tecnoempleo_dest(href) or ""):
+        return "tecnoempleo", "https://www." + m.group(0)
+    return None
+
+
+def _glassdoor(href: str) -> SiteUrl | None:
     if m := _GLASSDOOR.search(href):
-        return "glassdoor", f"https://www.{m.group(1)}/partner/jobListing.htm?jobListingId={m.group(2)}"
+        domain, job_id = m.groups()
+        return "glassdoor", f"https://www.{domain}/partner/jobListing.htm?jobListingId={job_id}"
+    return None
+
+
+def _linkedin(href: str) -> SiteUrl | None:
     if m := _LINKEDIN.search(href):
         return "linkedin", f"https://www.linkedin.com/jobs/view/{m.group(1)}"
+    return None
+
+
+def _infojobs(href: str) -> SiteUrl | None:
     if m := _INFOJOBS.search(href):
         return "infojobs", canonical_url("https://" + m.group(0).split("//")[-1]) or href
+    return None
+
+
+def _tecnoempleo(href: str) -> SiteUrl | None:
     if m := _TECNOEMPLEO.search(href):
         return "tecnoempleo", "https://www." + m.group(0)
-    if _INDEED.search(href):
-        parts = urlsplit(href)
-        if jk := _INDEED_JK.search(href):
-            return "indeed", f"https://{parts.netloc}/viewjob?jk={jk.group(1)}"
-        return "indeed", canonical_url(href) or href
-    for pat in extra:
-        if pat.search(href):
-            return "other", canonical_url(href) or href
+    return None
+
+
+def _indeed(href: str) -> SiteUrl | None:
+    if not _INDEED.search(href):
+        return None
+    if jk := _INDEED_JK.search(href):
+        return "indeed", f"https://{urlsplit(href).netloc}/viewjob?jk={jk.group(1)}"
+    return "indeed", canonical_url(href) or href
+
+
+LINK_READERS = (_indeed_tracking, _tecnoempleo_tracking, _glassdoor, _linkedin, _infojobs,
+                _tecnoempleo, _indeed)  # fmt: skip
+
+
+def _site_url(href: str, extra: list[re.Pattern[str]]) -> SiteUrl | None:
+    """(web, URL de la oferta) si el enlace es de una oferta, o None."""
+    for reader in LINK_READERS:
+        if hit := reader(href):
+            return hit
+    if any(pat.search(href) for pat in extra):  # patrones propios (`extra_link_patterns`)
+        return "other", canonical_url(href) or href
     return None
 
 
@@ -200,48 +238,59 @@ def parse_html(html: str, extra_patterns: list[str] | None = None) -> list[Alert
     tok.feed(html)
     tok.close()
     tok._flush_text()
-    ev = tok.events
     out: list[AlertJob] = []
     seen: set[str] = set()
-    for i, (kind, href, text) in enumerate(ev):
-        if kind != "a" or (hit := _site_url(href, extra)) is None:
+    for i, (kind, href, _text) in enumerate(tok.events):
+        hit = _site_url(href, extra) if kind == "a" else None
+        if hit is None or hit[1] in seen:
             continue
         site, url = hit
-        if url in seen:
-            continue
         parts = tok.link_parts.get(i) or []
         if site == "glassdoor" and len(parts) >= 2:
-            # Tarjeta: empresa (con su nota «3.7 ★»), puesto, ubicación, salario…
+            job = _glassdoor_card(parts, url)
+        else:
+            job = _job_from_text(tok.events, i, site, url, extra)
+        if job is not None:
             seen.add(url)
-            company = _RATING.sub("", parts[0]).strip() or "(sin empresa)"
-            out.append(AlertJob(site, parts[1][:200], company[:120], url,
-                                parts[2][:120] if len(parts) > 2 else None))  # fmt: skip
-            continue
-        title = text if text and not NOISE.match(text) else ""
-        followers: list[str] = []
-        for k2, h2, t2 in ev[i + 1:]:
-            other = _site_url(h2, extra) if k2 == "a" else None
-            if other is not None:
-                if not title and t2 and not NOISE.match(t2) and other[1] == url:
-                    title = t2  # enlace con imagen primero y el texto del título después
-                    followers = []  # lo anterior al título no es empresa ni ubicación
-                    continue
-                if other[1] == url:
-                    continue  # otro enlace a la misma oferta («Más información»)
-                break
-            if t2 and not NOISE.match(t2):
-                followers.append(t2)
-            if len(followers) >= 2:
-                break
-        if not title:
-            continue
-        seen.add(url)
-        company, location = _company_location(followers)
-        details = None
-        if followers and any(sep in followers[0] for sep in _SEPS) and len(followers) > 1:
-            details = followers[1][:300]  # «Empresa - Lugar» y después tecnologías/contrato
-        out.append(AlertJob(site, title[:200], company, url, location, details))
+            out.append(job)
     return out
+
+
+def _glassdoor_card(parts: list[str], url: str) -> AlertJob:
+    """Tarjeta de Glassdoor: empresa (con su nota «3.7 ★»), puesto, ubicación, salario…"""
+    company = _RATING.sub("", parts[0]).strip() or "(sin empresa)"
+    location = parts[2][:120] if len(parts) > 2 else None
+    return AlertJob("glassdoor", parts[1][:200], company[:120], url, location)
+
+
+def _job_from_text(
+    events: list[tuple[str, str, str]], i: int, site: str, url: str,
+    extra: list[re.Pattern[str]],
+) -> AlertJob | None:  # fmt: skip
+    """Título = texto del enlace; empresa y ubicación = los textos que le siguen."""
+    text = events[i][2]
+    title = text if text and not NOISE.match(text) else ""
+    followers: list[str] = []
+    for kind, href, t2 in events[i + 1 :]:
+        other = _site_url(href, extra) if kind == "a" else None
+        if other is not None:
+            if other[1] != url:
+                break  # empieza la siguiente oferta
+            if not title and t2 and not NOISE.match(t2):
+                title = t2  # enlace con imagen primero y el texto del título después
+                followers = []  # lo anterior al título no es empresa ni ubicación
+            continue  # otro enlace a la misma oferta («Más información»)
+        if t2 and not NOISE.match(t2):
+            followers.append(t2)
+        if len(followers) >= 2:
+            break
+    if not title:
+        return None
+    company, location = _company_location(followers)
+    details = None
+    if len(followers) > 1 and any(sep in followers[0] for sep in _SEPS):
+        details = followers[1][:300]  # «Empresa - Lugar» y después tecnologías/contrato
+    return AlertJob(site, title[:200], company, url, location, details)
 
 
 _SEPS = (" · ", " | ", " - ")

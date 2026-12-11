@@ -15,7 +15,7 @@ from jobhunter.config import AppConfig, MailAlertsConfig, Search
 from jobhunter.db.migrate import upgrade_head
 from jobhunter.db.session import make_engine, make_sessionmaker
 from jobhunter.services.mail_alerts import MailAlertsError, import_alerts
-from jobhunter.sources.mail_alerts import parse_html, scan_mailbox, to_raw_job
+from jobhunter.sources.mail_alerts import LINK_READERS, parse_html, scan_mailbox, to_raw_job
 
 ROOT = Path(__file__).resolve().parents[1]
 FIX = Path(__file__).parent / "fixtures" / "mail"
@@ -304,3 +304,23 @@ def test_parse_glassdoor_cards() -> None:
     assert [(j.title, j.company, j.location) for j in jobs] == [
         ("Software Integrator", "EjemploSoft", "Murcia"), ("Junior Developer", "Otra", "Remoto")]
     assert jobs[0].url == "https://www.glassdoor.es/partner/jobListing.htm?jobListingId=101"
+
+
+def test_each_site_has_its_own_link_reader() -> None:
+    """Un enlace de oferta por web, y cada uno lo reconoce solo su lector."""
+    te = "https://www.tecnoempleo.com/puesto-x/java/rf-0123456789abcdef"
+    links = {
+        "_indeed_tracking": _indeed_cts("https://es.indeed.com/viewjob?jk=0123456789abcdef",
+                                        "viewjob"),
+        "_tecnoempleo_tracking": "https://www.tecnoempleo.com/tracking.php?cid="
+                                 + _jwt({"dest": te}),
+        "_glassdoor": "https://www.glassdoor.es/partner/jobListing.htm?jobListingId=42",
+        "_linkedin": "https://www.linkedin.com/comm/jobs/view/1234567890/?trk=x",
+        "_infojobs": "https://www.infojobs.net/madrid/dev/of-i0123456789abcdef",
+        "_tecnoempleo": te,
+        "_indeed": "https://es.indeed.com/rc/clk?jk=0123456789abcdef&from=ja",
+    }  # fmt: skip
+    assert [r.__name__ for r in LINK_READERS] == list(links)
+    for name, href in links.items():
+        hits = [r.__name__ for r in LINK_READERS if r(href)]
+        assert hits[0] == name, (name, hits)
