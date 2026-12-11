@@ -133,30 +133,12 @@ class Job(Base):
     scored_at: Mapped[datetime | None] = mapped_column(DT)
     feedback_at: Mapped[datetime | None] = mapped_column(DT)
 
-    embeddings: Mapped[list[JobEmbedding]] = relationship(
-        back_populates="job", cascade="all, delete-orphan"
-    )
     application: Mapped[Application | None] = relationship(
         back_populates="job", cascade="all, delete-orphan"
     )
     documents: Mapped[list[Document]] = relationship(
         back_populates="job", cascade="all, delete-orphan"
     )
-
-
-class JobEmbedding(Base):
-    __tablename__ = "job_embeddings"
-
-    job_id: Mapped[int] = mapped_column(
-        ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True
-    )
-    model: Mapped[str] = mapped_column(String(200), primary_key=True)
-    vector: Mapped[bytes] = mapped_column(LargeBinary)  # float32 (array 'f')
-    # Hash del texto embebido: si la oferta cambia, se recalcula.
-    text_hash: Mapped[str | None] = mapped_column(String(64))
-    created_at: Mapped[datetime | None] = mapped_column(DT, default=utcnow)
-
-    job: Mapped[Job] = relationship(back_populates="embeddings")
 
 
 class Application(Base):

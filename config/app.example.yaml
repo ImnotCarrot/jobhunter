@@ -4,7 +4,6 @@ allow_cloud_llm: false
 llm:
   host: "http://localhost:11434"
   generation_model: ""      # tag exacto de `ollama list` o `jobhunter llm models`
-  embedding_model: "bge-m3"
   num_ctx: 8192
   temperature_extract: 0.2
   temperature_write: 0.6
@@ -12,7 +11,6 @@ llm:
   timeout_s: 300           # máx. por llamada (segundos)
   connect_timeout_s: 5
   max_retries: 2            # reintentos de salida estructurada con feedback
-  embed_batch_size: 32
   think:                    # modo "thinking" por tarea (ausente = desactivado)
     extract_requirements: false
 
@@ -35,19 +33,16 @@ matching:
   top_n_for_llm_analysis: 50         # máx. ofertas analizadas con el LLM por `jobs analyze`
   # Pesos de la puntuación (deben sumar 1). Los componentes sin datos (p. ej. salario no
   # publicado) no cuentan: se reparte su peso entre los demás.
-  weights: { skills: 0.37, embedding: 0.21, seniority: 0.26, location: 0.11, language: 0.05 }
+  weights: { skills: 0.47, seniority: 0.33, location: 0.14, language: 0.06 }
   use_learned_weights: true          # usa data/learned_weights.json (jobs weights train) si existe
   hard_exclude_seniority: [senior]   # filtro duro por experiencia (senior = pide demasiada)
   must_have_share: 0.75              # dentro de skills: must-have 75 %, nice-to-have 25 %
   training_credit: 0.5               # skill que solo tienes de formación cuenta la mitad
   related_credit: 0.5                # skill parecida (PostgreSQL ↔ MySQL) cuenta la mitad
-  embedding_floor: 0.40              # similitud coseno CV↔oferta: <= floor → 0
-  embedding_ceil: 0.60               #                               >= ceil → 1
   noise_generic_factor: 0.85         # multiplicador si el LLM ve la oferta genérica
   noise_spam_factor: 0.5             # … o spam
   stack_avoid_factor: 0.6            # … si un must-have está en search.stack_avoid
   analysis_max_chars: 12000          # texto máximo de la oferta enviado al LLM
-  embedding_max_chars: 6000          # texto máximo de la oferta para el embedding
 
 output:
   cv_mode_default: light      # light | full

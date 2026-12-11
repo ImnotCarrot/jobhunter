@@ -9,8 +9,8 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QProgressBar, QV
 from jobhunter.ui.theme import score_tone
 from jobhunter.ui.widgets.badge import Badge, repolish
 
-COMPONENT_NAME = {"skills": "Skills", "embedding": "Similitud con tu CV", "seniority": "Seniority",
-                  "location": "Ubicación", "language": "Idioma", "salary": "Salario"}  # fmt: skip
+COMPONENT_NAME = {"skills": "Skills", "seniority": "Seniority", "location": "Ubicación",
+                  "language": "Idioma"}  # fmt: skip
 
 
 class ScoreBreakdown(QWidget):

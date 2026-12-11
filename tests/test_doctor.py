@@ -11,7 +11,6 @@ from jobhunter.doctor import (
     Status,
     check_app_config,
     check_database,
-    check_embedding_model,
     check_generation_model,
     check_gpu,
     check_ollama,
@@ -88,18 +87,6 @@ def test_models_missing_and_unset(tmp_path: Path) -> None:
     check_ollama(ctx)
     gen = check_generation_model(ctx)
     assert gen.status is Status.FAIL and "x:1" in gen.fix
-    emb = check_embedding_model(ctx)
-    assert emb.status is Status.FAIL and "ollama pull bge-m3" in emb.fix
-
-
-@respx.mock
-def test_embedding_tag_latest_is_normalized(tmp_path: Path) -> None:
-    respx.get(f"{HOST}/api/tags").mock(
-        return_value=httpx.Response(200, json=_tags("bge-m3:latest"))
-    )
-    ctx = _ctx(tmp_path)
-    check_ollama(ctx)
-    assert check_embedding_model(ctx).status is Status.OK
 
 
 @pytest.mark.parametrize(
@@ -123,23 +110,6 @@ def test_gpu_check(tmp_path: Path, vram: int, expected: Status) -> None:
     assert gen.called
     if expected is Status.FAIL:
         assert "Adrenalin" in result.fix
-
-
-@respx.mock
-def test_gpu_check_falls_back_to_embedding_model(tmp_path: Path) -> None:
-    respx.get(f"{HOST}/api/tags").mock(
-        return_value=httpx.Response(200, json=_tags("bge-m3:latest"))
-    )
-    emb = respx.post(f"{HOST}/api/embed").mock(
-        return_value=httpx.Response(200, json={"model": "bge-m3", "embeddings": [[0.1]]})
-    )
-    respx.get(f"{HOST}/api/ps").mock(
-        return_value=httpx.Response(200, json=_ps("bge-m3:latest", GB, GB))
-    )
-    ctx = _ctx(tmp_path, generation_model="")
-    check_ollama(ctx)
-    assert check_gpu(ctx).status is Status.OK
-    assert emb.called
 
 
 def test_broken_check_does_not_crash(tmp_path: Path) -> None:

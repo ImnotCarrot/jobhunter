@@ -212,7 +212,7 @@ def test_search_now_survives_mail_failure(sf, cfg, monkeypatch) -> None:
     monkeypatch.setattr(workflow, "load_profile_data", lambda: object())
     monkeypatch.setattr(workflow, "build_match_context", lambda *a: object())
     monkeypatch.setattr(workflow, "rerank",
-                        lambda *a, **k: type("R", (), {"scored": 0, "embed_note": None})())
+                        lambda *a, **k: type("R", (), {"scored": 0})())
     rep = workflow.search_now(sf, _app(cfg), llm=None)
     assert rep.mail_new == 0 and "sin credenciales" in rep.notes[0]
 

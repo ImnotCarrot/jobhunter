@@ -23,7 +23,7 @@ def llm_models() -> None:
     except LLMError as exc:
         console.print(f"[red]✗[/] {exc}")
         raise typer.Exit(1) from None
-    configured = {app_cfg.llm.generation_model, app_cfg.llm.embedding_model}
+    configured = {app_cfg.llm.generation_model}
     for name, gb, caps in rows:
         mark = " [green](configurado)[/]" if name in configured or name.removesuffix(
             ":latest") in configured else ""  # fmt: skip

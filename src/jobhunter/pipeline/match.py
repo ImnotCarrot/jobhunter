@@ -5,8 +5,7 @@ Orden de coste:
 1. Filtros duros (`hard_filter`): inactiva, duplicada, rol/ubicación/modalidad fuera de perfil,
    `roles_exclude_title`, seniority excluida, idioma de la oferta, modalidad según el LLM.
 2. Componentes (`score_job`), cada uno 0..1 con texto legible:
-   skills (must-have / nice-to-have con alias), embedding (similitud CV↔oferta, la calcula
-   quien llama), seniority, location, language.
+   skills (must-have / nice-to-have con alias), seniority, location, language.
    Los componentes sin datos no cuentan: su peso se reparte entre los demás.
 3. Multiplicadores: oferta genérica/spam (LLM), tecnología de `stack_avoid` obligatoria.
 La experiencia sale siempre de las reglas (`junior_filter`). Sin análisis LLM (`req=None`)
@@ -32,7 +31,7 @@ from jobhunter.pipeline.normalize import is_spain
 from jobhunter.pipeline.requirements import JobRequirements
 
 BREAKDOWN_VERSION = 1
-COMPONENTS = ("skills", "embedding", "seniority", "location", "language")
+COMPONENTS = ("skills", "seniority", "location", "language")
 
 
 def fold(s: str) -> str:
@@ -638,15 +637,6 @@ def language_component(ctx: MatchContext, job: JobView, req: JobRequirements | N
     return Component(value, "; ".join(notes) + ".", lang or "?")
 
 
-def embedding_component(ctx: MatchContext, similarity: float | None) -> Component:
-    if similarity is None:
-        return Component(None, "Similitud CV↔oferta no disponible (embeddings).")
-    lo, hi = ctx.matching.embedding_floor, ctx.matching.embedding_ceil
-    value = min(1.0, max(0.0, (similarity - lo) / (hi - lo)))
-    return Component(value, f"Similitud CV↔oferta {similarity:.2f} (escala {lo}–{hi}).",
-                      f"sim {similarity:.2f}")  # fmt: skip
-
-
 # --------------------------------------------------------------------------- puntuación
 
 
@@ -654,7 +644,6 @@ def score_job(
     ctx: MatchContext,
     job: JobView,
     req: JobRequirements | None = None,
-    similarity: float | None = None,
 ) -> MatchResult:
     """Filtro duro + puntuación. Determinista: no depende de la hora ni del orden de llamada."""
     res = MatchResult(job_id=job.id, analyzed=req is not None)
@@ -668,7 +657,6 @@ def score_job(
     skills, res.must, res.nice = skills_component(ctx, job, req)
     res.components = {
         "skills": skills,
-        "embedding": embedding_component(ctx, similarity),
         "seniority": seniority_component(job),
         "location": location_component(ctx, job, req),
         "language": language_component(ctx, job, req),

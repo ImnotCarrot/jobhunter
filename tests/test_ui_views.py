@@ -410,7 +410,7 @@ def test_settings_doctor_model_and_profile(ui_env, monkeypatch) -> None:
                CheckResult("GPU", Status.WARN, "parcial", "Actualiza el driver")]  # fmt: skip
     monkeypatch.setattr(be, "run_doctor", lambda progress=None: results)
     monkeypatch.setattr(be, "list_models", lambda progress=None: [
-        ModelInfo("qwen-test:7b", 4.0, ["completion"]), ModelInfo("embed:latest", 1.0, ["embedding"])])
+        ModelInfo("qwen-test:7b", 4.0, ["completion"])])
 
     v = SettingsView(ctx)
     ui_env.qtbot.addWidget(v)
@@ -591,8 +591,7 @@ def test_settings_weights_tab(ui_env, monkeypatch) -> None:
 
     be = ui_env.backend
     state = {"learned": None, "likes": 12, "dislikes": 8}
-    base = {"skills": 0.35, "embedding": 0.2, "seniority": 0.26, "location": 0.11,
-            "language": 0.05}  # fmt: skip
+    base = {"skills": 0.47, "seniority": 0.33, "location": 0.14, "language": 0.06}
 
     def info():
         return {"base": base, "learned": state["learned"], "enabled": True, "likes": state["likes"],
@@ -614,13 +613,13 @@ def test_settings_weights_tab(ui_env, monkeypatch) -> None:
     v = SettingsView(ui_env.ctx)
     ui_env.qtbot.addWidget(v)
     v.refresh_weights()
-    assert v.weights.rowCount() == 5 and v.weights.item(0, 2).text() == "—"
+    assert v.weights.rowCount() == 4 and v.weights.item(0, 2).text() == "—"
     assert v.b_train.isEnabled() and not v.b_reset.isEnabled()
     v.b_train.click()
-    ui_env.qtbot.waitUntil(lambda: v.weights.item(3, 2).text() == "0.300", timeout=5000)
-    assert v.weights.item(3, 3).text() == "+0.190" and v.b_reset.isEnabled()
+    ui_env.qtbot.waitUntil(lambda: v.weights.item(2, 2).text() == "0.300", timeout=5000)
+    assert v.weights.item(2, 3).text() == "+0.160" and v.b_reset.isEnabled()
     v.b_reset.click()
-    ui_env.qtbot.waitUntil(lambda: v.weights.item(3, 2).text() == "—", timeout=5000)
+    ui_env.qtbot.waitUntil(lambda: v.weights.item(2, 2).text() == "—", timeout=5000)
 
 
 def test_inbox_search_button_and_no_search_on_start(ui_env, monkeypatch) -> None:

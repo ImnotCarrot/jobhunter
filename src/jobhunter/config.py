@@ -106,7 +106,6 @@ class _Strict(BaseModel):
 class LLMConfig(_Strict):
     host: str = "http://localhost:11434"
     generation_model: str = ""
-    embedding_model: str = "bge-m3"
     num_ctx: int = Field(8192, ge=512, le=262144)
     temperature_extract: float = Field(0.2, ge=0, le=2)
     temperature_write: float = Field(0.6, ge=0, le=2)
@@ -114,7 +113,6 @@ class LLMConfig(_Strict):
     timeout_s: float = Field(300, gt=0)
     connect_timeout_s: float = Field(5, gt=0)
     max_retries: int = Field(2, ge=0, le=5)
-    embed_batch_size: int = Field(32, ge=1, le=1024)
     # Modo "thinking" por tarea (p. ej. extract_requirements: false). Ausente = desactivado.
     think: dict[str, bool] = Field(default_factory=dict)
 
@@ -159,11 +157,10 @@ class CollectionConfig(_Strict):
 
 
 class MatchingWeights(_Strict):
-    skills: float = Field(0.37, ge=0)
-    embedding: float = Field(0.21, ge=0)
-    seniority: float = Field(0.26, ge=0)
-    location: float = Field(0.11, ge=0)
-    language: float = Field(0.05, ge=0)
+    skills: float = Field(0.47, ge=0)
+    seniority: float = Field(0.33, ge=0)
+    location: float = Field(0.14, ge=0)
+    language: float = Field(0.06, ge=0)
 
     @model_validator(mode="after")
     def _sum_to_one(self) -> MatchingWeights:
@@ -188,22 +185,12 @@ class MatchingConfig(_Strict):
     # (p. ej. me piden PostgreSQL y tengo MySQL).
     training_credit: float = Field(0.5, ge=0, le=1)
     related_credit: float = Field(0.5, ge=0, le=1)
-    # Similitud coseno (bge-m3) → 0..1: por debajo de floor = 0, por encima de ceil = 1.
-    embedding_floor: float = Field(0.40, ge=-1, le=1)
-    embedding_ceil: float = Field(0.60, ge=-1, le=1)
     # Multiplicadores sobre la puntuación final.
     noise_generic_factor: float = Field(0.85, ge=0, le=1)
     noise_spam_factor: float = Field(0.5, ge=0, le=1)
     stack_avoid_factor: float = Field(0.6, ge=0, le=1)
-    # Caracteres máximos de la descripción que se envían al LLM / al modelo de embeddings.
+    # Caracteres máximos de la descripción que se envían al LLM.
     analysis_max_chars: int = Field(12000, ge=1000)
-    embedding_max_chars: int = Field(6000, ge=500)
-
-    @model_validator(mode="after")
-    def _floor_below_ceil(self) -> MatchingConfig:
-        if self.embedding_floor >= self.embedding_ceil:
-            raise ValueError("embedding_floor debe ser menor que embedding_ceil")
-        return self
 
 
 class OutputConfig(_Strict):

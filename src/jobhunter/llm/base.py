@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
 
-CallKind = Literal["structured", "text", "embed"]
+CallKind = Literal["structured", "text"]
 
 
 @dataclass
@@ -73,5 +73,3 @@ class LLMClient(Protocol):
         use_cache: bool = True,
         think: bool | None = None,
     ) -> str: ...
-
-    def embed(self, texts: list[str]) -> list[list[float]]: ...

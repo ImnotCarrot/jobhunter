@@ -2,7 +2,7 @@
 
 - Salida estructurada: parámetro `format` con el JSON Schema del modelo Pydantic, validación
   y hasta `max_retries` reintentos pasando el error de validación al modelo como feedback.
-- Texto libre y embeddings por lotes.
+- Texto libre.
 - num_ctx, temperature, keep_alive, timeouts y thinking por tarea salen de `LLMConfig`.
 - Métricas por llamada al log (`llm_call`), nunca prompts ni respuestas.
 """
@@ -270,30 +270,6 @@ class OllamaLLMClient:
         if key is not None and text:
             self.cache.put(key, text)  # type: ignore[union-attr]
         return text
-
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        model = self.config.embedding_model
-        metrics = CallMetrics(model=model, task="embed", kind="embed", attempts=0)
-        started = time.perf_counter()
-        vectors: list[list[float]] = []
-        size = self.config.embed_batch_size
-        for i in range(0, len(texts), size):
-            batch = texts[i : i + size]
-            resp = self._call(
-                model,
-                lambda b=batch: self._client.embed(
-                    model=model, input=b, keep_alive=self.config.keep_alive
-                ),
-            )
-            metrics.attempts += 1
-            metrics.prompt_tokens += getattr(resp, "prompt_eval_count", None) or 0
-            metrics.load_s += (getattr(resp, "load_duration", None) or 0) / NS
-            vectors.extend([list(v) for v in resp.embeddings])
-        if len(vectors) != len(texts):
-            raise LLMError(f"Ollama devolvió {len(vectors)} embeddings para {len(texts)} textos")
-        metrics.latency_s = time.perf_counter() - started
-        self._emit(metrics)
-        return vectors
 
     # ------------------------------------------------------------------ gestión de modelos
 

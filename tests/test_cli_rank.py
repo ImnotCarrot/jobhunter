@@ -75,7 +75,7 @@ def test_analyze_rank_rate_show(env):
 
     r = runner.invoke(cli.app, ["jobs", "rate", "1", "dislike"])
     assert r.exit_code == 0 and "dislike" in r.output
-    r = runner.invoke(cli.app, ["jobs", "rank", "--no-embed"])
+    r = runner.invoke(cli.app, ["jobs", "rank"])
     assert "1 ocultas por dislike" in r.output
     assert runner.invoke(cli.app, ["jobs", "rate", "1", "meh"]).exit_code == 2
     assert runner.invoke(cli.app, ["jobs", "rate", "99", "like"]).exit_code == 1

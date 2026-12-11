@@ -25,17 +25,8 @@ from jobhunter.cv.facts import build_facts
 from jobhunter.cv.schema import CVError, MasterCV, load_master_cv
 from jobhunter.db.base import utcnow
 from jobhunter.db.models import Job, UserFeedback
-from jobhunter.llm.base import LLMClient
-from jobhunter.llm.cache import LLMCache
-from jobhunter.llm.errors import LLMError
 from jobhunter.log import get_logger
 from jobhunter.pipeline.analyze import load_requirements
-from jobhunter.pipeline.embeddings import (
-    cv_chunks,
-    embed_cv,
-    ensure_job_embeddings,
-    similarity,
-)
 from jobhunter.pipeline.match import JobView, MatchContext, MatchResult, build_context, rank_key
 from jobhunter.pipeline.match import score_job as _score_job
 
@@ -115,22 +106,17 @@ class RankReport:
     scored: int = 0
     excluded: int = 0
     hidden_disliked: int = 0
-    embed_note: str | None = None
     unanalyzed: int = 0  # puntuadas sin análisis LLM
 
 
-def score_one(ctx: MatchContext, job: Job, sim: float | None = None) -> MatchResult:
-    return _score_job(ctx, JobView.from_job(job), load_requirements(job), sim)
+def score_one(ctx: MatchContext, job: Job) -> MatchResult:
+    return _score_job(ctx, JobView.from_job(job), load_requirements(job))
 
 
 def rank_jobs(
     sf: sessionmaker[Session],
     ctx: MatchContext,
     *,
-    cv: MasterCV | None,
-    embedder: LLMClient | None = None,
-    embed_model: str = "",
-    cache: LLMCache | None = None,
     top: int = 20,
     include_disliked: bool = False,
     now: Callable[[], datetime] = utcnow,
@@ -148,31 +134,10 @@ def rank_jobs(
             )
         ).order_by(Job.id)  # fmt: skip
         jobs = list(s.scalars(q))
-        views = {j.id: (JobView.from_job(j), load_requirements(j)) for j in jobs}
-        pre = {j.id: _score_job(ctx, *views[j.id]) for j in jobs}
-        passing = [j for j in jobs if pre[j.id].passed]
-
-        sims: dict[int, float] = {}
-        if embedder is not None and passing:
-            if cv is None:
-                rep.embed_note = "Sin CV maestro: no se calcula la similitud por embeddings."
-            else:
-                try:
-                    cv_vecs = embed_cv(embedder, embed_model, cv_chunks(cv), cache)
-                    vecs = ensure_job_embeddings(
-                        s, embedder, embed_model, passing, ctx.matching.embedding_max_chars
-                    )
-                    sims = {jid: similarity(v, cv_vecs) for jid, v in vecs.items()}
-                except LLMError as exc:
-                    rep.embed_note = f"Embeddings no disponibles ({exc}); se puntúa sin ellos."
-                    log.warning("embeddings unavailable", error=type(exc).__name__)
-        elif embedder is None:
-            rep.embed_note = "Embeddings desactivados (--no-embed)."
-
         stamp = now()
         results: list[tuple[MatchResult, Job]] = []
         for j in jobs:
-            res = _score_job(ctx, *views[j.id], sims.get(j.id)) if pre[j.id].passed else pre[j.id]
+            res = _score_job(ctx, JobView.from_job(j), load_requirements(j))
             j.score = res.score
             j.score_breakdown = res.breakdown(weights)
             j.scored_at = stamp

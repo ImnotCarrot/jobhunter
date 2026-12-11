@@ -60,5 +60,4 @@ def test_list_models_uses_ollama(monkeypatch, stub_ollama) -> None:
 
     monkeypatch.setattr(ollama, "Client", lambda *a, **k: stub_ollama)
     by = {m.name: m for m in st.list_models(AppConfig())}
-    assert by["qwen-test:7b"].generates and not by["qwen-test:7b"].embeds
-    assert by["embed-test:latest"].embeds
+    assert by["qwen-test:7b"].generates

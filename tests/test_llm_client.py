@@ -84,9 +84,9 @@ def test_gives_up_after_max_retries(llm_config, stub_ollama) -> None:
 def test_explicit_temperature_and_think_per_task(llm_config, stub_ollama) -> None:
     stub_ollama.chat_queue = ["Hola", "Adiós"]
     c = _client(llm_config, stub_ollama)
-    assert c.generate_text("s", "u", task="fit_summary") == "Hola"
+    assert c.generate_text("s", "u", task="draft") == "Hola"
     call = stub_ollama.chat_calls[0]
-    assert call["think"] is True  # config.think["fit_summary"]
+    assert call["think"] is True  # config.think["draft"]
     assert call["format"] is None
     assert call["options"]["temperature"] == 0.7
     c.generate_text("s", "u", task="cover_letter", temperature=0.3, think=False)
@@ -123,17 +123,8 @@ def test_errors_are_translated(llm_config, stub_ollama, exc, expected, match) ->
 
 def test_model_not_found_lists_available(llm_config, stub_ollama) -> None:
     stub_ollama.chat_queue = [ollama.ResponseError("not found", 404)]
-    with pytest.raises(ModelNotFoundError, match="embed-test:latest"):
+    with pytest.raises(ModelNotFoundError, match="qwen-test:7b"):
         _client(llm_config, stub_ollama).generate_text("s", "u", task="t")
-
-
-def test_embed_batches(llm_config, stub_ollama) -> None:
-    texts = [f"t{i}" for i in range(70)]
-    vecs = _client(llm_config, stub_ollama).embed(texts)
-    assert len(vecs) == 70
-    assert [len(c["input"]) for c in stub_ollama.embed_calls] == [32, 32, 6]
-    assert all(c["model"] == "embed-test" for c in stub_ollama.embed_calls)
-    assert stub_ollama.embed_calls[0]["keep_alive"] == "5m"
 
 
 def test_metrics_log_has_no_content(llm_config, stub_ollama, caplog) -> None:

@@ -54,11 +54,9 @@ def test_fake_invalid_response_raises() -> None:
         extract_requirements(fake, "x")
 
 
-def test_fake_callable_and_text_and_embed() -> None:
+def test_fake_callable_and_text() -> None:
     fake = FakeLLMClient(responses={"t": lambda s, u: f"{s}|{u}"})
     assert fake.generate_text("a", "b", task="t") == "a|b"
-    v1, v2, v3 = fake.embed(["hola", "hola", "adiós"])
-    assert v1 == v2 != v3 and len(v1) == 8
     with pytest.raises(KeyError):
         fake.generate_text("a", "b", task="otra")
 

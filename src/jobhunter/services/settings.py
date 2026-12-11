@@ -42,10 +42,6 @@ class ModelInfo:
     def generates(self) -> bool:
         return "completion" in self.capabilities or not self.capabilities
 
-    @property
-    def embeds(self) -> bool:
-        return "embedding" in self.capabilities
-
 
 def list_models(app_cfg: AppConfig) -> list[ModelInfo]:
     """Modelos instalados en Ollama con sus capacidades (lanza LLMError si no responde)."""

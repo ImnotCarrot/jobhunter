@@ -40,8 +40,7 @@ def test_unknown_key_is_rejected(config_dir: Path) -> None:
 
 def test_weights_must_sum_one(config_dir: Path) -> None:
     (config_dir / "app.yaml").write_text(
-        "matching:\n  weights: {skills: 0.9, embedding: 0.9, seniority: 0, location: 0,"
-        " language: 0}\n",
+        "matching:\n  weights: {skills: 0.9, seniority: 0.9, location: 0, language: 0}\n",
         encoding="utf-8",
     )
     with pytest.raises(ConfigError, match="deben sumar 1.0"):
