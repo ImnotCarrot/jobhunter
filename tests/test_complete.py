@@ -122,7 +122,7 @@ def test_detail_completes_from_clipboard(ui_env, monkeypatch) -> None:
     v.load(1)
     bar = v.complete_bar
     assert not bar.isHidden() and not bar.armed
-    bar.auto()  # sin escritorio automatizable queda a la espera de la copia
+    bar.auto()  # queda a la espera de la copia
     assert bar.armed
 
     clipboard = QGuiApplication.clipboard()
@@ -222,15 +222,6 @@ def test_email_alert_completes_by_title_and_survives_reimport(sqlite_sessionmake
         complete_description(sf, cfg, job_id, "Otra cosa sin el puesto. " * 20)
 
 
-def test_manual_copy_sites() -> None:
-    from jobhunter.sources.manual import allows_autocapture
-
-    assert allows_autocapture("https://www.adzuna.es/details/123")
-    for url in ("https://www.tecnoempleo.com/x/rf-0123456789abcdef", "https://es.indeed.com/viewjob",
-                "https://www.infojobs.net/x/of-i0123456789", "https://jooble.org/desc/1", ""):
-        assert not allows_autocapture(url)
-
-
 def test_detail_tecnoempleo_waits_for_manual_copy(ui_env) -> None:
     with ui_env.sf() as s:
         job = s.get(Job, 1)
@@ -241,8 +232,7 @@ def test_detail_tecnoempleo_waits_for_manual_copy(ui_env) -> None:
     ui_env.qtbot.addWidget(v)
     v.load(1)
     bar = v.complete_bar
-    bar.desktop = object()  # aunque haya escritorio automatizable, no se teclea en Tecnoempleo
     bar.auto()
-    assert bar.capture is None and bar.armed
-    assert "no se puede completar sola" in bar.message.text()
+    assert bar.armed
+    assert "enlace de la cabecera" in bar.message.text()
     bar.stop()

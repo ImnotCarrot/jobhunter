@@ -33,16 +33,6 @@ def _no_real_log(monkeypatch, tmp_path):
         monkeypatch.setattr(f"{target}.configure_logging", isolated, raising=False)
 
 
-@pytest.fixture(autouse=True)
-def _no_real_desktop(monkeypatch):
-    """Ningún test abre el navegador ni envía teclas reales."""
-    monkeypatch.setattr("jobhunter.ui.autocapture.default_desktop", lambda: None)
-    try:
-        import jobhunter.ui.widgets.complete_bar as bar
-    except ImportError:
-        return
-    monkeypatch.setattr(bar, "default_desktop", lambda: None)
-
 
 @pytest.fixture
 def config_dir(tmp_path: Path) -> Path:
