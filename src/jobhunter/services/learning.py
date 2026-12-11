@@ -1,20 +1,22 @@
-"""Pesos del ranking aprendidos de mis valoraciones (like/dislike).
+"""Pesos del ranking ajustados con mis valoraciones (like/dislike).
 
-Modelo simple y explicable: regresión logística sobre los 6 componentes del desglose de la
-puntuación (cada uno 0..1), entrenada con las ofertas que he valorado. Para no descontrolarse con
-pocos datos, los coeficientes se **regularizan hacia los pesos de `app.yaml`** (a pocas
-valoraciones casi no se mueven; con muchas mandan los datos). Los coeficientes negativos se
-llevan a 0 y los pesos finales se normalizan a suma 1, igual que los de la config.
+Regla sencilla y explicable. Para cada factor de la puntuación (skills, seniority, ubicación,
+idioma), cada uno entre 0 y 1:
+
+1. `diferencia` = valor medio en las ofertas que me gustan − valor medio en las que no.
+   Si es positiva, ese factor separa bien lo que me gusta: merece más peso.
+2. `peso nuevo` = peso de app.yaml × (1 + STEP × diferencia × confianza), con un mínimo.
+   `confianza` = n / (n + 10): con pocas valoraciones los pesos casi no se mueven.
+3. Se normalizan para que sumen 1, igual que los de la configuración.
 
 No toca `config/app.yaml`: el resultado vive en `data/learned_weights.json` y se borra para
-restablecer. Solo estándar de Python (6 parámetros no justifican numpy/scikit-learn).
+restablecer.
 """
 
 from __future__ import annotations
 
 import json
-import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -29,37 +31,38 @@ from jobhunter.log import get_logger
 
 log = get_logger("learning")
 
-FEATURES = ("skills", "embedding", "seniority", "location", "language")
+FEATURES = ("skills", "seniority", "location", "language")
 FILE_NAME = "learned_weights.json"
+VERSION = 2  # la 1 (regresión logística) se ignora y se vuelve a entrenar
 MIN_RATINGS = 10
 MIN_PER_CLASS = 3
-PRIOR_SCALE = 3.0  # coeficiente «a priori» = PRIOR_SCALE × peso de la config
-PRIOR_STRENGTH = 10.0  # equivale a ~10 valoraciones de peso del a priori
+STEP = 2.0  # una diferencia de 0,5 con mucha confianza duplica el peso
+PRIOR_RATINGS = 10  # valoraciones que hacen falta para que la confianza llegue a 0,5
 MIN_WEIGHT = 0.02  # ningún factor desaparece del todo: la puntuación sigue siendo explicable
+
+Example = dict[str, float | None]  # valor de cada factor (None si la oferta no lo tenía)
 
 
 class LearningError(Exception):
-    """No hay datos suficientes o no se puede entrenar; el mensaje dice qué hacer."""
+    """No hay datos suficientes para ajustar los pesos; el mensaje dice qué hacer."""
 
 
 @dataclass
 class LearnedWeights:
     weights: dict[str, float]
     base: dict[str, float]
-    coefficients: dict[str, float]
+    gaps: dict[str, float]  # media en «me gusta» − media en «no me gusta», por factor
     n: int
     likes: int
     dislikes: int
-    accuracy: float
+    accuracy: float  # valoraciones que la nueva puntuación deja del lado correcto
     trained_at: str
-    version: int = 1
-    notes: list[str] = field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:
         return {
-            "version": self.version, "trained_at": self.trained_at, "n": self.n,
+            "version": VERSION, "trained_at": self.trained_at, "n": self.n,
             "likes": self.likes, "dislikes": self.dislikes, "accuracy": self.accuracy,
-            "base": self.base, "weights": self.weights, "coefficients": self.coefficients,
+            "base": self.base, "weights": self.weights, "gaps": self.gaps,
         }  # fmt: skip
 
 
@@ -67,60 +70,56 @@ def weights_path(data_dir: Path | None = None) -> Path:
     return (data_dir or get_paths().data_dir) / FILE_NAME
 
 
-# --------------------------------------------------------------------------- modelo (puro)
+# --------------------------------------------------------------------------- la regla (pura)
 
 
-def _sigmoid(z: float) -> float:
-    return 1.0 / (1.0 + math.exp(-max(min(z, 35.0), -35.0)))
+def _mean(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
 
 
-def fit_logistic(
-    rows: list[list[float]],
-    labels: list[int],
-    prior: list[float],
-    *,
-    strength: float = PRIOR_STRENGTH,
-    iterations: int = 4000,
-    lr: float = 0.5,
-) -> tuple[list[float], float]:
-    """Regresión logística (descenso de gradiente por lotes) con L2 hacia `prior`.
-
-    Devuelve (coeficientes, intercepto). El intercepto no se penaliza.
-    """
-    n, k = len(rows), len(prior)
-    coef, b = list(prior), 0.0
-    denom = n + strength
-    for _ in range(iterations):
-        g = [0.0] * k
-        gb = 0.0
-        for x, y in zip(rows, labels, strict=True):
-            err = _sigmoid(b + sum(c * v for c, v in zip(coef, x, strict=True))) - y
-            gb += err
-            for j in range(k):
-                g[j] += err * x[j]
-        for j in range(k):
-            coef[j] -= lr * (g[j] + strength * (coef[j] - prior[j])) / denom
-        b -= lr * gb / n
-    return coef, b
+def feature_gaps(examples: list[Example], labels: list[int]) -> dict[str, float]:
+    """Por factor: media en las que me gustan − media en las que no (0 si falta un lado)."""
+    gaps = {}
+    for k in FEATURES:
+        liked = _mean([e[k] for e, y in zip(examples, labels, strict=True)
+                       if y == 1 and e[k] is not None])  # fmt: skip
+        disliked = _mean([e[k] for e, y in zip(examples, labels, strict=True)
+                          if y == 0 and e[k] is not None])  # fmt: skip
+        gaps[k] = 0.0 if liked is None or disliked is None else liked - disliked
+    return gaps
 
 
-def coefficients_to_weights(coef: list[float]) -> list[float] | None:
-    """Negativos → 0, suelo `MIN_WEIGHT`, normalizado a suma 1. None si no queda señal positiva."""
-    pos = [max(c, 0.0) for c in coef]
-    total = sum(pos)
-    if total <= 0:
-        return None
-    w = [max(p / total, MIN_WEIGHT) for p in pos]
-    s = sum(w)
-    return [v / s for v in w]
+def adjust_weights(base: dict[str, float], gaps: dict[str, float], n: int) -> dict[str, float]:
+    """Sube el peso de los factores con diferencia positiva y baja el de los negativos."""
+    confidence = n / (n + PRIOR_RATINGS)
+    raw = {k: max(base[k] * (1 + STEP * gaps[k] * confidence), MIN_WEIGHT) for k in FEATURES}
+    total = sum(raw.values())
+    return {k: v / total for k, v in raw.items()}
+
+
+def weighted_score(example: Example, weights: dict[str, float]) -> float:
+    """Media ponderada de los factores que tiene la oferta (como hace el ranking)."""
+    known = [k for k in FEATURES if example[k] is not None]
+    total = sum(weights[k] for k in known)
+    return sum(weights[k] * example[k] for k in known) / total if total else 0.0  # type: ignore[operator]
+
+
+def accuracy(examples: list[Example], labels: list[int], weights: dict[str, float]) -> float:
+    """Proporción de valoraciones del lado correcto del punto medio entre ambas medias."""
+    scores = [weighted_score(e, weights) for e in examples]
+    liked = _mean([s for s, y in zip(scores, labels, strict=True) if y == 1]) or 0.0
+    disliked = _mean([s for s, y in zip(scores, labels, strict=True) if y == 0]) or 0.0
+    middle = (liked + disliked) / 2
+    hits = sum((s >= middle) == bool(y) for s, y in zip(scores, labels, strict=True))
+    return hits / len(labels)
 
 
 # --------------------------------------------------------------------------- datos
 
 
-def collect_examples(sf: sessionmaker[Session]) -> tuple[list[dict[str, float | None]], list[int]]:
-    """Componentes (0..1 o None) y etiqueta (1 like / 0 dislike) de las ofertas valoradas."""
-    feats: list[dict[str, float | None]] = []
+def collect_examples(sf: sessionmaker[Session]) -> tuple[list[Example], list[int]]:
+    """Factores (0..1 o None) y etiqueta (1 like / 0 dislike) de las ofertas valoradas."""
+    examples: list[Example] = []
     labels: list[int] = []
     with sf() as s:
         for job in s.scalars(select(Job).where(Job.user_feedback.is_not(None))):
@@ -128,9 +127,9 @@ def collect_examples(sf: sessionmaker[Session]) -> tuple[list[dict[str, float | 
             comps = bd.get("components") or {}
             if bd.get("excluded") or not comps:
                 continue
-            feats.append({k: (comps.get(k) or {}).get("value") for k in FEATURES})
+            examples.append({k: (comps.get(k) or {}).get("value") for k in FEATURES})
             labels.append(1 if job.user_feedback == UserFeedback.LIKE else 0)
-    return feats, labels
+    return examples, labels
 
 
 def rating_counts(sf: sessionmaker[Session]) -> tuple[int, int]:
@@ -147,8 +146,8 @@ def train_weights(
     data_dir: Path | None = None,
     now: datetime | None = None,
 ) -> LearnedWeights:
-    """Entrena con mis valoraciones y guarda `data/learned_weights.json`."""
-    feats, labels = collect_examples(sf)
+    """Ajusta los pesos con mis valoraciones y guarda `data/learned_weights.json`."""
+    examples, labels = collect_examples(sf)
     likes = sum(labels)
     dislikes = len(labels) - likes
     if len(labels) < MIN_RATINGS or min(likes, dislikes) < MIN_PER_CLASS:
@@ -157,28 +156,12 @@ def train_weights(
             f"{MIN_PER_CLASS} «no me gusta» sobre ofertas puntuadas (tienes {likes} y {dislikes}). "
             "Valora más ofertas en la Bandeja (L / K) o con `jobs rate <id> like|dislike`."
         )
-    means: dict[str, float] = {}
-    for k in FEATURES:
-        vals = [f[k] for f in feats if f[k] is not None]
-        means[k] = sum(vals) / len(vals) if vals else 0.5
-    rows = [[f[k] if f[k] is not None else means[k] for k in FEATURES] for f in feats]
-    base = app_cfg.matching.weights.model_dump()
-    prior = [PRIOR_SCALE * base[k] for k in FEATURES]
-    coef, b = fit_logistic(rows, labels, prior)
-    new = coefficients_to_weights(coef)
-    if new is None:
-        raise LearningError("Tus valoraciones no apuntan a ningún factor con claridad; se "
-                            "mantienen los pesos de la configuración.")  # fmt: skip
-    hits = sum(
-        (_sigmoid(b + sum(c * v for c, v in zip(coef, x, strict=True))) >= 0.5) == bool(y)
-        for x, y in zip(rows, labels, strict=True)
-    )
+    base = {k: v for k, v in app_cfg.matching.weights.model_dump().items() if k in FEATURES}
+    gaps = feature_gaps(examples, labels)
+    weights = adjust_weights(base, gaps, len(labels))
     lw = LearnedWeights(
-        weights=dict(zip(FEATURES, new, strict=True)),
-        base={k: base[k] for k in FEATURES},
-        coefficients=dict(zip(FEATURES, coef, strict=True)),
-        n=len(labels), likes=likes, dislikes=dislikes, accuracy=hits / len(labels),
-        trained_at=(now or utcnow()).isoformat(),
+        weights=weights, base=base, gaps=gaps, n=len(labels), likes=likes, dislikes=dislikes,
+        accuracy=accuracy(examples, labels, weights), trained_at=(now or utcnow()).isoformat(),
     )  # fmt: skip
     path = weights_path(data_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -194,16 +177,17 @@ def load_learned_weights(data_dir: Path | None = None) -> LearnedWeights | None:
         return None
     try:
         d = json.loads(path.read_text(encoding="utf-8"))
+        if d.get("version") != VERSION:
+            return None  # formato antiguo: se vuelve a entrenar
         MatchingWeights(**d["weights"])  # suma 1 y no negativos
         return LearnedWeights(
             weights={k: float(d["weights"][k]) for k in FEATURES},
             base={k: float(d["base"][k]) for k in FEATURES},
-            coefficients={k: float(d["coefficients"][k]) for k in FEATURES},
+            gaps={k: float(d["gaps"][k]) for k in FEATURES},
             n=int(d["n"]), likes=int(d["likes"]), dislikes=int(d["dislikes"]),
             accuracy=float(d["accuracy"]), trained_at=str(d["trained_at"]),
-            version=int(d.get("version", 1)),
         )  # fmt: skip
-    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+    except (ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError):
         log.warning("learned weights file ignored")
         return None
 
