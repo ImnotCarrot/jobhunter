@@ -452,3 +452,9 @@ PySide6 (Qt Widgets) en lugar de FastAPI + HTMX. Sin servidor local ni puertos, 
 - **Capturas del README** con datos de demostración: el CV ficticio de los tests y ofertas públicas reales puntuadas para ese perfil, sin valoraciones, notas ni candidaturas mías.
 - `README.md` nuevo como portada. Versión `1.0.0`. Licencia MIT.
 - Diccionario de tecnologías: PySide6 (alias Qt), Ollama, Alembic, Vite, Maven, Testcontainers y Vitest.
+
+## Legibilidad (2026-12-11)
+Sustituye a «Autocompletar con un clic» (2026-12-04) y a la parte de `MANUAL_COPY_DOMAINS` de la revisión del 2026-12-07.
+- **Ofertas recortadas: siempre a mano.** La app ya no abre el navegador ni envía teclas (`ui/autocapture.py` y `ui/win_desktop.py` eliminados): al abrir la ficha escucha el portapapeles, abro la oferta con el enlace de la cabecera y copio el texto. Es menos cómodo, pero mucho más simple y no automatiza webs de terceros.
+- **Análisis secuencial**: un bucle en vez de un `ThreadPoolExecutor`. El paralelo solo daba ≈1,4× y exigía `OLLAMA_NUM_PARALLEL`. Se elimina `matching.analysis_workers`.
+- **Icono**: `ui/assets/jobhunter.ico` es un fichero fijo; se quitan el generador que escribía el `.ico` byte a byte y el módulo que grababa el AppUserModelID en los accesos directos con COM. El proceso sigue fijando su AppUserModelID.
