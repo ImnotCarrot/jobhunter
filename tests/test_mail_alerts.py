@@ -7,6 +7,7 @@ from email.message import EmailMessage
 from pathlib import Path
 
 import pytest
+from conftest import patch_cli
 from typer.testing import CliRunner
 
 from jobhunter import cli
@@ -217,8 +218,8 @@ def test_search_now_survives_mail_failure(sf, cfg, monkeypatch) -> None:
 
 
 def test_cli_import_mail(sf, cfg, monkeypatch, tmp_path) -> None:
-    monkeypatch.setattr(cli, "_load_app_or_exit", lambda: _app(cfg))
-    monkeypatch.setattr(cli, "_db_or_exit", lambda: sf)
+    patch_cli(monkeypatch, "load_app_or_exit", lambda: _app(cfg))
+    patch_cli(monkeypatch, "db_or_exit", lambda: sf)
     html = (FIX / "infojobs_alert.html").read_text(encoding="utf-8")
     monkeypatch.setattr("jobhunter.services.mail_alerts.credentials", lambda: (USER, PASSWORD))
     monkeypatch.setattr("jobhunter.sources.mail_alerts.imaplib.IMAP4_SSL", FakeIMAP([_mail(

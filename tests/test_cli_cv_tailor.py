@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pymupdf
 import pytest
-from conftest import chromium_available
+from conftest import chromium_available, patch_cli
 from sqlalchemy import select
 from typer.testing import CliRunner
 
@@ -58,7 +58,7 @@ def env(tmp_path, monkeypatch):
     (tmp_path / "data").mkdir()
     monkeypatch.setattr("jobhunter.services.cv_tailor.get_paths",
                         lambda: SimpleNamespace(data_dir=tmp_path / "data"))  # fmt: skip
-    monkeypatch.setattr(cli, "_load_app_or_exit", lambda: AppConfig())
+    patch_cli(monkeypatch, "load_app_or_exit", lambda: AppConfig())
     search = Search(roles_include=["desarrollador"], languages_ok=["es", "en"])
     monkeypatch.setattr("jobhunter.services.jobs.load_search", lambda: search)
     aliases = TechAliases.load()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from types import SimpleNamespace
 
+from conftest import patch_cli
 from typer.testing import CliRunner
 
 from jobhunter import cli
@@ -86,8 +87,8 @@ def test_cli_pending_and_search(monkeypatch) -> None:
                                    notes=["nota"])
         return run
 
-    monkeypatch.setattr(cli, "_load_app_or_exit", lambda: AppConfig())
-    monkeypatch.setattr(cli, "_db_or_exit", lambda: None)
+    patch_cli(monkeypatch, "load_app_or_exit", lambda: AppConfig())
+    patch_cli(monkeypatch, "db_or_exit", lambda: None)
     monkeypatch.setattr("jobhunter.llm.factory.get_llm_client", lambda *a, **k: None)
     monkeypatch.setattr(workflow, "process_pending", flow("pending"))
     monkeypatch.setattr(workflow, "search_now", flow("search"))

@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from conftest import patch_cli
 from typer.testing import CliRunner
 
 from jobhunter import cli
@@ -23,7 +24,7 @@ def db(tmp_path, monkeypatch):
     url = f"sqlite:///{(tmp_path / 'jh.db').as_posix()}"
     upgrade_head(url, ROOT)
     monkeypatch.setenv("JOBHUNTER_DB_URL", url)
-    monkeypatch.setattr(cli, "_load_app_or_exit", lambda: AppConfig())
+    patch_cli(monkeypatch, "load_app_or_exit", lambda: AppConfig())
     monkeypatch.setattr("jobhunter.services.jobs.load_search",
                         lambda: Search(roles_include=["desarrollador"]))  # fmt: skip
     return url
@@ -74,7 +75,7 @@ def test_fetch_unknown_source(db):
 
 
 def test_config_get(monkeypatch):
-    monkeypatch.setattr(cli, "_load_app_or_exit", lambda: AppConfig())
+    patch_cli(monkeypatch, "load_app_or_exit", lambda: AppConfig())
     r = runner.invoke(cli.app, ["config", "get", "collection.schedule_hours"])
     assert r.exit_code == 0 and r.output.strip() == "6"
     r = runner.invoke(cli.app, ["config", "get", "collection.min_interval_minutes.remotive"])
