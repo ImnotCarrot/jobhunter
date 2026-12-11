@@ -80,7 +80,7 @@ def test_cli_pending_and_search(monkeypatch) -> None:
     seen: list[str] = []
 
     def flow(name):
-        def run(sf, cfg, *, llm, embedder, progress, data_dir):
+        def run(sf, cfg, *, llm, progress, data_dir):
             seen.append(name)
             progress("Analizando 1/1: Dev")
             return SimpleNamespace(new=5, mail_new=2, analyzed=7, scored=40, failed=["jooble"],

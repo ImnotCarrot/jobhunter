@@ -45,13 +45,6 @@ class Backend:
 
         return get_llm_client(self.app_cfg, db_url=self.paths.db_url)
 
-    def embedder(self) -> LLMClient | None:
-        if self._llm_factory is not None:
-            return self._llm_factory(self.app_cfg)
-        from jobhunter.llm.factory import get_llm_client
-
-        return get_llm_client(self.app_cfg, use_db_cache=False)
-
     def reload_config(self) -> AppConfig:
         self.app_cfg = load_app_config(self.paths.app_yaml)
         return self.app_cfg
@@ -208,15 +201,13 @@ class Backend:
 
     def search_now(self, progress: Progress | None = None,
                    only: list[str] | None = None) -> workflow.SearchReport:  # pesado
-        return workflow.search_now(self.sf, self.app_cfg, llm=self.llm(),
-                                   embedder=self.embedder(), only=only, progress=progress,
-                                   data_dir=self.paths.data_dir)  # fmt: skip
+        return workflow.search_now(self.sf, self.app_cfg, llm=self.llm(), only=only,
+                                   progress=progress, data_dir=self.paths.data_dir)  # fmt: skip
 
     def process_pending(self, progress: Progress | None = None) -> workflow.SearchReport:  # pesado
         """Correo + análisis de todas las ofertas sin analizar + puntuación."""
         return workflow.process_pending(self.sf, self.app_cfg, llm=self.llm(),
-                                        embedder=self.embedder(), progress=progress,
-                                        data_dir=self.paths.data_dir)  # fmt: skip
+                                        progress=progress, data_dir=self.paths.data_dir)  # fmt: skip
 
     def housekeeping(self) -> dict[str, int]:
         """Ejecuciones colgadas → fallidas; ofertas de fuentes desactivadas → inactivas."""
@@ -230,8 +221,7 @@ class Backend:
     def complete_description(self, job_id: int, text: str, force: bool = False,
                              progress: Progress | None = None) -> workflow.CompletionReport:  # pesado
         return workflow.complete_and_analyze(self.sf, self.app_cfg, job_id, text, llm=self.llm(),
-                                             embedder=self.embedder(), force=force,
-                                             progress=progress)  # fmt: skip
+                                             force=force, progress=progress)  # fmt: skip
 
     def discover_company(self, company: str, site: str = "",
                          progress: Progress | None = None) -> Any:  # pesado (red)
@@ -252,7 +242,7 @@ class Backend:
                                   title=title or None, company=company or None)  # fmt: skip
         if progress:
             progress("Puntuando…")
-        workflow.rerank(self.sf, self.app_cfg, embedder=None)
+        workflow.rerank(self.sf, self.app_cfg)
         return res
 
     # ------------------------------------------------------------------ pesos del ranking
@@ -271,12 +261,12 @@ class Backend:
         if progress:
             progress("Entrenando con tus valoraciones…")
         lw = learning.train_weights(self.sf, self.app_cfg)
-        workflow.rerank(self.sf, self.app_cfg, embedder=self.embedder(), progress=progress)
+        workflow.rerank(self.sf, self.app_cfg, progress=progress)
         return lw
 
     def reset_weights(self, progress: Progress | None = None) -> bool:  # pesado (re-puntúa)
         had = learning.reset_weights()
-        workflow.rerank(self.sf, self.app_cfg, embedder=self.embedder(), progress=progress)
+        workflow.rerank(self.sf, self.app_cfg, progress=progress)
         return had
 
     # ------------------------------------------------------------------ ajustes

@@ -13,7 +13,7 @@ from jobhunter.db.models import Application, ApplicationState, Document, Documen
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TABLES = {
-    "jobs", "job_embeddings", "applications", "documents", "runs", "llm_cache", "http_cache",
+    "jobs", "applications", "documents", "runs", "llm_cache", "http_cache",
 }  # fmt: skip
 
 

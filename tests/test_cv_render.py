@@ -8,7 +8,7 @@ from jobhunter.cv.labels import fmt_periods, fmt_range
 from jobhunter.cv.render import (
     BASE_FONT_PT,
     TEMPLATES_DIR,
-    _font_steps,
+    _sizes,
     fit_and_render,
     link_href,
     open_renderer,
@@ -68,10 +68,8 @@ def test_contact_links_are_clickable() -> None:
     assert link_href("Carné de conducir") == ""
 
 
-def test_font_steps_never_below_minimum() -> None:
-    steps = _font_steps(9.5)
-    assert steps[0] == (BASE_FONT_PT, 1.0) and steps[-1][0] == 9.5
-    assert all(f >= 9.5 for f, _ in steps)
+def test_two_sizes_normal_then_compact() -> None:
+    assert _sizes(9.5) == [(BASE_FONT_PT, 1.0), (9.5, 0.75)]
 
 
 def test_trim_order(aliases) -> None:

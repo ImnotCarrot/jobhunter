@@ -1,22 +1,20 @@
-"""Análisis con LLM (FakeLLMClient), embeddings, ranking y feedback sobre SQLite en memoria."""
+"""Análisis con LLM (FakeLLMClient), ranking y feedback sobre SQLite en memoria."""
 
 import re
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from conftest import load_job_fixtures
+from sqlalchemy import select
 
 from jobhunter.config import Candidate, LanguageLevel, Locations, MatchingConfig, Search
 from jobhunter.cv.aliases import TechAliases
 from jobhunter.cv.facts import build_facts
 from jobhunter.cv.schema import load_master_cv
-from jobhunter.db.models import Job, JobEmbedding, RemoteType, Seniority, UserFeedback
-from jobhunter.llm.bench import load_job_fixtures
-from jobhunter.llm.cache import LLMCache
+from jobhunter.db.models import Job, RemoteType, Seniority, UserFeedback
 from jobhunter.llm.errors import OllamaUnavailableError
 from jobhunter.llm.fake import FakeLLMClient
 from jobhunter.pipeline.analyze import analyze_jobs, is_fresh, load_requirements, prompt_version
-from jobhunter.pipeline.embeddings import cosine, cv_chunks, pack, similarity, unpack
 from jobhunter.pipeline.match import build_context
 from jobhunter.pipeline.requirements import TASK
 from jobhunter.services.ranking import rank_jobs, rate_job
@@ -155,75 +153,42 @@ def test_analyze_explicit_ids_and_llm_seniority(sf, ctx) -> None:
     assert rep.analyzed == 1  # explícita: se analiza aunque no pase el filtro duro
 
 
-# --------------------------------------------------------------------------- embeddings
-
-
-def test_vector_helpers() -> None:
-    v = [0.1, -0.5, 2.0]
-    assert unpack(pack(v)) == pytest.approx(v, rel=1e-6)
-    assert cosine([1, 0], [1, 0]) == 1.0 and cosine([1, 0], [0, 1]) == 0.0
-    assert similarity([1, 0], [[1, 0], [0, 1], [0.6, 0.8]]) == pytest.approx((1 + 0.6) / 2)
-
-
-def test_cv_chunks() -> None:
-    chunks = cv_chunks(CV)
-    assert any("Hortaliza Digital" in c for c in chunks)
-    assert any(c.startswith("Proyecto PadelBook") for c in chunks)
-    assert any(c.startswith("Skills:") for c in chunks)
-
-
 # --------------------------------------------------------------------------- ranking
 
 
-def test_rank_stores_scores_embeddings_and_is_deterministic(sf, ctx) -> None:
+def test_rank_stores_scores_and_is_deterministic(sf, ctx) -> None:
     fake = fake_llm()
     analyze_jobs(sf, fake, ctx)
-    cache = LLMCache(sf)
-    rep = rank_jobs(sf, ctx, cv=CV, embedder=fake, embed_model="fake-embed", cache=cache, top=5)
-    assert rep.rows and len(rep.rows) <= 5 and rep.embed_note is None
+    rep = rank_jobs(sf, ctx, top=5)
+    assert rep.rows and len(rep.rows) <= 5
     assert [r.score for r in rep.rows] == sorted((r.score for r in rep.rows), reverse=True)
     with sf() as s:
-        n_emb = s.scalar(select(func.count()).select_from(JobEmbedding))
-        assert n_emb == rep.scored
         top = s.get(Job, rep.rows[0].job_id)
         bd = top.score_breakdown
         assert top.score == rep.rows[0].score and bd["score"] == top.score
         assert "Cubres" in bd["components"]["skills"]["text"]
-        assert bd["components"]["embedding"]["value"] is not None
         senior = s.scalars(select(Job).where(Job.title.ilike("%senior%"))).first()
         assert senior.score is None and senior.score_breakdown["excluded"]
         first_scores = {j.id: j.score for j in s.scalars(select(Job))}
-    embeds_before = _count_llm(fake, "embed")
-    # Segunda vez: no se recalculan embeddings (ni del CV, cacheado) y la puntuación es idéntica.
-    rep2 = rank_jobs(sf, ctx, cv=CV, embedder=fake, embed_model="fake-embed", cache=cache, top=5)
-    assert _count_llm(fake, "embed") == embeds_before
+    # Segunda vez: la puntuación es idéntica.
+    rep2 = rank_jobs(sf, ctx, top=5)
     assert [(r.job_id, r.score) for r in rep2.rows] == [(r.job_id, r.score) for r in rep.rows]
     with sf() as s:
         assert {j.id: j.score for j in s.scalars(select(Job))} == first_scores
 
 
-def test_rank_without_embeddings_and_unanalyzed(sf, ctx) -> None:
-    rep = rank_jobs(sf, ctx, cv=CV, embedder=None)
+def test_rank_unanalyzed(sf, ctx) -> None:
+    rep = rank_jobs(sf, ctx)
     assert rep.unanalyzed == rep.scored > 0
-    assert "desactivados" in (rep.embed_note or "")
-
-
-def test_rank_survives_embedding_failure(sf, ctx) -> None:
-    class Broken(FakeLLMClient):
-        def embed(self, texts):
-            raise OllamaUnavailableError("http://localhost:11434")
-
-    rep = rank_jobs(sf, ctx, cv=CV, embedder=Broken(), embed_model="x")
-    assert rep.scored > 0 and "no disponibles" in rep.embed_note
 
 
 def test_inactive_job_loses_stale_score(sf, ctx) -> None:
-    rep = rank_jobs(sf, ctx, cv=CV, embedder=None)
+    rep = rank_jobs(sf, ctx)
     jid = rep.rows[0].job_id
     with sf() as s:
         s.get(Job, jid).is_active = False
         s.commit()
-    rank_jobs(sf, ctx, cv=CV, embedder=None)
+    rank_jobs(sf, ctx)
     with sf() as s:
         j = s.get(Job, jid)
         assert j.score is None and "oferta inactiva" in j.score_breakdown["excluded"]
@@ -233,16 +198,16 @@ def test_inactive_job_loses_stale_score(sf, ctx) -> None:
 
 
 def test_rate_and_dislike_hides_from_rank(sf, ctx) -> None:
-    rep = rank_jobs(sf, ctx, cv=CV, embedder=None, top=50)
+    rep = rank_jobs(sf, ctx, top=50)
     jid = rep.rows[0].job_id
     job = rate_job(sf, jid, "dislike")
     assert job.user_feedback is UserFeedback.DISLIKE and job.feedback_at is not None
-    rep2 = rank_jobs(sf, ctx, cv=CV, embedder=None, top=50)
+    rep2 = rank_jobs(sf, ctx, top=50)
     assert jid not in [r.job_id for r in rep2.rows] and rep2.hidden_disliked == 1
-    rep3 = rank_jobs(sf, ctx, cv=CV, embedder=None, top=50, include_disliked=True)
+    rep3 = rank_jobs(sf, ctx, top=50, include_disliked=True)
     assert jid in [r.job_id for r in rep3.rows]
     rate_job(sf, jid, "like")
-    assert rank_jobs(sf, ctx, cv=CV, embedder=None, top=50).rows[0].feedback == "like"
+    assert rank_jobs(sf, ctx, top=50).rows[0].feedback == "like"
     assert rate_job(sf, jid, "clear").user_feedback is None
     with pytest.raises(KeyError):
         rate_job(sf, 999, "like")

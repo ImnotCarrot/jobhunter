@@ -8,29 +8,23 @@ Los modelos cambian cada pocas semanas. **No se asumen nombres de tags**: se con
 
 | Rol | Candidatos (mediados de 2026) | Notas |
 |---|---|---|
-| Generación principal (CV, carta, análisis) | Qwen3.6 27B · Gemma 4 31B · Qwen3.6 35B-A3B (MoE, muy rápido) | Probar los tres con `jobhunter llm bench` y elegir con datos |
-| Embeddings | bge-m3 (multilingüe, bueno en español) | Alternativa: multilingual-e5 |
+| Generación principal (CV, carta, análisis) | Qwen3.6 27B · Gemma 4 31B · Qwen3.6 35B-A3B (MoE, muy rápido) | Se compararon los tres el 2026-11-30 (ver DECISIONS) |
 
 ## Parámetros a respetar
 - **`num_ctx` fijado explícitamente** (8192; 16384 solo si hace falta). El valor por defecto de Ollama es pequeño y trunca el prompt en silencio. Más contexto = más VRAM por la KV cache.
 - `temperature` baja (0.1–0.3) para extracción y CV; algo mayor (0.5–0.7) para la carta.
 - **Salida estructurada**: parámetro `format` de Ollama con el JSON Schema del modelo Pydantic, validación de cada respuesta y reintento con el error de validación como feedback (máx. 2 reintentos).
-- Modelos con modo "thinking": desactivado en extracción/JSON (más lento y no aporta); el benchmark decide si ayuda en la redacción.
+- Modelos con modo "thinking": desactivado en extracción/JSON (más lento y no aporta); en la redacción se decide por tarea (`llm.think`).
 - `keep_alive` razonable para no recargar el modelo entre llamadas; descargarlo tras inactividad para liberar la GPU.
-- Un modelo de generación cargado a la vez; el de embeddings es pequeño y puede coexistir.
+- Un solo modelo cargado a la vez (el ranking ya no usa embeddings desde el 2026-12-11).
 
 ## Comprobaciones en `jobhunter doctor`
 - Ollama responde en `http://localhost:11434`.
 - El modelo configurado está descargado.
 - **La GPU se está usando**: tras una llamada de prueba, `/api/ps` debe mostrar el modelo en VRAM (`size_vram` ≈ tamaño total). Si va a CPU, avisar y remitir a la documentación de Ollama sobre ROCm/Vulkan en Windows y a actualizar el driver de AMD Adrenalin.
 
-## Benchmark (`jobhunter llm bench`)
-Ejecutar sobre las ofertas de `tests/fixtures/jobs/` y mi CV maestro, para cada modelo candidato:
-1. % de respuestas JSON válidas a la primera.
-2. % que pasa el validador anti-invención.
-3. Tokens/s y latencia por tarea.
-4. Muestra de salidas lado a lado en un informe Markdown para que yo puntúe la calidad de redacción.
-Guardar resultado y decisión en `docs/DECISIONS.md`.
+## Elección del modelo
+El 2026-11-30 se compararon los candidatos con un banco de pruebas propio (JSON válido, validador, velocidad). El resultado está en `docs/DECISIONS.md`. Ese banco se retiró el 2026-12-11: para cambiar de modelo, se prueba con unas cuantas ofertas reales (`jobs analyze --id N --force`, `cv tailor`, `letter generate`).
 
 ## Prompts
 - Viven en `src/jobhunter/prompts/*.md.j2`, con una cabecera `version:`.

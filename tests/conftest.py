@@ -1,7 +1,10 @@
 import os
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 # Qt sin pantalla para pytest-qt (debe fijarse antes de crear ninguna QApplication).
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -57,19 +60,16 @@ class StubOllama:
         chat: list | None = None,
         models: dict[str, list[str]] | None = None,
         ps_ratio: float = 1.0,
-        embed_dim: int = 4,
     ) -> None:
         import ollama
 
         self._ollama = ollama
         self.chat_queue = list(chat or [])
         self.chat_calls: list[dict] = []
-        self.embed_calls: list[dict] = []
         self.generate_calls: list[dict] = []
         # modelo -> capacidades
-        self.models = models or {"qwen-test:7b": ["completion"], "embed-test:latest": ["embedding"]}
+        self.models = models or {"qwen-test:7b": ["completion"]}
         self.ps_ratio = ps_ratio
-        self.embed_dim = embed_dim
         self.default_chat = None  # callable(kwargs) -> str|Exception cuando la cola está vacía
         self.loaded: str | None = None
 
@@ -91,15 +91,6 @@ class StubOllama:
             eval_count=50,
             eval_duration=500_000_000,  # 0,5 s -> 100 tok/s
             load_duration=10_000_000,
-        )
-
-    def embed(self, **kw):
-        self.embed_calls.append(kw)
-        inputs = kw["input"]
-        return self._ollama.EmbedResponse(
-            model=kw["model"],
-            embeddings=[[float(len(t))] * self.embed_dim for t in inputs],
-            prompt_eval_count=len(inputs),
         )
 
     def list(self):
@@ -138,9 +129,9 @@ def llm_config():
     from jobhunter.config import LLMConfig
 
     return LLMConfig(
-        generation_model="qwen-test:7b", embedding_model="embed-test", num_ctx=4096,
+        generation_model="qwen-test:7b", num_ctx=4096,
         temperature_extract=0.1, temperature_write=0.7, keep_alive="5m", max_retries=2,
-        embed_batch_size=32, think={"fit_summary": True},
+        think={"draft": True},
     )  # fmt: skip
 
 
@@ -280,3 +271,25 @@ def patch_cli(monkeypatch: pytest.MonkeyPatch, name: str, value: object) -> None
         module = importlib.import_module(f"jobhunter.cli.{info.name}")
         if hasattr(module, name):
             monkeypatch.setattr(module, name, value)
+
+
+@dataclass
+class JobFixture:
+    """Oferta de ejemplo de `tests/fixtures/jobs/` (front-matter YAML con lo esperado + texto)."""
+
+    id: str
+    text: str
+    expected: dict[str, Any]
+    noise: bool = False
+
+
+def load_job_fixtures(jobs_dir: Path) -> list[JobFixture]:
+    out = []
+    for f in sorted(jobs_dir.glob("*.md")):
+        raw = f.read_text(encoding="utf-8").replace("\r\n", "\n")
+        end = raw.index("\n---\n", 4)  # empieza por "---\n"
+        meta = yaml.safe_load(raw[4:end]) or {}
+        text = raw[end + 5 :].strip()
+        out.append(JobFixture(meta.get("id", f.stem), text, meta.get("expected") or {},
+                              bool(meta.get("noise", False))))  # fmt: skip
+    return out

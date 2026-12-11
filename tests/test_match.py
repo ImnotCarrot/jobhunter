@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import load_job_fixtures
 
 from jobhunter.config import Candidate, LanguageLevel, Locations, MatchingConfig, Search
 from jobhunter.cv.aliases import TechAliases
 from jobhunter.cv.facts import build_facts
 from jobhunter.cv.schema import load_master_cv
-from jobhunter.llm.bench import load_job_fixtures
 from jobhunter.pipeline.match import (
     JobView,
     build_context,
@@ -232,20 +232,12 @@ def test_lang_helpers() -> None:
 
 
 def test_missing_components_do_not_count(ctx) -> None:
-    """Sin embeddings, la puntuación es la media ponderada del resto."""
-    res = score_job(ctx, job(), req(must_have_skills=["Python"]))
-    assert res.components["embedding"].value is None
+    """Sin tecnologías en la oferta, la puntuación es la media ponderada del resto."""
+    res = score_job(ctx, job(description="Buscamos a alguien con ganas de aprender. " * 10), req())
+    assert res.components["skills"].value is None
     bd = res.breakdown(MatchingConfig().weights.model_dump())
-    assert set(bd["missing_components"]) == {"embedding"}
+    assert set(bd["missing_components"]) == {"skills"}
     assert res.score == 100.0  # todo lo disponible es perfecto
-
-
-def test_embedding_scale(ctx) -> None:
-    m = MatchingConfig()
-    assert score_job(ctx, job(), req(), 0.2).components["embedding"].value == 0.0
-    mid = (m.embedding_floor + m.embedding_ceil) / 2
-    assert score_job(ctx, job(), req(), mid).components["embedding"].value == pytest.approx(0.5)
-    assert score_job(ctx, job(), req(), 0.9).components["embedding"].value == 1.0
 
 
 def test_multipliers(ctx) -> None:
@@ -290,13 +282,13 @@ def test_score_is_deterministic(example_ctx) -> None:
             spoken_languages=[{"lang": "Inglés", "level": "B2"}],
             salary_min=24000, salary_currency="EUR", min_years_experience=1)  # fmt: skip
     w = MatchingConfig().weights.model_dump()
-    first = [score_job(example_ctx, job(id=i, description=f.text), r, 0.51)
+    first = [score_job(example_ctx, job(id=i, description=f.text), r)
              for i, f in enumerate(fx)]  # fmt: skip
     # Contexto reconstruido desde cero y orden inverso: mismo resultado exacto.
     cv = load_master_cv(FIXTURES / "master_cv.example.yaml", ALIASES)
     ctx2 = build_context(SEARCH, MatchingConfig(), TechAliases.load(),
                          build_facts(cv, ALIASES), CANDIDATE)  # fmt: skip
-    second = [score_job(ctx2, job(id=i, description=f.text), r, 0.51)
+    second = [score_job(ctx2, job(id=i, description=f.text), r)
               for i, f in reversed(list(enumerate(fx)))][::-1]  # fmt: skip
     for a, b in zip(first, second, strict=True):
         assert a.score == b.score
@@ -306,12 +298,11 @@ def test_score_is_deterministic(example_ctx) -> None:
 
 def test_ranking_order(example_ctx) -> None:
     good = score_job(example_ctx, job(id=2),
-                     req(must_have_skills=["Python", "Django", "PostgreSQL"]), 0.6)  # fmt: skip
+                     req(must_have_skills=["Python", "Django", "PostgreSQL"]))  # fmt: skip
     meh = score_job(example_ctx, job(id=1, seniority="mid", title="Desarrollador .NET"),
-                    req(must_have_skills=["C#", ".NET", "Azure"], min_years_experience=3),
-                    0.4)  # fmt: skip
+                    req(must_have_skills=["C#", ".NET", "Azure"], min_years_experience=3))
     tie = score_job(example_ctx, job(id=3),
-                    req(must_have_skills=["Python", "Django", "PostgreSQL"]), 0.6)  # fmt: skip
+                    req(must_have_skills=["Python", "Django", "PostgreSQL"]))  # fmt: skip
     ordered = sorted([meh, tie, good], key=rank_key)
     assert [r.job_id for r in ordered] == [2, 3, 1]
-    assert good.score > 80 > 40 > meh.score
+    assert good.score > 80 > 50 > meh.score

@@ -150,15 +150,8 @@ def check_generation_model(ctx: DoctorContext) -> CheckResult:
     name = ctx.app.llm.generation_model if ctx.app else ""
     return _check_model(
         ctx, "Modelo de generación", name,
-        "Configura llm.generation_model en config/app.yaml (se elegirá con `llm bench`).",
+        "Configura llm.generation_model en config/app.yaml (los instalados: `llm models`).",
     )  # fmt: skip
-
-
-def check_embedding_model(ctx: DoctorContext) -> CheckResult:
-    name = ctx.app.llm.embedding_model if ctx.app else ""
-    return _check_model(
-        ctx, "Modelo de embeddings", name, "Configura llm.embedding_model en config/app.yaml."
-    )
 
 
 def check_gpu(ctx: DoctorContext) -> CheckResult:
@@ -167,22 +160,16 @@ def check_gpu(ctx: DoctorContext) -> CheckResult:
         return CheckResult("GPU", Status.SKIP, "Ollama no disponible")
     pulled = {_norm_tag(m) for m in ctx.ollama_models}
     llm = ctx.app.llm
-    if llm.generation_model and _norm_tag(llm.generation_model) in pulled:
-        model, kind = llm.generation_model, "generate"
-    elif llm.embedding_model and _norm_tag(llm.embedding_model) in pulled:
-        model, kind = llm.embedding_model, "embed"
-    else:
-        return CheckResult("GPU", Status.SKIP, "ningún modelo configurado descargado")
+    model = llm.generation_model
+    if not model or _norm_tag(model) not in pulled:
+        return CheckResult("GPU", Status.SKIP, "el modelo de generación no está descargado")
 
     client = _client(ctx, timeout=180)
     try:
-        if kind == "generate":
-            client.generate(
-                model=model, prompt="ok", options={"num_predict": 1, "num_ctx": llm.num_ctx},
-                keep_alive=llm.keep_alive, think=False,
-            )  # fmt: skip
-        else:
-            client.embed(model=model, input="ok", keep_alive=llm.keep_alive)
+        client.generate(
+            model=model, prompt="ok", options={"num_predict": 1, "num_ctx": llm.num_ctx},
+            keep_alive=llm.keep_alive, think=False,
+        )  # fmt: skip
         running = client.ps().models
     except Exception as exc:  # noqa: BLE001
         return CheckResult(
@@ -234,7 +221,6 @@ CHECKS: list[Callable[[DoctorContext], CheckResult]] = [
     check_database,
     check_ollama,
     check_generation_model,
-    check_embedding_model,
     check_gpu,
     check_playwright,
 ]

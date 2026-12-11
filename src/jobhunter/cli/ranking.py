@@ -84,7 +84,6 @@ def jobs_analyze(
 @jobs_app.command("rank")
 def jobs_rank(
     top: int = typer.Option(20, "--top", "-n", min=1, max=500, help="Cuántas mostrar."),
-    embed: bool = typer.Option(True, "--embed/--no-embed", help="Similitud por embeddings."),
     include_disliked: bool = typer.Option(
         False, "--include-disliked", help="Mostrar también las marcadas con dislike."
     ),
@@ -94,19 +93,13 @@ def jobs_rank(
     from rich.markup import escape
     from rich.table import Table
 
-    from jobhunter.llm.cache import LLMCache
-    from jobhunter.llm.factory import get_llm_client
     from jobhunter.services.ranking import rank_jobs
 
     app_cfg = load_app_or_exit()
     sf = db_or_exit()
-    data, ctx = _ranking_ctx(app_cfg)
-    embedder = get_llm_client(app_cfg, use_db_cache=False) if embed else None
+    _data, ctx = _ranking_ctx(app_cfg)
     with console.status("Puntuando ofertas…"):
-        rep = rank_jobs(
-            sf, ctx, cv=data.cv, embedder=embedder, embed_model=app_cfg.llm.embedding_model,
-            cache=LLMCache(sf), top=top, include_disliked=include_disliked,
-        )  # fmt: skip
+        rep = rank_jobs(sf, ctx, top=top, include_disliked=include_disliked)
     if not rep.rows:
         console.print("No hay ofertas que pasen el filtro duro. Prueba `jobhunter jobs fetch` o "
                       "revisa config/profile.yaml.")  # fmt: skip
@@ -132,8 +125,6 @@ def jobs_rank(
     if rep.unanalyzed:
         console.print(f"[yellow]⚠[/] {rep.unanalyzed} sin análisis LLM (puntuación por reglas): "
                       "jobhunter jobs analyze")  # fmt: skip
-    if rep.embed_note:
-        console.print(f"[yellow]⚠[/] {escape(rep.embed_note)}")
 
 
 @jobs_app.command("rate")

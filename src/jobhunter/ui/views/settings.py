@@ -233,7 +233,8 @@ class SettingsView(QWidget):
         n = info["likes"] + info["dislikes"]
         text = (f"Valoraciones utilizables: {info['likes']} «me gusta» y {info['dislikes']} «no me gusta». "
                 f"Hacen falta {info['min_ratings']} (≥{info['min_per_class']} de cada tipo). "
-                "Modelo: regresión logística sobre los factores de la puntuación, anclada a los pesos de la configuración.")
+                "Regla: parte de los pesos de la configuración y da más peso a los factores que más "
+                "distinguen las ofertas que te gustan de las que no.")
         if lw is not None:
             text += f" Entrenado el {lw.trained_at[:10]} con {lw.n} valoraciones (acierto {lw.accuracy:.0%})."
             if not info["enabled"]:

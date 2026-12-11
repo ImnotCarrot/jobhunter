@@ -1,4 +1,4 @@
-"""Capa de acceso al LLM local (Ollama): salida estructurada, texto, embeddings, caché y cola."""
+"""Capa de acceso al LLM local (Ollama): salida estructurada, texto y caché."""
 
 from jobhunter.llm.base import CallMetrics, LLMClient
 from jobhunter.llm.errors import (

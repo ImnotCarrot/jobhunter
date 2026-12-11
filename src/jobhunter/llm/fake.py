@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
@@ -32,7 +31,6 @@ class FakeCall:
 class FakeLLMClient:
     responses: dict[str, Response] = field(default_factory=dict)
     model: str = "fake-model"
-    embedding_dim: int = 8
     calls: list[FakeCall] = field(default_factory=list)
     last_metrics: CallMetrics | None = None
 
@@ -84,13 +82,3 @@ class FakeLLMClient:
         resp = self._resolve(task, system, user)
         self.last_metrics = CallMetrics(model=self.model, task=task, kind="text")
         return resp if isinstance(resp, str) else json.dumps(resp, ensure_ascii=False)
-
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        """Vector determinista derivado del hash del texto (mismo texto → mismo vector)."""
-        out = []
-        for t in texts:
-            digest = hashlib.sha256(t.encode("utf-8")).digest()
-            out.append([b / 255 for b in digest[: self.embedding_dim]])
-        self.calls.append(FakeCall("embed", "embed", "", f"{len(texts)} textos"))
-        self.last_metrics = CallMetrics(model="fake-embed", task="embed", kind="embed")
-        return out

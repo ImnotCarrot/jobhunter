@@ -37,8 +37,8 @@ class LLMTimeoutError(LLMError):
 class LLMNotConfiguredError(LLMError):
     def __init__(self) -> None:
         super().__init__(
-            "llm.generation_model está vacío. Acción: elige un modelo con "
-            "`jobhunter llm bench` y ponlo en config/app.yaml."
+            "llm.generation_model está vacío. Acción: elige un modelo de "
+            "`jobhunter llm models` y ponlo en config/app.yaml."
         )
 
 

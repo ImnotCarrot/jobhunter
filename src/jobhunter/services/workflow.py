@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from jobhunter.config import AppConfig
 from jobhunter.llm.base import LLMClient
-from jobhunter.llm.cache import LLMCache
 from jobhunter.llm.errors import LLMError
 from jobhunter.log import get_logger
 from jobhunter.pipeline.analyze import analyze_jobs
@@ -107,15 +106,13 @@ def rerank(
     sf: sessionmaker[Session],
     app_cfg: AppConfig,
     *,
-    embedder: LLMClient | None,
     progress: Progress | None = None,
 ) -> RankReport:
     data = load_profile_data()
     ctx = build_match_context(app_cfg, data)
     if progress:
         progress("Puntuando ofertas…")
-    return rank_jobs(sf, ctx, cv=data.cv, embedder=embedder,
-                     embed_model=app_cfg.llm.embedding_model, cache=LLMCache(sf))  # fmt: skip
+    return rank_jobs(sf, ctx)
 
 
 @dataclass
@@ -132,7 +129,6 @@ def complete_and_analyze(
     text: str,
     *,
     llm: LLMClient | None,
-    embedder: LLMClient | None = None,
     force: bool = False,
     progress: Progress | None = None,
 ) -> CompletionReport:
@@ -151,8 +147,7 @@ def complete_and_analyze(
                 rep.notes += [e["error"] for e in a.errors]
             except LLMError as exc:
                 rep.notes.append(f"Sin análisis LLM ({exc}); se puntúa por reglas.")
-                embedder = None
-        rerank(sf, app_cfg, embedder=embedder, progress=progress)
+        rerank(sf, app_cfg, progress=progress)
     except RankingError as exc:  # la descripción ya está guardada
         rep.notes.append(str(exc))
     return rep
@@ -163,7 +158,6 @@ def search_now(
     app_cfg: AppConfig,
     *,
     llm: LLMClient | None,
-    embedder: LLMClient | None = None,
     only: list[str] | None = None,
     progress: Progress | None = None,
     data_dir: Path | None = None,
@@ -186,22 +180,18 @@ def search_now(
             rep.notes += [f"#{e['job_id']}: {e['error']}" for e in a.errors]
         except LLMError as exc:
             rep.notes.append(f"Sin análisis LLM ({exc}); se puntúa por reglas.")
-            embedder = None
-    _finish(sf, app_cfg, rep, embedder=embedder, progress=progress, data_dir=data_dir)
+    _finish(sf, app_cfg, rep, progress=progress, data_dir=data_dir)
     log.info("search now done", new=rep.new, analyzed=rep.analyzed, scored=rep.scored)
     return rep
 
 
 def _finish(sf: sessionmaker[Session], app_cfg: AppConfig, rep: SearchReport, *,
-            embedder: LLMClient | None, progress: Progress | None,
-            data_dir: Path | None) -> None:  # fmt: skip
+            progress: Progress | None, data_dir: Path | None) -> None:  # fmt: skip
     """Reentrena (si toca) y puntúa."""
     if note := maybe_retrain(sf, app_cfg, data_dir):
         rep.notes.append(note)
-    ranked = rerank(sf, app_cfg, embedder=embedder, progress=progress)
+    ranked = rerank(sf, app_cfg, progress=progress)
     rep.scored = ranked.scored
-    if ranked.embed_note:
-        rep.notes.append(ranked.embed_note)
 
 
 def process_pending(
@@ -209,7 +199,6 @@ def process_pending(
     app_cfg: AppConfig,
     *,
     llm: LLMClient | None,
-    embedder: LLMClient | None = None,
     progress: Progress | None = None,
     data_dir: Path | None = None,
 ) -> SearchReport:
@@ -232,8 +221,7 @@ def process_pending(
             rep.notes += [f"#{e['job_id']}: {e['error']}" for e in a.errors]
         except LLMError as exc:
             rep.notes.append(f"Sin análisis LLM ({exc}); se puntúa por reglas.")
-            embedder = None
-    _finish(sf, app_cfg, rep, embedder=embedder, progress=progress, data_dir=data_dir)
+    _finish(sf, app_cfg, rep, progress=progress, data_dir=data_dir)
     log.info("pending processed", mail_new=rep.mail_new, analyzed=rep.analyzed,
              scored=rep.scored)  # fmt: skip
     return rep

@@ -48,7 +48,7 @@ flowchart LR
   O[("Ollama<br/>(GPU local)")] -.-> AN & CV & L
 ```
 
-- **Lo barato primero**: reglas y embeddings antes que el LLM, que solo analiza las ofertas que pasan el filtro y solo redacta los documentos que pido.
+- **Lo barato primero**: reglas antes que el LLM, que solo analiza las ofertas que pasan el filtro y solo redacta los documentos que pido.
 - **Una sola cola para la GPU**: todo lo lento (LLM, red, Chromium) va a un único worker y la interfaz solo recibe señales de progreso.
 - **CLI y escritorio comparten los servicios**: las vistas Qt no tienen SQL ni llamadas al LLM, solo hablan con una fachada (`ui/backend.py`).
 
@@ -72,7 +72,7 @@ Tiene tests adversariales con lo que el modelo intentó colar en pruebas reales 
 | Escritorio | PySide6 (Qt Widgets) |
 | CLI | Typer · Rich |
 | Datos | SQLite · SQLAlchemy 2 · Alembic |
-| LLM local | Ollama (generación y embeddings `bge-m3`) · salida estructurada con JSON Schema y Pydantic v2 |
+| LLM local | Ollama (un modelo de generación) · salida estructurada con JSON Schema y Pydantic v2 |
 | Documentos | Jinja2 · Playwright (HTML → PDF) · DOCX con OOXML de la librería estándar |
 | Red | httpx (caché ETag, reintentos con backoff, ritmo por dominio, robots.txt) · IMAP solo lectura |
 | Calidad | pytest · pytest-qt · respx · ruff · GitHub Actions |
@@ -81,7 +81,7 @@ Tiene tests adversariales con lo que el modelo intentó colar en pruebas reales 
 Solo uso APIs oficiales, JSON y XML públicos de ATS, RSS y entrada manual. Antes de añadir una fuente hago una petición real, leo sus condiciones y su robots.txt, y lo apunto en [docs/JOB_SOURCES.md](docs/JOB_SOURCES.md) (también las que descarté y por qué). LinkedIn, Indeed y Glassdoor no se rastrean nunca: sus ofertas entran por mis alertas de correo o pegando el texto. La app se identifica con su propio User-Agent, respeta los límites de cada sitio y **nunca envía una candidatura sola**.
 
 ## Cómo arrancarlo
-Está pensada para Windows 11. Necesitas Python 3.12, [uv](https://docs.astral.sh/uv/) y [Ollama](https://ollama.com) con un modelo de generación y `bge-m3`. Yo uso `qwen3.6:35b-a3b` en una Radeon RX 7900 XTX; la elección del modelo con un benchmark propio está en [docs/LLM_LOCAL.md](docs/LLM_LOCAL.md).
+Está pensada para Windows 11. Necesitas Python 3.12, [uv](https://docs.astral.sh/uv/) y [Ollama](https://ollama.com) con un modelo de generación. Yo uso `qwen3.6:35b-a3b` en una Radeon RX 7900 XTX; cómo lo elegí está en [docs/LLM_LOCAL.md](docs/LLM_LOCAL.md).
 
 ```powershell
 git clone https://github.com/ImnotCarrot/jobhunter.git
@@ -147,7 +147,7 @@ Cada decisión técnica, con sus alternativas, lo que falló con datos reales y 
 src/jobhunter/
 ├── sources/     una fuente por módulo + cliente HTTP común
 ├── pipeline/    normalize, dedup, filtros, análisis y puntuación
-├── llm/         cliente Ollama, salida estructurada, caché, benchmark
+├── llm/         cliente Ollama, salida estructurada, caché
 ├── cv/          CV maestro, adaptación, validador y render a PDF
 ├── letter/      generación, validación y exportación de la carta
 ├── services/    lógica compartida por la CLI y la app

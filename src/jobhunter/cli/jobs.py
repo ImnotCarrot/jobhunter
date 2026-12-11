@@ -155,7 +155,6 @@ def jobs_complete(
         rep = complete_and_analyze(
             sf, app_cfg, job_id, text, force=force,
             llm=get_llm_client(app_cfg, db_url=db_url) if app_cfg.llm.generation_model else None,
-            embedder=get_llm_client(app_cfg, use_db_cache=False),
         )  # fmt: skip
     except ValueError as exc:
         console.print(f"[red]✗[/] {escape(str(exc))}")
@@ -339,8 +338,7 @@ def _run_workflow(kind: str) -> None:
            if app_cfg.llm.generation_model else None)  # fmt: skip
     flow = workflow.search_now if kind == "search" else workflow.process_pending
     with console.status("Empezando…") as st:
-        rep = flow(sf, app_cfg, llm=llm, embedder=get_llm_client(app_cfg, use_db_cache=False),
-                   progress=lambda msg: st.update(escape(msg)),
+        rep = flow(sf, app_cfg, llm=llm, progress=lambda msg: st.update(escape(msg)),
                    data_dir=paths.data_dir)  # fmt: skip
     parts = [f"{rep.mail_new} nueva(s) del correo"]
     if kind == "search":
