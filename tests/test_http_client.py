@@ -3,7 +3,13 @@ import pytest
 import respx
 
 from jobhunter.sources.base import SourceError
-from jobhunter.sources.http import HttpClient, HttpStatusError, MemoryCache, safe_url
+from jobhunter.sources.http import (
+    HttpClient,
+    HttpSettings,
+    HttpStatusError,
+    MemoryCache,
+    safe_url,
+)
 
 
 class Clock:
@@ -19,10 +25,11 @@ class Clock:
         self.t += s
 
 
-def make(clock=None, **kw):
+def make(clock=None, cache=None, **settings):
     clock = clock or Clock()
-    kw.setdefault("domain_delay_s", 0)
-    return HttpClient(sleep=clock.sleep, clock=clock.now, backoff_base_s=0.01, **kw), clock
+    settings.setdefault("domain_delay_s", 0)
+    cfg = HttpSettings(backoff_base_s=0.01, **settings)
+    return HttpClient(cfg, cache=cache, sleep=clock.sleep, clock=clock.now), clock
 
 
 @respx.mock

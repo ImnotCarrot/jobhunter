@@ -7,7 +7,7 @@ import respx
 from jobhunter.pipeline.normalize import normalize
 from jobhunter.sources import infojobs
 from jobhunter.sources.base import FetchContext, SourceError
-from jobhunter.sources.http import HttpClient
+from jobhunter.sources.http import HttpClient, HttpSettings
 
 
 def offer(oid: str, **kw):
@@ -27,7 +27,7 @@ DETAIL = {"description": "Desarrollo en Java.", "minRequirements": "DAM",
 
 @pytest.fixture
 def http():
-    c = HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda s: None)
+    c = HttpClient(HttpSettings(domain_delay_s=0, max_retries=0), sleep=lambda s: None)
     yield c
     c.close()
 

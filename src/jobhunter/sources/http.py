@@ -17,7 +17,7 @@ import re
 import time
 import zlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
@@ -137,36 +137,45 @@ class Response:
             raise SourceError(f"respuesta no es JSON válido ({safe_url(self.url)})") from exc
 
 
+@dataclass(frozen=True)
+class HttpSettings:
+    """Cómo se porta el cliente con cada web: identidad, tiempos, reintentos y ritmo."""
+
+    user_agent: str = DEFAULT_USER_AGENT
+    timeout_s: float = 30.0
+    connect_timeout_s: float = 5.0
+    max_retries: int = 3
+    domain_delay_s: float = 1.0  # pausa mínima entre dos peticiones al mismo dominio
+    domain_delays: dict[str, float] = field(default_factory=dict)  # excepciones por dominio
+    backoff_base_s: float = 1.0  # base de la espera creciente entre reintentos
+
+
 class HttpClient:
     def __init__(
         self,
+        settings: HttpSettings | None = None,
         *,
-        user_agent: str = DEFAULT_USER_AGENT,
-        timeout_s: float = 30.0,
-        connect_timeout_s: float = 5.0,
-        max_retries: int = 3,
-        domain_delay_s: float = 1.0,
-        domain_delays: dict[str, float] | None = None,
         cache: ResponseCache | None = None,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
-        backoff_base_s: float = 1.0,
     ) -> None:
-        self.user_agent = user_agent
-        self.max_retries = max_retries
-        self.domain_delay_s = domain_delay_s
-        self.domain_delays = domain_delays or {}
+        """`transport`, `sleep` y `clock` se sustituyen en los tests (sin red ni esperas)."""
+        cfg = settings or HttpSettings()
+        self.user_agent = cfg.user_agent
+        self.max_retries = cfg.max_retries
+        self.domain_delay_s = cfg.domain_delay_s
+        self.domain_delays = cfg.domain_delays
         self.cache = cache
         self._sleep = sleep
         self._clock = clock
-        self._backoff = backoff_base_s
+        self._backoff = cfg.backoff_base_s
         self._last_hit: dict[str, float] = {}
         self._robots: dict[str, RobotFileParser | None] = {}
         self.requests_made = 0
         self._client = httpx.Client(
-            headers={"User-Agent": user_agent, "Accept-Encoding": "gzip, deflate"},
-            timeout=httpx.Timeout(timeout_s, connect=connect_timeout_s),
+            headers={"User-Agent": cfg.user_agent, "Accept-Encoding": "gzip, deflate"},
+            timeout=httpx.Timeout(cfg.timeout_s, connect=cfg.connect_timeout_s),
             follow_redirects=True,
             transport=transport,
         )
@@ -311,7 +320,7 @@ class HttpClient:
 
 
 def build_http_client(collection_cfg: Any, session_factory: Any | None = None) -> HttpClient:
-    return HttpClient(
+    settings = HttpSettings(
         user_agent=collection_cfg.user_agent,
         timeout_s=collection_cfg.http_timeout_s,
         max_retries=collection_cfg.http_max_retries,
@@ -324,5 +333,6 @@ def build_http_client(collection_cfg: Any, session_factory: Any | None = None) -
             ".myworkdayjobs.com": max(5.0, collection_cfg.domain_delay_s),
             "europa.eu": max(2.0, collection_cfg.domain_delay_s),
         },
-        cache=DbCache(session_factory) if session_factory else None,
     )
+    cache = DbCache(session_factory) if session_factory else None
+    return HttpClient(settings, cache=cache)

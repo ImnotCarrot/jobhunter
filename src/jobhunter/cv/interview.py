@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -201,32 +201,36 @@ def add_bullet(
     return new_id
 
 
-def add_project(
-    path: Path,
-    name: str,
-    description: str,
-    tech: list[str],
-    *,
-    url: str = "",
-    start: str = "",
-    end: str = "",
-    bullets: list[tuple[str, list[str]]] | None = None,
-    tags: list[str] | None = None,
-    aliases: TechAliases | None = None,
-) -> str:
+@dataclass
+class NewProject:
+    """Proyecto que se añade al CV maestro. `bullets`: (texto, tecnologías) de cada logro."""
+
+    name: str
+    description: str
+    tech: list[str]
+    url: str = ""
+    start: str = ""
+    end: str = ""
+    bullets: list[tuple[str, list[str]]] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+
+
+def add_project(path: Path, new: NewProject, *, aliases: TechAliases | None = None) -> str:
+    """Añade el proyecto con ids nuevos (conserva los comentarios del YAML) y devuelve su id."""
     aliases = aliases or get_aliases()
     root = load_rt(path)
     used = _ids_in(root)
-    prj_id = _new_id(used, "prj", name)
+    prj_id = _new_id(used, "prj", new.name)
     used.add(prj_id)
     bl = []
-    for i, (text, btech) in enumerate(bullets or [], 1):
+    for i, (text, btech) in enumerate(new.bullets, 1):
         bid = _new_id(used, f"{prj_id}_b{i}")
         used.add(bid)
         bl.append({"id": bid, "text": text.strip(), "tech": list(btech), "tags": []})
     project = {
-        "id": prj_id, "name": name.strip(), "url": url, "description": description.strip(),
-        "start": start, "end": end, "bullets": bl, "tech": list(tech), "tags": tags or [],
+        "id": prj_id, "name": new.name.strip(), "url": new.url,
+        "description": new.description.strip(), "start": new.start, "end": new.end,
+        "bullets": bl, "tech": list(new.tech), "tags": list(new.tags),
     }  # fmt: skip
     if root.get("projects") is None:
         root["projects"] = CommentedSeq()

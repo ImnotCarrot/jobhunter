@@ -298,7 +298,7 @@ def cv_tailor(
     from jobhunter.cv.render import RenderError
     from jobhunter.llm.errors import LLMError
     from jobhunter.llm.factory import get_llm_client
-    from jobhunter.services.cv_tailor import TailorError, tailor_job
+    from jobhunter.services.cv_tailor import TailorError, TailorRequest, tailor_job
 
     if mode not in (None, "light", "full"):
         console.print("[red]✗[/] --mode debe ser light o full")
@@ -311,8 +311,9 @@ def cv_tailor(
     llm = None if no_llm else get_llm_client(app_cfg, db_url=get_paths().db_url)
     try:
         with console.status("Preparando…") as st:
-            res = tailor_job(sf, job_id, app_cfg=app_cfg, llm=llm, mode=mode, lang=lang,
-                             instructions=note, progress=lambda m: st.update(m))  # fmt: skip
+            request = TailorRequest(mode=mode, lang=lang, instructions=note)
+            res = tailor_job(sf, job_id, request, app_cfg=app_cfg, llm=llm,
+                             progress=lambda m: st.update(m))  # fmt: skip
     except (TailorError, RenderError, LLMError) as exc:
         console.print(f"[red]✗[/] {escape(str(exc))}")
         raise typer.Exit(1) from None
@@ -386,7 +387,7 @@ def letter_generate(
     from jobhunter.cv.render import RenderError
     from jobhunter.llm.errors import LLMError
     from jobhunter.llm.factory import get_llm_client
-    from jobhunter.services.letter import LetterError, generate_letter_for_job
+    from jobhunter.services.letter import LetterError, LetterRequest, generate_letter_for_job
 
     if mode not in (None, "light", "full"):
         console.print("[red]✗[/] --mode debe ser light o full")
@@ -399,8 +400,8 @@ def letter_generate(
     llm = get_llm_client(app_cfg, db_url=get_paths().db_url)
     try:
         with console.status("Preparando…") as st:
-            res = generate_letter_for_job(sf, job_id, app_cfg=app_cfg, llm=llm, note=note,
-                                          lang=lang, tone=tone, mode=mode,
+            request = LetterRequest(note=note, lang=lang, tone=tone, mode=mode)
+            res = generate_letter_for_job(sf, job_id, request, app_cfg=app_cfg, llm=llm,
                                           progress=lambda m: st.update(m))  # fmt: skip
     except (LetterError, RenderError, LLMError) as exc:
         console.print(f"[red]✗[/] {escape(str(exc))}")

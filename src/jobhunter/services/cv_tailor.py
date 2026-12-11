@@ -24,6 +24,7 @@ from jobhunter.cv.coverage import build_coverage
 from jobhunter.cv.diff import build_diff
 from jobhunter.cv.render import PdfRenderer, RenderResult, fit_and_render, open_renderer
 from jobhunter.cv.tailor import (
+    Candidate,
     JobInfo,
     TailorOptions,
     TailorResult,
@@ -77,19 +78,28 @@ def _make_validator(app_cfg, cv, facts, aliases, ctx, info: JobInfo) -> CVValida
                        offer_terms=missing_offer_terms(ctx, info))  # fmt: skip
 
 
+@dataclass(frozen=True)
+class TailorRequest:
+    """Lo que elijo al pedir un CV: modo, idioma e indicación de enfoque."""
+
+    mode: str | None = None  # light | full (por defecto, el de app.yaml)
+    lang: str | None = None  # es | en (por defecto, el de la oferta)
+    instructions: str = ""  # «destaca el backend»: orienta, no aporta hechos
+
+
 def tailor_job(
     sf: sessionmaker[Session],
     job_id: int,
+    request: TailorRequest | None = None,
     *,
     app_cfg: AppConfig,
     llm: LLMClient | None,
-    mode: str | None = None,
-    lang: str | None = None,
     data_dir: Path | None = None,
     renderer_factory: RendererFactory = open_renderer,
     progress: Callable[[str], None] | None = None,
-    instructions: str = "",
 ) -> TailorOutput:
+    """CV adaptado a una oferta → `data/output/<id>/` (PDF solo si pasa la validación)."""
+    request = request or TailorRequest()
     started = time.perf_counter()
     data_dir = data_dir or get_paths().data_dir
     try:
@@ -102,53 +112,31 @@ def tailor_job(
     aliases = get_aliases()
     ctx = build_match_context(app_cfg, data)
     out_cfg = app_cfg.output
-    notes: list[str] = []
-
-    with sf() as s:
-        job = s.get(Job, job_id)
-        if job is None:
-            raise TailorError(f"No existe la oferta #{job_id}. Mira `jobhunter jobs rank`.")
-        analyzed = load_requirements(job) is not None
-    if not analyzed and llm is not None:
-        if progress:
-            progress("Analizando la oferta (no estaba analizada)…")
-        try:
-            rep = analyze_jobs(sf, llm, ctx, job_ids=[job_id])
-            if rep.errors:
-                notes.append(f"No se pudo analizar la oferta: {rep.errors[0]['error']}")
-        except LLMError as exc:
-            notes.append(f"No se pudo analizar la oferta ({type(exc).__name__}).")
-    with sf() as s:
-        job = s.get(Job, job_id)
-        assert job is not None
-        req = load_requirements(job)
-        info = JobInfo(job.id, job.title, job.company, job.description_text or "", req)
-        job_meta = {"id": job.id, "title": job.title, "company": job.company, "url": job.url,
-                    "source": job.source}  # fmt: skip
-    if req is None:
+    notes = _ensure_analyzed(sf, job_id, llm, ctx, progress)
+    info, job_meta = _job_info(sf, job_id)
+    if info.req is None:
         notes.append("Oferta sin análisis LLM: requisitos detectados por reglas "
                      "(ejecuta `jobhunter jobs analyze --id N`).")  # fmt: skip
 
     validator = _make_validator(app_cfg, cv, facts, aliases, ctx, info)
     opts = TailorOptions(
-        mode=(mode or out_cfg.cv_mode_default),  # type: ignore[arg-type]
-        lang=lang,  # type: ignore[arg-type]
+        mode=(request.mode or out_cfg.cv_mode_default),  # type: ignore[arg-type]
+        lang=request.lang,  # type: ignore[arg-type]
         use_llm=llm is not None,
         max_retries=app_cfg.llm.max_retries,
         temperature_write=out_cfg.cv_rewrite_temperature,
-        instructions=instructions,
+        instructions=request.instructions,
     )
-    result = tailor_cv(cv, facts, aliases, ctx, validator, info, llm, opts, progress)
+    who = Candidate(cv, facts, aliases, ctx)
+    result = tailor_cv(who, info, validator, llm, opts, progress)
     notes += result.notes
     report = validator.check_tailored(result.cv)
 
     out_dir = data_dir / "output" / str(job_id)
     out_dir.mkdir(parents=True, exist_ok=True)
-    model = (getattr(llm, "model", "") or None) if llm is not None else None
-    pversion = prompt_versions() if llm is not None else None
     out = TailorOutput(job_id, out_dir, False, report, result, {}, notes=notes)
-
     rr: RenderResult | None = None
+    final_cv = result.cv
     if report.ok:
         if progress:
             progress("Generando el PDF…")
@@ -157,14 +145,13 @@ def tailor_job(
                                 min_font_pt=out_cfg.cv_min_font_pt)  # fmt: skip
         validator.check_pages(rr.pages, report)
         final_cv = rr.cv
-    else:
-        final_cv = result.cv
     out.render = rr
     master_text = "\n".join(t for _, _, t in cv.iter_texts())
-    out.coverage = build_coverage(ctx, req, final_cv, job_text=info.description,
+    out.coverage = build_coverage(ctx, info.req, final_cv, job_text=info.description,
                                   tech_months=validator.tech_months,
                                   master_text=master_text)  # fmt: skip
-
+    model = (getattr(llm, "model", "") or None) if llm is not None else None
+    pversion = prompt_versions() if llm is not None else None
     report_data = {
         "job": job_meta,
         "generated_at": utcnow().isoformat(timespec="seconds"),
@@ -179,48 +166,100 @@ def tailor_job(
         "fallbacks": [o.__dict__ for o in result.fallbacks],
         "texts": [o.__dict__ for o in result.outcomes],
         "coverage": out.coverage,
-        "render": None if rr is None else {
-            "pages": rr.pages, "max_pages": out_cfg.cv_max_pages, "font_pt": rr.font_pt,
-            "spacing": rr.spacing, "fits": rr.fits,
-            "omitted": [o.model_dump() for o in rr.omitted],
-        },
+        "render": _render_summary(rr, out_cfg.cv_max_pages),
         "notes": notes,
         "duration_s": round(time.perf_counter() - started, 2),
-    }  # fmt: skip
-    files = {"report": out_dir / "report.json"}
+    }
+    out.files = {"report": out_dir / "report.json"}
     if not report.ok:
-        _write_json(files["report"], report_data)
-        out.files = files
+        _write_json(out.files["report"], report_data)
         log.warning("cv tailor blocked", job_id=job_id, errors=len(report.errors))
         return out
 
     assert rr is not None
-    files |= {"pdf": out_dir / "cv.pdf", "json": out_dir / "cv.json",
-              "diff": out_dir / "cv_diff.md"}  # fmt: skip
-    files["pdf"].write_bytes(rr.pdf)
-    _write_json(files["json"], final_cv.model_dump(mode="json"))
-    files["diff"].write_text(build_diff(cv, final_cv, job_meta), encoding="utf-8")
-
-    with sf() as s:
-        last = s.scalar(select(func.max(Document.version)).where(
-            Document.job_id == job_id, Document.kind == DocumentKind.CV))  # fmt: skip
-        doc = Document(
-            job_id=job_id, kind=DocumentKind.CV, version=(last or 0) + 1,
-            path_pdf=str(files["pdf"]), snapshot=final_cv.model_dump(mode="json"),
-            model=model, prompt_version=pversion, validator_report=report.as_dict(),
-        )  # fmt: skip
-        s.add(doc)
-        s.commit()
-        out.document_id, out.version = doc.id, doc.version
+    _write_cv_files(out, rr, cv, final_cv, job_meta)
+    _save_document(sf, out, final_cv, model, pversion)
     report_data["document"] = {"id": out.document_id, "version": out.version}
-    _write_json(files["report"], report_data)
+    _write_json(out.files["report"], report_data)
     out.exported = True
-    out.files = files
     log.info(
         "cv tailor done", job_id=job_id, version=out.version, pages=rr.pages,
         fallbacks=len(result.fallbacks), warnings=len(report.warnings), llm_calls=result.llm_calls,
     )  # fmt: skip
     return out
+
+
+def _ensure_analyzed(
+    sf: sessionmaker[Session], job_id: int, llm: LLMClient | None, ctx: Any,
+    progress: Callable[[str], None] | None,
+) -> list[str]:  # fmt: skip
+    """Analiza la oferta con el LLM si aún no lo está. Devuelve avisos para el informe."""
+    with sf() as s:
+        job = s.get(Job, job_id)
+        if job is None:
+            raise TailorError(f"No existe la oferta #{job_id}. Mira `jobhunter jobs rank`.")
+        analyzed = load_requirements(job) is not None
+    if analyzed or llm is None:
+        return []
+    if progress:
+        progress("Analizando la oferta (no estaba analizada)…")
+    try:
+        rep = analyze_jobs(sf, llm, ctx, job_ids=[job_id])
+    except LLMError as exc:
+        return [f"No se pudo analizar la oferta ({type(exc).__name__})."]
+    if rep.errors:
+        return [f"No se pudo analizar la oferta: {rep.errors[0]['error']}"]
+    return []
+
+
+def _job_info(sf: sessionmaker[Session], job_id: int) -> tuple[JobInfo, dict[str, Any]]:
+    with sf() as s:
+        job = s.get(Job, job_id)
+        assert job is not None
+        req = load_requirements(job)
+        info = JobInfo(job.id, job.title, job.company, job.description_text or "", req)
+        meta = {"id": job.id, "title": job.title, "company": job.company, "url": job.url,
+                "source": job.source}  # fmt: skip
+    return info, meta
+
+
+def _render_summary(rr: RenderResult | None, max_pages: int) -> dict[str, Any] | None:
+    if rr is None:
+        return None
+    return {
+        "pages": rr.pages, "max_pages": max_pages, "font_pt": rr.font_pt,
+        "spacing": rr.spacing, "fits": rr.fits, "omitted": [o.model_dump() for o in rr.omitted],
+    }  # fmt: skip
+
+
+def _write_cv_files(
+    out: TailorOutput, rr: RenderResult, master: Any, final_cv: Any, job_meta: dict[str, Any]
+) -> None:
+    """cv.pdf, cv.json (snapshot) y cv_diff.md."""
+    files = out.files
+    files |= {"pdf": out.out_dir / "cv.pdf", "json": out.out_dir / "cv.json",
+              "diff": out.out_dir / "cv_diff.md"}  # fmt: skip
+    files["pdf"].write_bytes(rr.pdf)
+    _write_json(files["json"], final_cv.model_dump(mode="json"))
+    files["diff"].write_text(build_diff(master, final_cv, job_meta), encoding="utf-8")
+
+
+def _save_document(
+    sf: sessionmaker[Session], out: TailorOutput, final_cv: Any, model: str | None,
+    pversion: str | None,
+) -> None:  # fmt: skip
+    """Nueva versión del CV de esta oferta en la tabla `documents`."""
+    with sf() as s:
+        last = s.scalar(select(func.max(Document.version)).where(
+            Document.job_id == out.job_id, Document.kind == DocumentKind.CV))  # fmt: skip
+        doc = Document(
+            job_id=out.job_id, kind=DocumentKind.CV, version=(last or 0) + 1,
+            path_pdf=str(out.files["pdf"]), snapshot=final_cv.model_dump(mode="json"),
+            model=model, prompt_version=pversion, validator_report=out.report.as_dict(),
+        )  # fmt: skip
+        s.add(doc)
+        s.commit()
+        out.document_id, out.version = doc.id, doc.version
 
 
 # --------------------------------------------------------------------------- edición manual

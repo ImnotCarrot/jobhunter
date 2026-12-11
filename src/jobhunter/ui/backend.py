@@ -111,18 +111,19 @@ class Backend:
     # ------------------------------------------------------------------ documentos (pesado)
     def tailor_cv(self, job_id: int, *, mode: str | None, lang: str | None, instructions: str,
                   progress: Progress | None = None) -> Any:  # fmt: skip
-        from jobhunter.services.cv_tailor import tailor_job
+        from jobhunter.services.cv_tailor import TailorRequest, tailor_job
 
-        return tailor_job(self.sf, job_id, app_cfg=self.app_cfg, llm=self.llm(), mode=mode,
-                          lang=lang, instructions=instructions, progress=progress)  # fmt: skip
+        request = TailorRequest(mode=mode, lang=lang, instructions=instructions)
+        return tailor_job(self.sf, job_id, request, app_cfg=self.app_cfg, llm=self.llm(),
+                          progress=progress)  # fmt: skip
 
     def generate_letter(self, job_id: int, *, mode: str | None, lang: str | None, note: str,
                         progress: Progress | None = None) -> Any:  # fmt: skip
-        from jobhunter.services.letter import generate_letter_for_job
+        from jobhunter.services.letter import LetterRequest, generate_letter_for_job
 
-        return generate_letter_for_job(self.sf, job_id, app_cfg=self.app_cfg, llm=self.llm(),
-                                       note=note, lang=lang, mode=mode,
-                                       progress=progress)  # fmt: skip
+        request = LetterRequest(note=note, lang=lang, mode=mode)
+        return generate_letter_for_job(self.sf, job_id, request, app_cfg=self.app_cfg,
+                                       llm=self.llm(), progress=progress)  # fmt: skip
 
     def export_letter(self, job_id: int, progress: Progress | None = None) -> Any:
         from jobhunter.services.letter import export_letter

@@ -40,11 +40,22 @@ from jobhunter.letter.generate import (
 )
 from jobhunter.letter.model import LetterBody, from_markdown, to_markdown
 from jobhunter.letter.render import build_docx, build_header, render_pdf
-from jobhunter.letter.validate import LetterSources, LetterValidator, mark_problems, quoted_phrases
+from jobhunter.letter.validate import (
+    LetterRules,
+    LetterSources,
+    LetterValidator,
+    mark_problems,
+    quoted_phrases,
+)
 from jobhunter.llm.base import LLMClient
 from jobhunter.log import get_logger
 from jobhunter.pipeline.analyze import load_requirements
-from jobhunter.services.cv_tailor import RendererFactory, TailorError, tailor_job
+from jobhunter.services.cv_tailor import (
+    RendererFactory,
+    TailorError,
+    TailorRequest,
+    tailor_job,
+)
 from jobhunter.services.ranking import RankingError, build_match_context, load_profile_data
 
 log = get_logger("letter")
@@ -140,11 +151,13 @@ def _validator(
         env.facts,
         get_aliases(),
         src,
-        min_words=cfg.min_words,
-        max_words=cfg.max_words,
-        banned_phrases=banned_phrases(app_cfg, voice),
-        company_claim_max_novel=cfg.company_claim_max_novel,
-        length_tolerance=cfg.length_tolerance,
+        LetterRules(
+            min_words=cfg.min_words,
+            max_words=cfg.max_words,
+            length_tolerance=cfg.length_tolerance,
+            banned_phrases=tuple(banned_phrases(app_cfg, voice)),
+            company_claim_max_novel=cfg.company_claim_max_novel,
+        ),
     )
 
 
@@ -175,12 +188,14 @@ def _save_outputs(
     out: LetterOutput,
     env: _Env,
     tailored: TailoredCV,
-    renderer_factory: RendererFactory,
     report_data: dict[str, Any],
-    model: str | None,
-    pversion: str | None,
+    *,
+    renderer_factory: RendererFactory,
     today: date | None,
 ) -> None:
+    """letter.pdf + letter.docx y una versión nueva en `documents`."""
+    model = report_data.get("model")
+    pversion = report_data.get("prompt_version", "manual")  # "manual": editada a mano
     files = out.files
     header = build_header(tailored, env.info.company, env.info.title, out.lang, today)
     with renderer_factory() as renderer:
@@ -221,24 +236,33 @@ def _save_outputs(
     report_data["pages"] = pages
 
 
+@dataclass(frozen=True)
+class LetterRequest:
+    """Lo que elijo al pedir una carta."""
+
+    note: str = ""  # algo que sé de la empresa o del puesto (única fuente sobre la empresa)
+    lang: str | None = None  # es | en (por defecto, el de la oferta)
+    tone: str | None = None  # por defecto, `letter.default_tone`
+    mode: str | None = None  # modo del CV, si hay que generarlo antes
+
+
 def generate_letter_for_job(
     sf: sessionmaker[Session],
     job_id: int,
+    request: LetterRequest | None = None,
     *,
     app_cfg: AppConfig,
     llm: LLMClient | None,
-    note: str = "",
-    lang: str | None = None,
-    tone: str | None = None,
-    mode: str | None = None,
     data_dir: Path | None = None,
     config_dir: Path | None = None,
     renderer_factory: RendererFactory = open_renderer,
     progress: Callable[[str], None] | None = None,
     today: date | None = None,
 ) -> LetterOutput:
+    """Carta para una oferta → `data/output/<id>/` (PDF y DOCX solo si pasa la validación)."""
     if llm is None:
         raise LetterError("La carta necesita el LLM local (no hay modo solo reglas).")
+    request = request or LetterRequest()
     started = time.perf_counter()
     paths = get_paths()
     data_dir = data_dir or paths.data_dir
@@ -247,7 +271,7 @@ def generate_letter_for_job(
     out_dir = data_dir / "output" / str(job_id)
     notes: list[str] = []
 
-    target_lang = lang or offer_lang(env.info)
+    target_lang = request.lang or offer_lang(env.info)
     tailored = _load_tailored(sf, job_id, out_dir)
     cv_source = "existing"
     if tailored is None or tailored.lang != target_lang:
@@ -258,34 +282,18 @@ def generate_letter_for_job(
         )
         if progress:
             progress(f"Generando el CV adaptado ({why})…")
-        try:
-            t = tailor_job(
-                sf,
-                job_id,
-                app_cfg=app_cfg,
-                llm=llm,
-                mode=mode,
-                lang=target_lang,
-                data_dir=data_dir,
-                renderer_factory=renderer_factory,
-                progress=progress,
-            )
-        except TailorError as exc:
-            raise LetterError(str(exc)) from None
-        if not t.exported:
-            raise LetterError(
-                "El CV adaptado no pasa la validación, así que no se genera la "
-                f"carta. Detalle: {t.files.get('report')}"
-            )
-        tailored = t.render.cv if t.render else t.result.cv
+        cv_request = TailorRequest(mode=request.mode, lang=target_lang)
+        tailored = _tailor_first(sf, job_id, cv_request, app_cfg, llm, data_dir,
+                                 renderer_factory, progress)  # fmt: skip
         cv_source = "generated"
         notes.append(f"CV adaptado generado antes de la carta ({why}).")
         env = _load_env(sf, job_id, app_cfg, data_dir)  # el análisis puede haberse hecho ahora
 
+    note = (request.note or "").strip()
+    tone = request.tone
     voice = read_voice(config_dir)
     if not voice.strip():
         notes.append("config/voice.md no existe o está vacío: la carta no conoce tu estilo.")
-    note = (note or "").strip()
     validator = _validator(env, app_cfg, tailored, note, voice)
     cfg = app_cfg.letter
     lctx = LetterContext(
@@ -364,7 +372,8 @@ def generate_letter_for_job(
         "notes": notes,
     }
     if res.report.ok:
-        _save_outputs(sf, out, env, tailored, renderer_factory, report_data, model, pversion, today)
+        _save_outputs(sf, out, env, tailored, report_data,
+                      renderer_factory=renderer_factory, today=today)  # fmt: skip
         out.exported = True
     report_data["duration_s"] = round(time.perf_counter() - started, 2)
     _write_json(files["report"], report_data)
@@ -377,6 +386,30 @@ def generate_letter_for_job(
         llm_calls=res.llm_calls,
     )
     return out
+
+
+def _tailor_first(
+    sf: sessionmaker[Session],
+    job_id: int,
+    request: TailorRequest,
+    app_cfg: AppConfig,
+    llm: LLMClient,
+    data_dir: Path,
+    renderer_factory: RendererFactory,
+    progress: Callable[[str], None] | None,
+) -> TailoredCV:
+    """Genera el CV adaptado que necesita la carta (en su idioma)."""
+    try:
+        t = tailor_job(sf, job_id, request, app_cfg=app_cfg, llm=llm, data_dir=data_dir,
+                       renderer_factory=renderer_factory, progress=progress)  # fmt: skip
+    except TailorError as exc:
+        raise LetterError(str(exc)) from None
+    if not t.exported:
+        raise LetterError(
+            "El CV adaptado no pasa la validación, así que no se genera la "
+            f"carta. Detalle: {t.files.get('report')}"
+        )
+    return t.render.cv if t.render else t.result.cv
 
 
 def export_letter(
@@ -440,7 +473,8 @@ def export_letter(
         "words": out.words,
         "validation": report.as_dict(),
     }
-    _save_outputs(sf, out, env, tailored, renderer_factory, report_data, None, "manual", today)
+    _save_outputs(sf, out, env, tailored, report_data,
+                  renderer_factory=renderer_factory, today=today)  # fmt: skip
     out.exported = True
     _write_json(out.files["report"], report_data)
     return out

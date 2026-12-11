@@ -11,7 +11,7 @@ import respx
 
 from jobhunter.sources import capgemini
 from jobhunter.sources.base import FetchContext
-from jobhunter.sources.http import HttpClient
+from jobhunter.sources.http import HttpClient, HttpSettings
 
 DATA = json.loads(
     (Path(__file__).parent / "fixtures" / "sources" / "capgemini.json").read_text(encoding="utf-8")
@@ -20,7 +20,7 @@ DATA = json.loads(
 
 @pytest.fixture
 def http():
-    with HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda _s: None) as client:
+    with HttpClient(HttpSettings(domain_delay_s=0, max_retries=0), sleep=lambda _s: None) as client:
         yield client
 
 

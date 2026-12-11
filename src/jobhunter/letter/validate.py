@@ -18,7 +18,7 @@ Cada violación lleva la frase completa donde está el problema (para marcarla e
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -222,6 +222,17 @@ class _Sentence:
     about_company: bool  # habla de la empresa
 
 
+@dataclass(frozen=True)
+class LetterRules:
+    """Reglas de forma de la carta (de `letter` en app.yaml)."""
+
+    min_words: int = 200
+    max_words: int = 300
+    length_tolerance: float = 0.0  # ±10 % = 0.1: fuera del rango pero dentro de esto, aviso
+    banned_phrases: tuple[str, ...] = ()  # clichés
+    company_claim_max_novel: int = 2  # palabras nuevas toleradas en una frase sobre la empresa
+
+
 @dataclass
 class LetterSources:
     """Todo lo que la carta puede citar."""
@@ -243,18 +254,15 @@ class LetterValidator:
         facts: Mapping[str, Any],
         aliases: TechAliases,
         src: LetterSources,
-        *,
-        min_words: int = 200,
-        max_words: int = 300,
-        banned_phrases: Iterable[str] = (),
-        company_claim_max_novel: int = 2,
-        length_tolerance: float = 0.0,
+        rules: LetterRules | None = None,
     ) -> None:
+        rules = rules or LetterRules()
         self.src = src
         self.aliases = aliases
-        self.min_words, self.max_words = min_words, max_words
-        self.max_novel = company_claim_max_novel
-        self.tolerance = length_tolerance
+        self.min_words, self.max_words = rules.min_words, rules.max_words
+        self.max_novel = rules.company_claim_max_novel
+        self.tolerance = rules.length_tolerance
+        banned_phrases = rules.banned_phrases
         self.base = CVValidator(
             cv,
             facts,
@@ -676,6 +684,7 @@ def feedback_text(report: ValidationReport) -> str:
 
 
 __all__ = [
+    "LetterRules",
     "LetterSources",
     "LetterValidator",
     "count_words",

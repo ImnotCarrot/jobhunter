@@ -19,7 +19,7 @@ from jobhunter.pipeline.normalize import normalize
 from jobhunter.sources import eures, tecnoempleo, workday
 from jobhunter.sources.base import FetchContext, SourceError
 from jobhunter.sources.companies import Company, load_companies
-from jobhunter.sources.http import HttpClient
+from jobhunter.sources.http import HttpClient, HttpSettings
 
 FIX = Path(__file__).parent / "fixtures" / "sources"
 EURES = json.loads((FIX / "eures.json").read_text(encoding="utf-8"))
@@ -28,7 +28,7 @@ WD = json.loads((FIX / "workday.json").read_text(encoding="utf-8"))
 
 @pytest.fixture
 def http():
-    with HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda _s: None) as client:
+    with HttpClient(HttpSettings(domain_delay_s=0, max_retries=0), sleep=lambda _s: None) as client:
         yield client
 
 
@@ -210,8 +210,8 @@ def test_company_yields_proposes_only_old_companies_without_level_offers(
 def test_suffix_delay_shares_one_clock_across_hosts() -> None:
     waits: list[float] = []
     t = [0.0]
-    client = HttpClient(domain_delay_s=0, domain_delays={".myworkdayjobs.com": 5.0},
-                        sleep=waits.append, clock=lambda: t[0])  # fmt: skip
+    cfg = HttpSettings(domain_delay_s=0, domain_delays={".myworkdayjobs.com": 5.0})
+    client = HttpClient(cfg, sleep=waits.append, clock=lambda: t[0])
     client._throttle("bbva.wd3.myworkdayjobs.com")
     t[0] = 1.0
     client._throttle("iberdrola.wd3.myworkdayjobs.com")  # otro host, misma plataforma
@@ -252,7 +252,7 @@ def test_workday_429_stops_the_whole_source_without_retries() -> None:
         Company(name="Amadeus", ats="workday", slug="amadeus.wd502/jobs"),
         Company(name="BBVA", ats="workday", slug="bbva.wd3/BBVA"),
     ])
-    with HttpClient(domain_delay_s=0, max_retries=3, sleep=lambda _s: None) as client:
+    with HttpClient(HttpSettings(domain_delay_s=0, max_retries=3), sleep=lambda _s: None) as client:
         res_a, res_b = src.fetch(FetchContext(http=client))
     assert search_a.call_count == 2  # sin reintentos y sin la tercera búsqueda
     assert details.call_count == 0 and search_b.call_count == 0
@@ -261,7 +261,7 @@ def test_workday_429_stops_the_whole_source_without_retries() -> None:
     # La ejecución siguiente vuelve a intentarlo.
     search_b.reset()
     respx.post(f"{a}/jobs").mock(return_value=httpx.Response(200, json=WD["list"]))
-    with HttpClient(domain_delay_s=0, max_retries=0, sleep=lambda _s: None) as client:
+    with HttpClient(HttpSettings(domain_delay_s=0, max_retries=0), sleep=lambda _s: None) as client:
         list(src.fetch(FetchContext(http=client)))
     assert search_b.call_count == len(workday.QUERIES)
 
@@ -269,7 +269,7 @@ def test_workday_429_stops_the_whole_source_without_retries() -> None:
 @respx.mock
 def test_retry_statuses_can_exclude_429() -> None:
     route = respx.get("https://x.test/a").mock(return_value=httpx.Response(429))
-    client = HttpClient(domain_delay_s=0, max_retries=3, sleep=lambda _s: None)
+    client = HttpClient(HttpSettings(domain_delay_s=0, max_retries=3), sleep=lambda _s: None)
     with client, pytest.raises(SourceError):
         client.get("https://x.test/a", retry_statuses=frozenset({503}))
     assert route.call_count == 1

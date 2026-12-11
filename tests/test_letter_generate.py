@@ -17,7 +17,7 @@ from jobhunter.letter.generate import (
     LetterOptions,
     generate_letter,
 )
-from jobhunter.letter.validate import LetterSources, LetterValidator
+from jobhunter.letter.validate import LetterRules, LetterSources, LetterValidator
 from jobhunter.llm.errors import OllamaUnavailableError
 from jobhunter.llm.fake import FakeLLMClient
 
@@ -37,7 +37,8 @@ def setup(example_cv, aliases):
     def run(responses, *, retries=2, note=NOTE):
         src = LetterSources(company=job.company, title=job.title, job_text=OFFER, note=note,
                             tailored=tcv, offer_terms=["Kubernetes", "AWS"])  # fmt: skip
-        v = LetterValidator(cv, facts, aliases, src, banned_phrases=DEFAULT_BANNED_PHRASES)
+        v = LetterValidator(cv, facts, aliases, src,
+                            LetterRules(banned_phrases=tuple(DEFAULT_BANNED_PHRASES)))
         ctx = LetterContext(job=job, lang="es", tailored=tcv, voice=VOICE, note=note,
                             tone="cercano", missing=["Kubernetes", "AWS"],
                             banned=list(DEFAULT_BANNED_PHRASES))  # fmt: skip

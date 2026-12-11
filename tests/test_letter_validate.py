@@ -7,6 +7,7 @@ from jobhunter.config import DEFAULT_BANNED_PHRASES
 from jobhunter.cv.tailored import base_from_master
 from jobhunter.letter.model import LetterBody, from_markdown, to_markdown
 from jobhunter.letter.validate import (
+    LetterRules,
     LetterSources,
     LetterValidator,
     mark_problems,
@@ -65,7 +66,8 @@ def make(example_cv, aliases):
             voice=kw.pop("voice", ""),
         )
         kw.setdefault("banned_phrases", DEFAULT_BANNED_PHRASES)
-        return LetterValidator(cv, facts, aliases, src, **kw)
+        kw["banned_phrases"] = tuple(kw["banned_phrases"])
+        return LetterValidator(cv, facts, aliases, src, LetterRules(**kw))
 
     return build
 
