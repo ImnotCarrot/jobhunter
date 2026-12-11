@@ -3,7 +3,7 @@ allow_cloud_llm: false
 
 llm:
   host: "http://localhost:11434"
-  generation_model: ""      # rellenar tras `jobhunter llm bench` (verificar tag exacto con `ollama list`)
+  generation_model: ""      # tag exacto de `ollama list` o `jobhunter llm models`
   embedding_model: "bge-m3"
   num_ctx: 8192
   temperature_extract: 0.2

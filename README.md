@@ -147,7 +147,7 @@ Cada decisión técnica, con sus alternativas, lo que falló con datos reales y 
 src/jobhunter/
 ├── sources/     una fuente por módulo + cliente HTTP común
 ├── pipeline/    normalize, dedup, filtros, análisis y puntuación
-├── llm/         cliente Ollama, salida estructurada, caché, benchmark
+├── llm/         cliente Ollama, salida estructurada, caché
 ├── cv/          CV maestro, adaptación, validador y render a PDF
 ├── letter/      generación, validación y exportación de la carta
 ├── services/    lógica compartida por la CLI y la app

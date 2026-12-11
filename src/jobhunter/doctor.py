@@ -150,7 +150,7 @@ def check_generation_model(ctx: DoctorContext) -> CheckResult:
     name = ctx.app.llm.generation_model if ctx.app else ""
     return _check_model(
         ctx, "Modelo de generación", name,
-        "Configura llm.generation_model en config/app.yaml (se elegirá con `llm bench`).",
+        "Configura llm.generation_model en config/app.yaml (los instalados: `llm models`).",
     )  # fmt: skip
 
 

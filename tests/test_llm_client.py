@@ -102,7 +102,7 @@ def test_model_override(llm_config, stub_ollama) -> None:
 
 def test_missing_generation_model(llm_config, stub_ollama) -> None:
     cfg = llm_config.model_copy(update={"generation_model": ""})
-    with pytest.raises(LLMNotConfiguredError, match="llm bench"):
+    with pytest.raises(LLMNotConfiguredError, match="llm models"):
         _client(cfg, stub_ollama).generate_text("s", "u", task="t")
 
 

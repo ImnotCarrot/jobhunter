@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import load_job_fixtures
 
 from jobhunter.config import Candidate, LanguageLevel, Locations, MatchingConfig, Search
 from jobhunter.cv.aliases import TechAliases
 from jobhunter.cv.facts import build_facts
 from jobhunter.cv.schema import load_master_cv
-from jobhunter.llm.bench import load_job_fixtures
 from jobhunter.pipeline.match import (
     JobView,
     build_context,

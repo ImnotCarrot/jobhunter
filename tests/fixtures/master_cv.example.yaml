@@ -1,5 +1,5 @@
 # CV maestro de EJEMPLO (persona ficticia). Sigue el esquema de docs/CV_TAILORING.md.
-# Se usa en tests y en `jobhunter llm bench`. No contiene datos reales.
+# Se usa en los tests. No contiene datos reales.
 basics:
   name: "Lucía Ferrer Gil"
   label: "Desarrolladora de software junior"

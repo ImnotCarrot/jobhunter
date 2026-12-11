@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import load_job_fixtures
 
 from jobhunter.llm.base import LLMClient
-from jobhunter.llm.bench import load_job_fixtures
 from jobhunter.llm.errors import StructuredOutputError
 from jobhunter.llm.fake import FakeLLMClient
 from jobhunter.pipeline.requirements import (

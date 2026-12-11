@@ -1,7 +1,10 @@
 import os
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 
 # Qt sin pantalla para pytest-qt (debe fijarse antes de crear ninguna QApplication).
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -280,3 +283,25 @@ def patch_cli(monkeypatch: pytest.MonkeyPatch, name: str, value: object) -> None
         module = importlib.import_module(f"jobhunter.cli.{info.name}")
         if hasattr(module, name):
             monkeypatch.setattr(module, name, value)
+
+
+@dataclass
+class JobFixture:
+    """Oferta de ejemplo de `tests/fixtures/jobs/` (front-matter YAML con lo esperado + texto)."""
+
+    id: str
+    text: str
+    expected: dict[str, Any]
+    noise: bool = False
+
+
+def load_job_fixtures(jobs_dir: Path) -> list[JobFixture]:
+    out = []
+    for f in sorted(jobs_dir.glob("*.md")):
+        raw = f.read_text(encoding="utf-8").replace("\r\n", "\n")
+        end = raw.index("\n---\n", 4)  # empieza por "---\n"
+        meta = yaml.safe_load(raw[4:end]) or {}
+        text = raw[end + 5 :].strip()
+        out.append(JobFixture(meta.get("id", f.stem), text, meta.get("expected") or {},
+                              bool(meta.get("noise", False))))  # fmt: skip
+    return out
