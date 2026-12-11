@@ -1,11 +1,9 @@
 # Crea (o rehace) los accesos directos de JobHunter en el Escritorio y en el menu Inicio.
 # Uso: .\scripts\shortcut.ps1
-# Los dos llevan el AppUserModelID de la app para que la barra de tareas muestre siempre su icono.
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $pythonw = Join-Path $root '.venv\Scripts\pythonw.exe'
-$python = Join-Path $root '.venv\Scripts\python.exe'
 $ico = Join-Path $root 'src\jobhunter\ui\assets\jobhunter.ico'
 
 if (-not (Test-Path $pythonw)) {
@@ -27,6 +25,4 @@ foreach ($path in $links) {
     $link.Save()
 }
 
-Set-Location $root
-& $python -m jobhunter.ui.shortcut @links
-exit $LASTEXITCODE
+Write-Host 'Accesos directos creados en el Escritorio y en el menu Inicio.'
