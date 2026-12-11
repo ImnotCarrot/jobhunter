@@ -18,7 +18,6 @@ Los modelos cambian cada pocas semanas. **No se asumen nombres de tags**: se con
 - Modelos con modo "thinking": desactivado en extracción/JSON (más lento y no aporta); el benchmark decide si ayuda en la redacción.
 - `keep_alive` razonable para no recargar el modelo entre llamadas; descargarlo tras inactividad para liberar la GPU.
 - Un modelo de generación cargado a la vez; el de embeddings es pequeño y puede coexistir.
-- Análisis en paralelo (opcional): `OLLAMA_NUM_PARALLEL=3` (variable de usuario + reiniciar Ollama) y `matching.analysis_workers: 3`. Medido con `qwen3.6:35b-a3b`: 3 peticiones a la vez ≈ 1,4× más rápido que en serie, y el modelo sigue 100 % en VRAM (22 GB con `num_ctx` 8192). Sin la variable, Ollama las serializa y no se gana nada.
 
 ## Comprobaciones en `jobhunter doctor`
 - Ollama responde en `http://localhost:11434`.
