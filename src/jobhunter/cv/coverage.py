@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
 from jobhunter.cv.tailored import TailoredCV
-from jobhunter.cv.validate import expand_glossary, fold
+from jobhunter.cv.validate import expand_glossary
 from jobhunter.pipeline.match import (
     MatchContext,
     _dedupe,
@@ -22,6 +22,7 @@ from jobhunter.pipeline.match import (
     match_skill,
 )
 from jobhunter.pipeline.requirements import JobRequirements
+from jobhunter.text import fold
 
 Kind = Literal["must", "nice", "keyword"]
 STATUS_ES = {

@@ -40,7 +40,7 @@ def db_or_exit():  # noqa: ANN202
 
 
 def local_time(dt) -> str:  # noqa: ANN001
-    from jobhunter.pipeline.collect import aware
+    from jobhunter.db.base import aware
 
     return aware(dt).astimezone().strftime("%Y-%m-%d %H:%M") if dt else "—"
 

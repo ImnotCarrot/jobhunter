@@ -10,14 +10,14 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from jobhunter.config import AppConfig, Search
-from jobhunter.db.base import utcnow
+from jobhunter.db.base import aware, utcnow
 from jobhunter.db.models import Job, RemoteType, Run
 from jobhunter.log import get_logger
 from jobhunter.pipeline.dedup import (
@@ -51,13 +51,6 @@ log = get_logger("collect")
 MAX_ERRORS_PER_RUN = 50
 STALE_RUN_AFTER = timedelta(hours=3)  # la recolección más lenta (Workday) tarda minutos
 INTERRUPTED = "Interrumpida: la app o el proceso se cerró antes de terminar."
-
-
-def aware(dt: datetime | None) -> datetime | None:
-    """SQLite devuelve datetimes sin zona: todo se guarda en UTC."""
-    if dt is None:
-        return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 @dataclass

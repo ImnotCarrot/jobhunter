@@ -29,9 +29,10 @@ from typing import Any
 from jobhunter.cv import rules
 from jobhunter.cv.aliases import TechAliases, norm_key
 from jobhunter.cv.facts import extract_numbers
-from jobhunter.cv.rules import Issue, Severity, digits, fold
+from jobhunter.cv.rules import Issue, Severity, digits
 from jobhunter.cv.schema import MasterCV, date_key, is_technical
 from jobhunter.cv.tailored import TailoredCV, TText
+from jobhunter.text import fold
 
 
 @dataclass

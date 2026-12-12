@@ -24,13 +24,14 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 from jobhunter.cv.aliases import TechAliases, norm_key
 from jobhunter.cv.schema import MasterCV
 from jobhunter.cv.tailored import SECTIONS, Lang, Mode, TailoredCV, TText, base_from_master
-from jobhunter.cv.validate import CVValidator, Scope, Violation, feedback_text, fold
+from jobhunter.cv.validate import CVValidator, Scope, Violation, feedback_text
 from jobhunter.llm.base import LLMClient
 from jobhunter.llm.errors import LLMError
 from jobhunter.log import get_logger
 from jobhunter.pipeline.match import MatchContext, detect_language, detect_technologies, match_skill
 from jobhunter.pipeline.requirements import JobRequirements
 from jobhunter.prompts import render_prompt
+from jobhunter.text import fold
 
 log = get_logger("cv.tailor")
 

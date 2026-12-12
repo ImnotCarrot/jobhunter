@@ -16,7 +16,6 @@ para preordenar qué ofertas analizar.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -29,13 +28,10 @@ from jobhunter.pipeline.geo import outside_europe
 from jobhunter.pipeline.junior_filter import LABELS, is_seniority_word
 from jobhunter.pipeline.normalize import is_spain
 from jobhunter.pipeline.requirements import JobRequirements
+from jobhunter.text import fold
 
 BREAKDOWN_VERSION = 1
 COMPONENTS = ("skills", "seniority", "location", "language")
-
-
-def fold(s: str) -> str:
-    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
 
 
 def _has_word(haystack_folded: str, needle: str) -> bool:

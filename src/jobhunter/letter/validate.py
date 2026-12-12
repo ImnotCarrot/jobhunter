@@ -28,7 +28,7 @@ from rapidfuzz import fuzz
 from jobhunter.cv import rules
 from jobhunter.cv.aliases import TechAliases, norm_key
 from jobhunter.cv.facts import extract_numbers
-from jobhunter.cv.rules import Issue, Severity, digits, fold
+from jobhunter.cv.rules import Issue, Severity, digits
 from jobhunter.cv.schema import PRESENT, MasterCV, date_key
 from jobhunter.cv.tailored import TailoredCV
 from jobhunter.cv.validate import (
@@ -49,6 +49,7 @@ from jobhunter.cv.validate import (
     expand_glossary,
 )
 from jobhunter.letter.model import MARK_CLOSE, MARK_OPEN, LetterBody, count_words
+from jobhunter.text import fold
 
 # fmt: off
 # Afirmaciones típicas sobre una empresa: solo valen si la oferta o la nota las respaldan.

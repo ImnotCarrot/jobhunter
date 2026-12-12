@@ -7,7 +7,6 @@ Cada regla recibe el texto y contra qué compararlo, y devuelve una lista de `Is
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Collection
 from typing import Literal
 
@@ -15,11 +14,6 @@ from jobhunter.cv.facts import extract_numbers
 
 Severity = Literal["error", "warning"]
 Issue = tuple[str, str, Severity]  # (regla, motivo, gravedad)
-
-
-def fold(s: str) -> str:
-    """Minúsculas y sin tildes: «Gestión» → «gestion»."""
-    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
 
 
 def digits(n: str) -> str:

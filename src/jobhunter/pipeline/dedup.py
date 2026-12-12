@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import re
-import unicodedata
 from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from rapidfuzz import fuzz
+
+from jobhunter.text import fold
 
 TRACKING_PARAMS = frozenset({
     "ref", "referrer", "source", "src", "gh_src", "lever-origin", "lever-source",
@@ -41,10 +42,6 @@ def canonical_url(url: str | None) -> str | None:
     ))  # fmt: skip
 
 
-def _ascii(s: str) -> str:
-    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
-
-
 _LEGAL = re.compile(
     r"\b(slu?|sau?|gmbh|ag|inc|llc|ltd|limited|corp|corporation|co|bv|"
     r"sas|sarl|plc|se|kg|group|grupo|technologies|technology|tech|labs|hq)\b"
@@ -56,7 +53,7 @@ _GENDER = re.compile(
 
 
 def norm_company(name: str | None) -> str:
-    s = _ascii(name or "")
+    s = fold(name or "")
     s = re.sub(r"\b([a-z])\.(?=[a-z]\b\.?)", r"\1", s)  # "s.l." → "sl.", "b.v." → "bv."
     s = re.sub(r"[^a-z0-9 ]+", " ", s)
     s = _LEGAL.sub(" ", s)
@@ -64,7 +61,7 @@ def norm_company(name: str | None) -> str:
 
 
 def norm_title(title: str | None) -> str:
-    s = _ascii(title or "")
+    s = fold(title or "")
     s = _GENDER.sub(" ", s)
     s = re.sub(r"\b(m|f|w|d)\s*/\s*(m|f|w|d)(\s*/\s*(m|f|w|d|x))?\b", " ", s)
     s = re.sub(r"[^a-z0-9+# ]+", " ", s)
@@ -74,7 +71,7 @@ def norm_title(title: str | None) -> str:
 def location_bucket(location: str | None, remote: bool) -> str:
     if remote:
         return "remote"
-    s = _ascii(location or "")
+    s = fold(location or "")
     first = re.split(r"[,/;|(-]", s, maxsplit=1)[0]
     return re.sub(r"[^a-z ]+", "", first).strip()
 
