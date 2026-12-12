@@ -137,7 +137,7 @@ class CollectionConfig(_Strict):
     user_agent: str = DEFAULT_USER_AGENT
     # Intervalo mínimo entre ejecuciones por fuente (p. ej. Remotive pide máx. 4/día).
     min_interval_minutes: dict[str, int] = Field(default_factory=lambda: {
-        "remotive": 360, "jooble": 360, "tecnoempleo": 360, "workday": 720
+        "remotive": 360, "jooble": 360, "workday": 720
     })
     # Páginas máximas por fuente paginada.
     max_pages: dict[str, int] = Field(default_factory=lambda: {

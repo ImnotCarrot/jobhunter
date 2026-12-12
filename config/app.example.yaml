@@ -23,7 +23,7 @@ collection:
   schedule_hours: 6                  # scripts/schedule.ps1 ejecuta `jobs search` cada N horas
   deactivate_after_missing_runs: 3   # ATS/listados completos: inactivar tras N ejecuciones sin verla
   stale_after_days: 30               # fuentes paginadas: inactivar si no se ve en N días
-  min_interval_minutes: { remotive: 360, jooble: 360, tecnoempleo: 360, workday: 720 }   # Remotive: máx. 4/día · Jooble: 100/día · Workday limita con 429
+  min_interval_minutes: { remotive: 360, jooble: 360, workday: 720 }   # Remotive: máx. 4/día · Jooble: 100/día · Workday limita con 429
   max_pages: { arbeitnow: 2, adzuna: 2, jooble: 2 }
   domain_delay_s: 1.0                # pausa mínima entre peticiones al mismo dominio
   http_timeout_s: 30

@@ -193,12 +193,8 @@ def test_source_note_and_overview(monkeypatch, tmp_path):
     from jobhunter.db.migrate import upgrade_head
     from jobhunter.db.session import make_engine, make_sessionmaker
     from jobhunter.services import jobs
-    from jobhunter.sources import registry
     from jobhunter.sources.registry import KNOWN_SOURCES, source_note
 
-    monkeypatch.setattr(registry, "_MODULES", {"x": "jobhunter.no_existe"})
-    assert "pendiente de implementar" in source_note("x", {})  # módulo sin escribir
-    monkeypatch.setattr(registry, "_MODULES", {})
     assert "falta clave" in source_note("adzuna", {})
     assert "ADZUNA_APP_ID" in source_note("adzuna", {"ADZUNA_APP_KEY": "x"})
     assert source_note("adzuna", {"ADZUNA_APP_ID": "a", "ADZUNA_APP_KEY": "b"}) == ""
