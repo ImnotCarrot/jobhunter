@@ -28,8 +28,10 @@ from jobhunter.cv.validate import CVValidator, Scope, Violation, feedback_text
 from jobhunter.llm.base import LLMClient
 from jobhunter.llm.errors import LLMError
 from jobhunter.log import get_logger
-from jobhunter.pipeline.match import MatchContext, detect_language, detect_technologies, match_skill
+from jobhunter.pipeline.language import detect_language
+from jobhunter.pipeline.match import MatchContext, match_skill
 from jobhunter.pipeline.requirements import JobRequirements
+from jobhunter.pipeline.tech import detect_technologies
 from jobhunter.prompts import render_prompt
 from jobhunter.text import fold
 

@@ -10,19 +10,20 @@ from jobhunter.config import Candidate, LanguageLevel, Locations, MatchingConfig
 from jobhunter.cv.aliases import TechAliases
 from jobhunter.cv.facts import build_facts
 from jobhunter.cv.schema import load_master_cv
+from jobhunter.pipeline.language import detect_language, lang_code, lang_level
 from jobhunter.pipeline.match import (
+    MUST_HAVE_SHARE,
+    NOISE_FACTOR,
+    SKILL_CREDIT,
     JobView,
     build_context,
-    detect_language,
-    detect_technologies,
     hard_filter,
-    lang_code,
-    lang_level,
     match_skill,
     rank_key,
     score_job,
 )
 from jobhunter.pipeline.requirements import JobRequirements
+from jobhunter.pipeline.tech import detect_technologies
 
 FIXTURES = Path(__file__).parent / "fixtures"
 ALIASES = TechAliases.load()
@@ -129,13 +130,12 @@ def test_skills_text_is_readable(ctx) -> None:
 
 
 def test_skill_credits_and_share(ctx) -> None:
-    m = MatchingConfig()
     # 1 de 2 must (0.5) y 1 de 1 nice (1.0) -> 0.75*0.5 + 0.25*1 = 0.625 (+0.05 stack preferido)
     res = score_job(ctx, job(), req(must_have_skills=["Python", "AWS"],
                                     nice_to_have_skills=["Git"]))  # fmt: skip
-    assert res.components["skills"].value == pytest.approx(m.must_have_share * 0.5 + 0.25 + 0.05)
+    assert res.components["skills"].value == pytest.approx(MUST_HAVE_SHARE * 0.5 + 0.25 + 0.05)
     res = score_job(ctx, job(), req(must_have_skills=["React"]))
-    assert res.components["skills"].value == pytest.approx(m.training_credit)
+    assert res.components["skills"].value == pytest.approx(SKILL_CREDIT["training"])
 
 
 # --------------------------------------------------------------------------- filtros duros
@@ -244,7 +244,7 @@ def test_multipliers(ctx) -> None:
     base = score_job(ctx, job(), req(must_have_skills=["Python"])).score
     spam = score_job(ctx, job(), req(must_have_skills=["Python"], noise="spam",
                                      noise_reason="pide pagar un curso"))  # fmt: skip
-    assert spam.score == pytest.approx(base * MatchingConfig().noise_spam_factor)
+    assert spam.score == pytest.approx(base * NOISE_FACTOR["spam"])
     assert "pide pagar un curso" in spam.multipliers[0][1]
     odoo = score_job(ctx, job(), req(must_have_skills=["Python", "Odoo"]))
     assert any("Odoo" in r for _, r in odoo.multipliers)

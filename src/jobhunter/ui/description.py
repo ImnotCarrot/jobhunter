@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from jobhunter.cv.aliases import TechAliases, get_aliases
 from jobhunter.pipeline.highlight import TECH, find_highlights
-from jobhunter.pipeline.match import detect_technologies
 from jobhunter.pipeline.sections import SECTION_TITLES, STACK, Block, Section, parse_sections
+from jobhunter.pipeline.tech import detect_technologies
 from jobhunter.ui import theme
 from jobhunter.ui.common import esc
 

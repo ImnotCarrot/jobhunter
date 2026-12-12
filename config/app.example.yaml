@@ -34,13 +34,6 @@ matching:
   # publicado) no cuentan: se reparte su peso entre los demás.
   weights: { skills: 0.47, seniority: 0.33, location: 0.14, language: 0.06 }
   use_learned_weights: true          # usa data/learned_weights.json (jobs weights train) si existe
-  hard_exclude_seniority: [senior]   # filtro duro por experiencia (senior = pide demasiada)
-  must_have_share: 0.75              # dentro de skills: must-have 75 %, nice-to-have 25 %
-  training_credit: 0.5               # skill que solo tienes de formación cuenta la mitad
-  related_credit: 0.5                # skill parecida (PostgreSQL ↔ MySQL) cuenta la mitad
-  noise_generic_factor: 0.85         # multiplicador si el LLM ve la oferta genérica
-  noise_spam_factor: 0.5             # … o spam
-  stack_avoid_factor: 0.6            # … si un must-have está en search.stack_avoid
   analysis_max_chars: 12000          # texto máximo de la oferta enviado al LLM
 
 output:

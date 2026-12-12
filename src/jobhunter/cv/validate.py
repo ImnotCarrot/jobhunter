@@ -213,7 +213,7 @@ class CVValidator:
     # ------------------------------------------------------------------ ámbitos
 
     def detect_tech(self, text: str) -> set[str]:
-        from jobhunter.pipeline.match import detect_technologies
+        from jobhunter.pipeline.tech import detect_technologies
 
         found = set(detect_technologies(self.aliases, text))
         # Las palabras de una tecnología compuesta no cuentan sueltas ("REST" en "Django REST

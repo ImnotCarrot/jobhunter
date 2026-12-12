@@ -175,20 +175,6 @@ class MatchingConfig(_Strict):
     weights: MatchingWeights = Field(default_factory=MatchingWeights)
     # Si existe data/learned_weights.json (ver `jobs weights train`), sustituye a `weights`.
     use_learned_weights: bool = True
-    # Filtro duro: nivel de experiencia (según `junior_filter`) excluido.
-    hard_exclude_seniority: list[Literal["junior", "mid", "senior", "unknown"]] = Field(
-        default_factory=lambda: ["senior"]
-    )
-    # Skills: peso de los must-have frente a los nice-to-have dentro del componente.
-    must_have_share: float = Field(0.75, ge=0, le=1)
-    # Crédito de una skill que solo tengo de formación (level: formación) o parecida
-    # (p. ej. me piden PostgreSQL y tengo MySQL).
-    training_credit: float = Field(0.5, ge=0, le=1)
-    related_credit: float = Field(0.5, ge=0, le=1)
-    # Multiplicadores sobre la puntuación final.
-    noise_generic_factor: float = Field(0.85, ge=0, le=1)
-    noise_spam_factor: float = Field(0.5, ge=0, le=1)
-    stack_avoid_factor: float = Field(0.6, ge=0, le=1)
     # Caracteres máximos de la descripción que se envían al LLM.
     analysis_max_chars: int = Field(12000, ge=1000)
 
