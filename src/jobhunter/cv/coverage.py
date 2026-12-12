@@ -12,16 +12,12 @@ from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
 from jobhunter.cv.tailored import TailoredCV
-from jobhunter.cv.validate import expand_glossary, fold
-from jobhunter.pipeline.match import (
-    MatchContext,
-    _dedupe,
-    detect_technologies,
-    lang_code,
-    lang_level,
-    match_skill,
-)
+from jobhunter.cv.validate import expand_glossary
+from jobhunter.pipeline.language import lang_code, lang_level
+from jobhunter.pipeline.match import MatchContext, match_skill, unique_names
 from jobhunter.pipeline.requirements import JobRequirements
+from jobhunter.pipeline.tech import detect_technologies
+from jobhunter.text import fold
 
 Kind = Literal["must", "nice", "keyword"]
 STATUS_ES = {
@@ -107,7 +103,7 @@ def _coverage_items(
         ]
     items: list[CoverageItem] = []
     for reqs, kind in groups:
-        for r in _dedupe(reqs):
+        for r in unique_names(reqs):
             m = match_skill(ctx, r)
             status = m.status
             if status == "missing" and _in_text(r, master):

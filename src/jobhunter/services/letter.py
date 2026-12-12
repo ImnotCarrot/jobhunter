@@ -56,6 +56,7 @@ from jobhunter.services.cv_tailor import (
     TailorRequest,
     tailor_job,
 )
+from jobhunter.services.documents import write_json
 from jobhunter.services.ranking import RankingError, build_match_context, load_profile_data
 
 log = get_logger("letter")
@@ -81,10 +82,6 @@ class LetterOutput:
     document_id: int | None = None
     version: int | None = None
     notes: list[str] = field(default_factory=list)
-
-
-def _write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
 
 def read_voice(config_dir: Path) -> str:
@@ -344,7 +341,7 @@ def generate_letter_for_job(
         "report": out_dir / "letter_report.json",
     }
     files["md"].write_text(to_markdown(md_body, _md_header(job_id), footer), encoding="utf-8")
-    _write_json(
+    write_json(
         files["json"],
         {
             "job": env.job_meta,
@@ -376,7 +373,7 @@ def generate_letter_for_job(
                       renderer_factory=renderer_factory, today=today)  # fmt: skip
         out.exported = True
     report_data["duration_s"] = round(time.perf_counter() - started, 2)
-    _write_json(files["report"], report_data)
+    write_json(files["report"], report_data)
     log.info(
         "letter done",
         job_id=job_id,
@@ -462,7 +459,7 @@ def export_letter(
     )
     meta["body"] = body.model_dump()
     meta["edited"] = True
-    _write_json(meta_path, meta)
+    write_json(meta_path, meta)
     report_data: dict[str, Any] = {
         "job": env.job_meta,
         "generated_at": utcnow().isoformat(timespec="seconds"),
@@ -476,7 +473,7 @@ def export_letter(
     _save_outputs(sf, out, env, tailored, report_data,
                   renderer_factory=renderer_factory, today=today)  # fmt: skip
     out.exported = True
-    _write_json(out.files["report"], report_data)
+    write_json(out.files["report"], report_data)
     return out
 
 

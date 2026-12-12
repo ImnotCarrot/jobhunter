@@ -14,7 +14,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from jobhunter.cv.tailor import JobInfo, offer_lang
-from jobhunter.db.base import utcnow
+from jobhunter.db.base import aware, utcnow
 from jobhunter.db.models import (
     Application,
     ApplicationState,
@@ -52,15 +52,6 @@ class TrackingError(Exception):
     """Operación de seguimiento no válida; mensaje para mostrar tal cual."""
 
 
-def _aware(dt: datetime | None) -> datetime | None:
-    """SQLite devuelve fechas sin zona; se guardaron en UTC."""
-    if dt is not None and dt.tzinfo is None:
-        from datetime import UTC
-
-        return dt.replace(tzinfo=UTC)
-    return dt
-
-
 # --------------------------------------------------------------------------- dataclasses
 
 
@@ -78,7 +69,7 @@ class DocInfo:
     def from_row(cls, d: Document) -> DocInfo:
         rep = d.validator_report or {}
         ok = rep.get("ok") if isinstance(rep, dict) else None
-        return cls(d.id, d.kind.value, d.version, _aware(d.created_at), d.path_pdf, d.model, ok)
+        return cls(d.id, d.kind.value, d.version, aware(d.created_at), d.path_pdf, d.model, ok)
 
     @property
     def label(self) -> str:
@@ -228,7 +219,7 @@ def inbox(sf: sessionmaker[Session], f: InboxFilters | None = None) -> list[Inbo
                     job.id, job.title, job.company, job.source, job.location or "",
                     job.remote_type.value, job.seniority.value,
                     None if excluded else job.score, excluded,
-                    _aware(job.first_seen_at), _aware(job.posted_at),
+                    aware(job.first_seen_at), aware(job.posted_at),
                     (app.state if app else ApplicationState.NEW).value,
                     job.user_feedback.value if job.user_feedback else None,
                     str(bd.get("summary") or ""),
@@ -270,10 +261,10 @@ def job_detail(sf: sessionmaker[Session], job_id: int) -> JobDetail:
         return JobDetail(
             j.id, j.title, j.company, j.url, j.source, j.location or "", j.remote_type.value,
             j.seniority.value, j.seniority_reason or "", j.relevance_reason or "",
-            j.description_text or "", _aware(j.posted_at), _aware(j.first_seen_at),
+            j.description_text or "", aware(j.posted_at), aware(j.first_seen_at),
             j.user_feedback.value if j.user_feedback else None,
             _state_of(j).value, (app.notes or "") if app else "",
-            _aware(app.applied_at) if app else None,
+            aware(app.applied_at) if app else None,
             req.model_dump() if req is not None else None,
             dict(j.analysis_meta) if j.analysis_meta else None,
             dict(j.score_breakdown) if j.score_breakdown else None,
@@ -405,11 +396,11 @@ def list_applications(
         for app in s.scalars(q):
             j = app.job
             docs = _latest_docs(s, j.id)
-            updated = _aware(app.updated_at)
+            updated = aware(app.updated_at)
             out.append(
                 ApplicationRow(
                     j.id, j.title, j.company, app.state.value, j.score, app.notes or "",
-                    _aware(app.applied_at), updated,
+                    aware(app.applied_at), updated,
                     DocInfo.from_row(docs["cv"]) if "cv" in docs else None,
                     DocInfo.from_row(docs["letter"]) if "letter" in docs else None,
                     DocInfo.from_row(app.sent_cv) if app.sent_cv else None,

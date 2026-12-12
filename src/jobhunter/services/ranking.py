@@ -109,10 +109,6 @@ class RankReport:
     unanalyzed: int = 0  # puntuadas sin análisis LLM
 
 
-def score_one(ctx: MatchContext, job: Job) -> MatchResult:
-    return _score_job(ctx, JobView.from_job(job), load_requirements(job))
-
-
 def rank_jobs(
     sf: sessionmaker[Session],
     ctx: MatchContext,

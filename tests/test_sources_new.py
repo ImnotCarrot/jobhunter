@@ -1,8 +1,7 @@
-"""EURES, Workday y Tecnoempleo. Sin red.
+"""EURES y Workday. Sin red.
 
 - eures.json y workday.json: respuestas reales recortadas (2026-12-05), sin datos de contacto.
   En eures.json la 4.ª oferta se cambió a Murcia y con empresa para probar esos caminos.
-- Tecnoempleo: RSS **sintético** (la fuente está sin verificar con el feed real).
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ import pytest
 import respx
 
 from jobhunter.pipeline.normalize import normalize
-from jobhunter.sources import eures, tecnoempleo, workday
+from jobhunter.sources import eures, workday
 from jobhunter.sources.base import FetchContext, SourceError
 from jobhunter.sources.companies import Company, load_companies
 from jobhunter.sources.http import HttpClient, HttpSettings
@@ -123,41 +122,12 @@ def test_workday_fetch_details_only_new_and_spain_first(http) -> None:
     assert n.in_spain and n.remote_type.value == "hybrid"
 
 
-# --------------------------------------------------------------------------- Tecnoempleo
-
-RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
-<title>Tecnoempleo</title>
-<item><title>Programador Java Junior - Ejemplo Consulting</title>
-<link>https://www.tecnoempleo.com/programador-java-junior/java/rf-abc123def456</link>
-<description>&lt;p&gt;Buscamos perfil junior con Java.&lt;/p&gt;</description>
-<category>Murcia</category>
-<pubDate>Fri, 04 Dec 2026 10:00:00 +0100</pubDate></item>
-<item><title>Desarrollador/a Python</title><dc:creator>Otra Empresa</dc:creator>
-<link>https://www.tecnoempleo.com/desarrollador-python/python/rf-0f0f0f0f</link></item>
-<item><title></title><link>https://www.tecnoempleo.com/x</link></item>
-</channel></rss>"""
-
-
-def test_tecnoempleo_parse_generic_rss() -> None:
-    a, b = tecnoempleo.parse(RSS)
-    assert (a.title, a.company, a.external_id) == (
-        "Programador Java Junior", "Ejemplo Consulting", "abc123def456")
-    assert a.location == "Murcia" and a.posted_at.startswith("2026-12-04")
-    assert (b.title, b.company) == ("Desarrollador/a Python", "Otra Empresa")
-    with pytest.raises(SourceError):
-        tecnoempleo.parse(b"<html>no es rss")
-
-
-def test_tecnoempleo_is_flagged_unverified() -> None:
+def test_filter_sources_skips_unknown_and_missing_keys() -> None:
     from jobhunter.services.jobs import filter_sources
-    from jobhunter.sources.registry import source_note
-
-    assert source_note("tecnoempleo", {}) and source_note("infojobs", {}).startswith("descartada")
 
     class Cfg:
         class collection:  # noqa: N801
-            enabled_sources = ["manual", "tecnoempleo", "eures", "infojobs", "nope"]
+            enabled_sources = ["manual", "adzuna", "eures", "nope"]
 
     assert filter_sources(Cfg, env={}) == ["eures", "manual"]  # type: ignore[arg-type]
 

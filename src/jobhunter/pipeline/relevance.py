@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass
 
 from jobhunter.config import Search
 from jobhunter.db.models import RemoteType
 from jobhunter.pipeline.geo import outside_europe
 from jobhunter.pipeline.normalize import NormalizedJob, is_spain
+from jobhunter.text import fold
 
 # Vocabulario de puestos de desarrollo, además de `search.roles_include`.
 DEV_TITLE_WORDS = (
@@ -52,19 +52,15 @@ _REMOTE_WORDS = re.compile(
 )  # fmt: skip
 
 
-def _fold(s: str) -> str:
-    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
-
-
 def _contains_word(haystack: str, needle: str) -> bool:
-    n = re.escape(_fold(needle).strip())
+    n = re.escape(fold(needle).strip())
     return bool(re.search(rf"(?<![a-z0-9]){n}(?![a-z0-9])", haystack))
 
 
 def _contains_role(haystack: str, needle: str) -> bool:
     """Como `_contains_word`, pero cada palabra admite plural: «desarrolladores»,
     «ingenieros informaticos», «developers» (EURES titula con la ocupación en plural)."""
-    words = _fold(needle).split()
+    words = fold(needle).split()
     if not words:
         return False
     n = r"\s+".join(rf"{re.escape(w)}(?:e?s)?" for w in words)
@@ -80,7 +76,7 @@ class Relevance:
 def role_match(title: str, search: Search) -> str | None:
     if NON_DEV_TITLES.search(title):
         return None
-    t = _fold(title)
+    t = fold(title)
     for w in [*search.roles_include, *DEV_TITLE_WORDS]:
         if w and _contains_role(t, w):
             return w
@@ -92,7 +88,7 @@ def location_ok(job: NormalizedJob, search: Search) -> tuple[bool, str]:
     if search.locations.europe_only:
         out = outside_europe(
             location=job.location, country_code=job.country_code,
-            title=job.title, text=job.description_text, source=job.source,
+            title=job.title, text=job.description_text,
         )  # fmt: skip
         if out:
             return False, out
@@ -128,10 +124,10 @@ def _onsite_ok(job: NormalizedJob, search: Search) -> tuple[bool, str]:
     mode = job.remote_type.value
     if job.remote_type is not RemoteType.UNKNOWN and mode not in search.work_modes_ok:
         return False, f"modalidad {mode} no está en work_modes_ok"
-    cities = [_fold(c) for c in search.locations.onsite_cities]
+    cities = [fold(c) for c in search.locations.onsite_cities]
     if not cities:
         return True, "España"
-    floc = _fold(loc)
+    floc = fold(loc)
     for c in cities:
         if _contains_word(floc, c):
             return True, f"en {c.title()}"

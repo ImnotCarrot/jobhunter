@@ -16,10 +16,8 @@ para preordenar qué ofertas analizar.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from functools import lru_cache
 from typing import Any, Literal
 
 from jobhunter.config import Candidate, MatchingConfig, Search
@@ -27,15 +25,22 @@ from jobhunter.cv.aliases import TechAliases, norm_key
 from jobhunter.db.models import Seniority
 from jobhunter.pipeline.geo import outside_europe
 from jobhunter.pipeline.junior_filter import LABELS, is_seniority_word
+from jobhunter.pipeline.language import LANG_NAMES_ES, detect_language, lang_code, lang_level
 from jobhunter.pipeline.normalize import is_spain
 from jobhunter.pipeline.requirements import JobRequirements
+from jobhunter.pipeline.tech import detect_technologies
+from jobhunter.text import fold
 
 BREAKDOWN_VERSION = 1
 COMPONENTS = ("skills", "seniority", "location", "language")
 
-
-def fold(s: str) -> str:
-    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
+# Dentro de skills: peso de los must-have frente a los nice-to-have.
+MUST_HAVE_SHARE = 0.75
+# Crédito de una skill que solo tengo de formación o parecida (piden PostgreSQL, tengo MySQL).
+SKILL_CREDIT = {"have": 1.0, "training": 0.5, "related": 0.5, "missing": 0.0}
+# Multiplicadores sobre la puntuación final.
+NOISE_FACTOR = {"generic": 0.85, "spam": 0.5}
+STACK_AVOID_FACTOR = 0.6
 
 
 def _has_word(haystack_folded: str, needle: str) -> bool:
@@ -82,51 +87,6 @@ class JobView:
             is_duplicate=job.duplicate_of_id is not None,
             country_code=meta.get("country_code"),
         )
-
-
-# Niveles de idioma comparables (0 = desconocido).
-_LEVELS = (
-    (6, r"nativ|native|bilingu|mother tongue|lengua materna|\bc2\b|proficien"),
-    (5, r"\bc1\b|alto|advanced|fluent|fluid|fluency|avanzad"),
-    (4, r"\bb2\b|upper|professional|profesional|intermedio[- ]alto|good|bueno|buen"),
-    (3, r"\bb1\b|intermedi|medio|conversacional|conversational|working"),
-    (2, r"\ba2\b|basic|basico|elemental|lectura|reading|tecnico|technical"),
-    (1, r"\ba1\b"),
-)
-_LANG_CODES = {
-    "es": ("es", "espanol", "spanish", "castellano", "castilian", "espagnol", "spanisch"),
-    "en": ("en", "ingles", "english", "anglais", "englisch"),
-    "ca": ("ca", "catalan", "catala", "valenciano"),
-    "de": ("de", "aleman", "german", "deutsch", "allemand"),
-    "fr": ("fr", "frances", "french", "francais", "franzosisch"),
-    "pt": ("pt", "portugues", "portuguese"),
-    "it": ("it", "italiano", "italian"),
-    "nl": ("nl", "neerlandes", "holandes", "dutch", "nederlands"),
-    "ar": ("ar", "arabe", "arabic"),
-    "eu": ("eu", "euskera", "basque", "vasco"),
-    "gl": ("gl", "gallego", "galician"),
-}
-_LANG_NAMES_ES = {
-    "es": "español", "en": "inglés", "ca": "catalán", "de": "alemán", "fr": "francés",
-    "pt": "portugués", "it": "italiano", "nl": "neerlandés", "ar": "árabe", "eu": "euskera",
-    "gl": "gallego",
-}  # fmt: skip
-
-
-def lang_code(name: str) -> str | None:
-    f = fold(name).strip()
-    for code, names in _LANG_CODES.items():
-        if f in names or any(re.search(rf"\b{n}\b", f) for n in names if len(n) > 2):
-            return code
-    return None
-
-
-def lang_level(level: str | None) -> int:
-    f = fold(level or "")
-    for rank, pattern in _LEVELS:
-        if re.search(pattern, f):
-            return rank
-    return 0
 
 
 @dataclass(frozen=True)
@@ -280,16 +240,7 @@ def match_skill(ctx: MatchContext, requirement: str) -> SkillMatch:
     return best
 
 
-def _credit(ctx: MatchContext, m: SkillMatch) -> float:
-    return {
-        "have": 1.0,
-        "training": ctx.matching.training_credit,
-        "related": ctx.matching.related_credit,
-        "missing": 0.0,
-    }[m.status]
-
-
-def _dedupe(items: Iterable[str]) -> list[str]:
+def unique_names(items: Iterable[str]) -> list[str]:
     seen: set[str] = set()
     out = []
     for i in items:
@@ -298,97 +249,6 @@ def _dedupe(items: Iterable[str]) -> list[str]:
             seen.add(k)
             out.append(i.strip())
     return out
-
-
-# Detección de tecnologías en texto libre (solo sin análisis LLM). Se excluyen nombres
-# ambiguos en prosa ("Go", "C", "Express", "Elastic"…).
-_TEXT_SCAN_SKIP = frozenset({
-    "c", "r", "go", "rn", "ef", "ts", "js", "elastic", "express", "oracle", "typer", "kube",
-    "torch", "swift", "jinja", "node", "rails", "spring", "json", "xml", "dart", "rest",
-})  # fmt: skip
-
-
-TechPatterns = tuple[tuple[str, tuple[re.Pattern[str], ...]], ...]
-
-
-@lru_cache(maxsize=8)
-def _tech_patterns(items: tuple[tuple[str, tuple[str, ...]], ...]) -> TechPatterns:
-    pats = []
-    for canonical, names in items:
-        forms = []
-        for n in (canonical, *names):
-            if norm_key(n) in _TEXT_SCAN_SKIP or len(n) < 2:
-                continue
-            esc = re.escape(n).replace(r"\ ", r"[\s\-]?")
-            forms.append((esc, n.isupper()))  # SQL, PHP, AWS…: solo en mayúsculas
-        if not forms:
-            continue
-        sensitive = "|".join(f for f, s in forms if s)
-        insensitive = "|".join(f for f, s in forms if not s)
-        bound_l, bound_r = r"(?<![\w+#.])", r"(?![\w+#]|\.\w)"
-        parts = []
-        if sensitive:
-            parts.append(re.compile(f"{bound_l}(?:{sensitive}){bound_r}"))
-        if insensitive:
-            parts.append(re.compile(f"{bound_l}(?:{insensitive}){bound_r}", re.I))
-        pats.append((canonical, tuple(parts)))
-    return tuple(pats)
-
-
-def _patterns_for(aliases: TechAliases) -> TechPatterns:
-    return _tech_patterns(tuple(sorted((c, tuple(a)) for c, a in aliases.canonical.items())))
-
-
-def technology_spans(aliases: TechAliases, text: str) -> list[tuple[int, int]]:
-    """Posiciones de las tecnologías reconocidas (para resaltarlas)."""
-    return [m.span() for _, parts in _patterns_for(aliases) for p in parts
-            for m in p.finditer(text)]  # fmt: skip
-
-
-def detect_technologies(aliases: TechAliases, text: str) -> list[str]:
-    found = []
-    for canonical, parts in _patterns_for(aliases):
-        if any(p.search(text) for p in parts):
-            found.append(canonical)
-    return found
-
-
-# --------------------------------------------------------------------------- idioma del texto
-
-_STOPWORDS = {
-    "es": ("el", "la", "los", "las", "de", "del", "y", "en", "con", "para", "por", "que",
-           "una", "un", "experiencia", "equipo", "trabajo", "desarrollo"),
-    "en": ("the", "and", "of", "to", "in", "with", "for", "you", "we", "our", "will",
-           "experience", "team", "work", "are"),
-    "de": ("der", "die", "das", "und", "mit", "für", "wir", "sie", "ist", "eine", "ein",
-           "erfahrung", "kenntnisse", "bei", "auf"),
-    "fr": ("le", "les", "des", "et", "est", "une", "pour", "avec", "nous", "vous", "dans",
-           "expérience", "équipe", "sur"),
-    "pt": ("os", "as", "do", "da", "e", "em", "com", "para", "uma", "voce", "você",
-           "experiência", "equipe", "não"),
-    "it": ("il", "gli", "della", "e", "con", "per", "una", "che", "siamo", "esperienza",
-           "lavoro", "nostro"),
-    "nl": ("het", "een", "en", "van", "met", "voor", "wij", "jij", "je", "ervaring", "werk"),
-}  # fmt: skip
-_WORD = re.compile(r"[a-zà-ÿ]+", re.I)
-
-
-def detect_language(text: str) -> str | None:
-    """Idioma predominante por palabras frecuentes; None si hay poco texto o empate."""
-    words = [w.lower() for w in _WORD.findall(text[:5000])]
-    if len(words) < 30:
-        return None
-    counts = {lang: 0 for lang in _STOPWORDS}
-    sets = {lang: frozenset(ws) for lang, ws in _STOPWORDS.items()}
-    for w in words:
-        for lang, ws in sets.items():
-            if w in ws:
-                counts[lang] += 1
-    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    (top, n1), (_, n2) = ranked[0], ranked[1]
-    if n1 < 5 or n1 < n2 * 1.3:
-        return None
-    return top
 
 
 # --------------------------------------------------------------------------- resultado
@@ -475,11 +335,11 @@ def hard_filter(ctx: MatchContext, job: JobView, req: JobRequirements | None) ->
         out = outside_europe(extra_location=req.location)
         if out:
             reasons.append(out)
-    if job.seniority in ctx.matching.hard_exclude_seniority:
+    if job.seniority == "senior":  # pide más experiencia de la que tengo
         reasons.append(f"seniority {job.seniority}")
     lang = offer_language(job, req)
     if lang and lang not in ctx.search.languages_ok:
-        reasons.append(f"oferta en {_LANG_NAMES_ES.get(lang, lang)} (languages_ok)")
+        reasons.append(f"oferta en {LANG_NAMES_ES.get(lang, lang)} (languages_ok)")
     if (
         req is not None
         and job.remote_type == "unknown"
@@ -504,9 +364,10 @@ def skills_component(
 ) -> tuple[Component, list[SkillMatch], list[SkillMatch]]:
     preferred = {norm_key(ctx.aliases.normalize(s)) for s in ctx.search.stack_preferred}
     if req is not None:
-        must_names = _dedupe(req.must_have_skills)
+        must_names = unique_names(req.must_have_skills)
         must_keys = {norm_key(n) for n in must_names}
-        nice_names = [n for n in _dedupe(req.nice_to_have_skills) if norm_key(n) not in must_keys]
+        nice_names = [n for n in unique_names(req.nice_to_have_skills)
+                      if norm_key(n) not in must_keys]
     else:
         must_names = detect_technologies(ctx.aliases, f"{job.title}\n{job.description}")
         nice_names = []
@@ -517,12 +378,11 @@ def skills_component(
         return Component(None, text, "sin tecnologías"), must, nice
 
     def cov(ms: list[SkillMatch]) -> float | None:
-        return sum(_credit(ctx, m) for m in ms) / len(ms) if ms else None
+        return sum(SKILL_CREDIT[m.status] for m in ms) / len(ms) if ms else None
 
     cm, cn = cov(must), cov(nice)
     if cm is not None and cn is not None:
-        share = ctx.matching.must_have_share
-        value = share * cm + (1 - share) * cn
+        value = MUST_HAVE_SHARE * cm + (1 - MUST_HAVE_SHARE) * cn
     else:
         value = cm if cm is not None else cn
     assert value is not None
@@ -614,7 +474,7 @@ _OPTIONAL_LANG = re.compile(r"valorabl|deseabl|plus|nice|prefer|bonus|opcional")
 
 def language_component(ctx: MatchContext, job: JobView, req: JobRequirements | None) -> Component:
     lang = offer_language(job, req)
-    lang_name = _LANG_NAMES_ES.get(lang or "", lang or "idioma no detectado")
+    lang_name = LANG_NAMES_ES.get(lang or "", lang or "idioma no detectado")
     value = 1.0 if lang is None or lang in ctx.search.languages_ok else 0.0
     notes = [f"Oferta en {lang_name}"]
     if req is not None:
@@ -622,7 +482,7 @@ def language_component(ctx: MatchContext, job: JobView, req: JobRequirements | N
             code = lang_code(sl.lang)
             if code is None:
                 continue
-            name = _LANG_NAMES_ES.get(code, sl.lang)
+            name = LANG_NAMES_ES.get(code, sl.lang)
             mine = ctx.languages.get(code)
             need = lang_level(sl.level)
             optional = bool(_OPTIONAL_LANG.search(fold(sl.level or "")))
@@ -671,12 +531,9 @@ def score_job(
     )
 
     if req is not None and req.noise != "none":
-        factor = (
-            ctx.matching.noise_spam_factor if req.noise == "spam"
-            else ctx.matching.noise_generic_factor
-        )  # fmt: skip
-        why = "spam" if req.noise == "spam" else "genérica"
-        res.multipliers.append((factor, f"oferta {why}: {req.noise_reason or 'según el LLM'}"))
+        kind = "spam" if req.noise == "spam" else "generic"
+        why = f"oferta {'spam' if kind == 'spam' else 'genérica'}"
+        res.multipliers.append((NOISE_FACTOR[kind], f"{why}: {req.noise_reason or 'según el LLM'}"))
     avoid = {norm_key(ctx.aliases.normalize(s)): s for s in ctx.search.stack_avoid}
     must_keys = {norm_key(ctx.aliases.normalize(m.requirement)) for m in res.must}
     bad = sorted(avoid[k] for k in must_keys & set(avoid))
@@ -684,8 +541,7 @@ def score_job(
         title = fold(job.title)
         bad = sorted(s for s in ctx.search.stack_avoid if _has_word(title, s))
     if bad:
-        res.multipliers.append((ctx.matching.stack_avoid_factor,
-                                f"pide tecnología a evitar: {', '.join(bad)}"))  # fmt: skip
+        res.multipliers.append((STACK_AVOID_FACTOR, f"pide tecnología a evitar: {', '.join(bad)}"))
     factor = 1.0
     for f, _ in res.multipliers:
         factor *= f

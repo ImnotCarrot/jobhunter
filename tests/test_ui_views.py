@@ -72,8 +72,8 @@ def fake_docs(env, monkeypatch) -> list[str]:
 
 def test_inbox_source_filter_lists_only_enabled_working_sources(ui_env) -> None:
     cfg = ui_env.backend.app_cfg
-    # remotive desactivada (aunque tuviera ofertas), tecnoempleo sin verificar, eures nueva.
-    cfg.collection.enabled_sources = ["manual", "lever", "tecnoempleo", "eures"]
+    # remotive desactivada (aunque tuviera ofertas), eures nueva.
+    cfg.collection.enabled_sources = ["manual", "lever", "eures"]
     v = InboxView(ui_env.ctx)
     ui_env.qtbot.addWidget(v)
     v.reload()

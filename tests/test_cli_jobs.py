@@ -78,6 +78,6 @@ def test_config_get(monkeypatch):
     patch_cli(monkeypatch, "load_app_or_exit", lambda: AppConfig())
     r = runner.invoke(cli.app, ["config", "get", "collection.schedule_hours"])
     assert r.exit_code == 0 and r.output.strip() == "6"
-    r = runner.invoke(cli.app, ["config", "get", "collection.min_interval_minutes.remotive"])
+    r = runner.invoke(cli.app, ["config", "get", "collection.min_interval_minutes.jooble"])
     assert r.output.strip() == "360"
     assert runner.invoke(cli.app, ["config", "get", "collection.nope"]).exit_code == 1

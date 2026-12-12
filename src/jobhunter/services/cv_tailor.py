@@ -40,6 +40,7 @@ from jobhunter.llm.base import LLMClient
 from jobhunter.llm.errors import LLMError
 from jobhunter.log import get_logger
 from jobhunter.pipeline.analyze import analyze_jobs, load_requirements
+from jobhunter.services.documents import write_json
 from jobhunter.services.ranking import RankingError, build_match_context, load_profile_data
 
 log = get_logger("cv.tailor")
@@ -64,10 +65,6 @@ class TailorOutput:
     document_id: int | None = None
     version: int | None = None
     notes: list[str] = field(default_factory=list)
-
-
-def _write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
 
 def _make_validator(app_cfg, cv, facts, aliases, ctx, info: JobInfo) -> CVValidator:  # noqa: ANN001
@@ -172,7 +169,7 @@ def tailor_job(
     }
     out.files = {"report": out_dir / "report.json"}
     if not report.ok:
-        _write_json(out.files["report"], report_data)
+        write_json(out.files["report"], report_data)
         log.warning("cv tailor blocked", job_id=job_id, errors=len(report.errors))
         return out
 
@@ -180,7 +177,7 @@ def tailor_job(
     _write_cv_files(out, rr, cv, final_cv, job_meta)
     _save_document(sf, out, final_cv, model, pversion)
     report_data["document"] = {"id": out.document_id, "version": out.version}
-    _write_json(out.files["report"], report_data)
+    write_json(out.files["report"], report_data)
     out.exported = True
     log.info(
         "cv tailor done", job_id=job_id, version=out.version, pages=rr.pages,
@@ -240,7 +237,7 @@ def _write_cv_files(
     files |= {"pdf": out.out_dir / "cv.pdf", "json": out.out_dir / "cv.json",
               "diff": out.out_dir / "cv_diff.md"}  # fmt: skip
     files["pdf"].write_bytes(rr.pdf)
-    _write_json(files["json"], final_cv.model_dump(mode="json"))
+    write_json(files["json"], final_cv.model_dump(mode="json"))
     files["diff"].write_text(build_diff(master, final_cv, job_meta), encoding="utf-8")
 
 
@@ -360,7 +357,7 @@ def export_manual_cv(
     files = {"pdf": out_dir / "cv.pdf", "json": out_dir / "cv.json",
              "diff": out_dir / "cv_diff.md", "report": out_dir / "report.json"}  # fmt: skip
     files["pdf"].write_bytes(rr.pdf)
-    _write_json(files["json"], rr.cv.model_dump(mode="json"))
+    write_json(files["json"], rr.cv.model_dump(mode="json"))
     files["diff"].write_text(build_diff(editor.master, rr.cv, editor.job_meta), encoding="utf-8")
     with sf() as s:
         last = s.scalar(select(func.max(Document.version)).where(
@@ -381,7 +378,7 @@ def export_manual_cv(
         "edited_by_hand": sorted(edits), "validation": report.as_dict(),
         "document": {"id": doc_id, "version": version},
     })  # fmt: skip
-    _write_json(files["report"], old)
+    write_json(files["report"], old)
     editor.tcv = rr.cv
     log.info("cv manual export", job_id=editor.job_id, version=version, pages=rr.pages,
              warnings=len(report.warnings))  # fmt: skip

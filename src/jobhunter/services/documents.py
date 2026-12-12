@@ -31,6 +31,10 @@ class OutputFiles:
         return self.present.get(key)
 
 
+def write_json(path: Path, data: Any) -> None:
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+
+
 def output_dir(job_id: int, data_dir: Path | None = None) -> Path:
     return (data_dir or get_paths().data_dir) / "output" / str(job_id)
 

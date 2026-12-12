@@ -6,7 +6,7 @@ import re
 
 from jobhunter.cv.aliases import TechAliases
 from jobhunter.pipeline import experience, sections
-from jobhunter.pipeline.match import technology_spans
+from jobhunter.pipeline.tech import technology_spans
 
 EXPERIENCE, EDUCATION, TECH = "experience", "education", "tech"
 

@@ -135,13 +135,13 @@ class CollectionConfig(_Strict):
     # Fuentes paginadas/parciales: inactivar si no se ven en N días.
     stale_after_days: int = Field(30, ge=1)
     user_agent: str = DEFAULT_USER_AGENT
-    # Intervalo mínimo entre ejecuciones por fuente (p. ej. Remotive pide máx. 4/día).
+    # Intervalo mínimo entre ejecuciones por fuente (p. ej. Jooble: 100 peticiones/día).
     min_interval_minutes: dict[str, int] = Field(default_factory=lambda: {
-        "remotive": 360, "jooble": 360, "tecnoempleo": 360, "workday": 720
+        "jooble": 360, "workday": 720
     })
     # Páginas máximas por fuente paginada.
     max_pages: dict[str, int] = Field(default_factory=lambda: {
-        "arbeitnow": 2, "adzuna": 2, "jooble": 2
+        "adzuna": 2, "jooble": 2
     })
     # Segundos mínimos entre peticiones al mismo dominio.
     domain_delay_s: float = Field(1.0, ge=0)
@@ -175,20 +175,6 @@ class MatchingConfig(_Strict):
     weights: MatchingWeights = Field(default_factory=MatchingWeights)
     # Si existe data/learned_weights.json (ver `jobs weights train`), sustituye a `weights`.
     use_learned_weights: bool = True
-    # Filtro duro: nivel de experiencia (según `junior_filter`) excluido.
-    hard_exclude_seniority: list[Literal["junior", "mid", "senior", "unknown"]] = Field(
-        default_factory=lambda: ["senior"]
-    )
-    # Skills: peso de los must-have frente a los nice-to-have dentro del componente.
-    must_have_share: float = Field(0.75, ge=0, le=1)
-    # Crédito de una skill que solo tengo de formación (level: formación) o parecida
-    # (p. ej. me piden PostgreSQL y tengo MySQL).
-    training_credit: float = Field(0.5, ge=0, le=1)
-    related_credit: float = Field(0.5, ge=0, le=1)
-    # Multiplicadores sobre la puntuación final.
-    noise_generic_factor: float = Field(0.85, ge=0, le=1)
-    noise_spam_factor: float = Field(0.5, ge=0, le=1)
-    stack_avoid_factor: float = Field(0.6, ge=0, le=1)
     # Caracteres máximos de la descripción que se envían al LLM.
     analysis_max_chars: int = Field(12000, ge=1000)
 
@@ -351,7 +337,6 @@ class Locations(_Strict):
 class Search(_Strict):
     roles_include: list[str] = Field(default_factory=list)
     roles_exclude_title: list[str] = Field(default_factory=list)
-    seniority_target: list[str] = Field(default_factory=lambda: ["junior"])
     max_years_required: int = Field(1, ge=0)
     work_modes_ok: list[Literal["remote", "hybrid", "onsite"]] = Field(
         default_factory=lambda: ["remote", "hybrid", "onsite"]

@@ -286,9 +286,3 @@ class OllamaLLMClient:
 
     def ps(self) -> list[Any]:
         return list(self._call(self.model or "?", self._client.ps).models)
-
-    def unload(self, model: str) -> None:
-        """Descarga el modelo de la GPU (keep_alive=0)."""
-        self._call(
-            model, lambda: self._client.generate(model=model, prompt="", keep_alive=0)
-        )

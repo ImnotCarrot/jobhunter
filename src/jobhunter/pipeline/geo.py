@@ -12,7 +12,8 @@ Si la misma frase menciona también Europa/España, no se marca (p. ej. «US or 
 from __future__ import annotations
 
 import re
-import unicodedata
+
+from jobhunter.text import fold
 
 # Países/regiones/ciudades fuera de Europa (plegados a ASCII, minúsculas). Turquía, Rusia,
 # Georgia, Armenia… se dejan fuera a propósito: son ambiguos.
@@ -67,10 +68,6 @@ EUROPE_CODES = frozenset({
 })
 
 
-def _fold(s: str) -> str:
-    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
-
-
 def _alt(words: tuple[str, ...]) -> str:
     return "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
 
@@ -107,7 +104,7 @@ def place_outside_europe(field: str | None) -> str | None:
     """Lugar no europeo en un campo corto (ubicación, título), o None."""
     if not field or not field.strip():
         return None
-    folded = _fold(field)
+    folded = fold(field)
     m = _PLACE_RE.search(folded)
     place = m.group(0) if m else None
     if place is None:
@@ -129,7 +126,7 @@ def restriction_in_text(text: str | None, max_chars: int = 6000) -> str | None:
     """Frase del texto que exige estar/residir fuera de Europa; None si no hay ninguna."""
     if not text:
         return None
-    folded = _fold(text[:max_chars])
+    folded = fold(text[:max_chars])
     for rx in (_RESTRICT_RE, _AFTER_RE, _LABEL_RE):
         for m in rx.finditer(folded):
             if _has_europe(m.group(0)):
@@ -138,9 +135,6 @@ def restriction_in_text(text: str | None, max_chars: int = 6000) -> str | None:
     return None
 
 
-# Tableros cuyo público es sobre todo no europeo (Get on Board = Latinoamérica): si no dicen
-# dónde está la oferta ni mencionan Europa, no se da por buena.
-LATAM_BOARDS = frozenset({"getonbrd"})
 _GENERIC_LOC = re.compile(
     r"\b(?:remote|remoto|remota|fully|full|100\s*%|worldwide|anywhere|global|home|based|only|"
     r"work|from|teletrabajo)\b|[-–,;/|()\s]", re.I
@@ -158,29 +152,25 @@ def outside_europe(
     title: str | None = None,
     text: str | None = None,
     extra_location: str | None = None,
-    source: str | None = None,
 ) -> str | None:
     """Motivo legible si la oferta exige estar fuera de Europa; None si encaja."""
     for label, value in (("ubicación", location), ("ubicación (análisis)", extra_location)):
         if (p := place_outside_europe(value)) is not None:
             return f"{label} fuera de Europa («{p}»)"
     if (c := code_outside_europe(country_code)) is not None and not (
-        location and _has_europe(_fold(location))
+        location and _has_europe(fold(location))
     ):
         return f"país fuera de Europa ({c})"
     if (p := place_outside_europe(title)) is not None:
         return f"título con ubicación fuera de Europa («{p}»)"
     # Si la API ya sitúa la oferta en Europa, manda ese dato (la descripción de una oferta de
     # Dublín puede citar «New York» como otra oficina).
-    if location and _has_europe(_fold(location)):
+    if location and _has_europe(fold(location)):
         return None
     if (p := restriction_in_text(text)) is not None:
         return f"la descripción exige estar en «{p}» (fuera de Europa)"
     if _generic_location(location) and text:
-        head = _fold(text[:3000])
-        if not _has_europe(head):
-            if (m := _PLACE_RE.search(head)) is not None:
-                return f"solo menciona lugares fuera de Europa («{m.group(0)}»)"
-            if source in LATAM_BOARDS:
-                return f"sin ubicación ni mención a Europa (fuente {source}, sobre todo LatAm)"
+        head = fold(text[:3000])
+        if not _has_europe(head) and (m := _PLACE_RE.search(head)) is not None:
+            return f"solo menciona lugares fuera de Europa («{m.group(0)}»)"
     return None

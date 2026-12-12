@@ -88,14 +88,6 @@ def test_european_location_beats_description() -> None:
     assert outside_europe(location=None, text=desc) is not None
 
 
-def test_latam_board_without_location_needs_europe_signal() -> None:
-    assert outside_europe(location="Remoto", text="Full-stack con Node.", source="getonbrd")
-    assert outside_europe(
-        location=None, text="Equipo en Madrid, remoto.", source="getonbrd"
-    ) is None
-    assert outside_europe(location=None, text="Full-stack con Node.", source="greenhouse") is None
-
-
 def test_unknown_location_only_non_europe_mentions() -> None:
     assert outside_europe(location=None, text="Clientes en Chile y Colombia.") is not None
     assert outside_europe(location=None, text="Clientes en Chile y Alemania.") is None
