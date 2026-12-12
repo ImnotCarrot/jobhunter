@@ -32,7 +32,7 @@ LABELS = {
     "languages": "Idiomas (uno por línea: «idioma: nivel»)",
     "availability": "Disponibilidad (la puede citar la carta)",
     "roles_include": "Puestos que busco", "roles_exclude_title": "Excluir si el título contiene",
-    "seniority_target": "Seniority objetivo", "max_years_required": "Máx. años exigidos",
+    "max_years_required": "Máx. años exigidos",
     "work_modes_ok": "Modalidades aceptadas", "locations": "Ubicaciones",
     "remote_countries": "Países válidos para remoto", "onsite_cities": "Ciudades presenciales/híbridas",
     "languages_ok": "Idiomas de oferta aceptados",

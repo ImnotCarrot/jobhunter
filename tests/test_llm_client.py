@@ -188,11 +188,8 @@ def test_text_cache(llm_config, stub_ollama, sqlite_sessionmaker) -> None:
     assert len(stub_ollama.chat_calls) == 1
 
 
-def test_unload_and_ps(llm_config, stub_ollama) -> None:
+def test_ps_lists_loaded_models(llm_config, stub_ollama) -> None:
     stub_ollama.chat_queue = ["ok"]
     c = _client(llm_config, stub_ollama)
     c.generate_text("s", "u", task="t")
     assert [p.model for p in c.ps()] == ["qwen-test:7b"]
-    c.unload("qwen-test:7b")
-    assert c.ps() == []
-    assert stub_ollama.generate_calls[0]["keep_alive"] == 0

@@ -351,7 +351,6 @@ class Locations(_Strict):
 class Search(_Strict):
     roles_include: list[str] = Field(default_factory=list)
     roles_exclude_title: list[str] = Field(default_factory=list)
-    seniority_target: list[str] = Field(default_factory=lambda: ["junior"])
     max_years_required: int = Field(1, ge=0)
     work_modes_ok: list[Literal["remote", "hybrid", "onsite"]] = Field(
         default_factory=lambda: ["remote", "hybrid", "onsite"]

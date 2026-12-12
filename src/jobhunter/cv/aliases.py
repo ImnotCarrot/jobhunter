@@ -93,7 +93,3 @@ def get_aliases(user_file: Path | None = None) -> TechAliases:
 
         user_file = get_paths().config_dir / "tech_aliases.yaml"
     return _cached(str(user_file))
-
-
-def normalize_tech(name: str) -> str:
-    return get_aliases().normalize(name)

@@ -15,7 +15,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from jobhunter.config import AppConfig, Paths, load_app_config
+from jobhunter.config import AppConfig, Paths
 from jobhunter.llm.base import LLMClient
 from jobhunter.services import digest as digest_service
 from jobhunter.services import documents, jobs, learning, settings, tracking, workflow
@@ -44,10 +44,6 @@ class Backend:
         from jobhunter.llm.factory import get_llm_client
 
         return get_llm_client(self.app_cfg, db_url=self.paths.db_url)
-
-    def reload_config(self) -> AppConfig:
-        self.app_cfg = load_app_config(self.paths.app_yaml)
-        return self.app_cfg
 
     @property
     def stale_days(self) -> int:

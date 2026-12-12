@@ -31,7 +31,6 @@ search:
     - head of
     - manager
     - arquitecto
-  seniority_target: [junior, trainee, graduate, entry]
   max_years_required: 1     # descarta ofertas que piden más (rangos: límite superior)
   work_modes_ok: [remote, hybrid, onsite]
   locations:
