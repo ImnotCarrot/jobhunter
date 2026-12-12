@@ -19,11 +19,12 @@ jobhunter/
 ├── src/jobhunter/
 │   ├── cli/                 # Typer: un módulo por grupo de órdenes (jobs, cv, letter…)
 │   ├── config.py
+│   ├── text.py              # fold(): minúsculas sin tildes, compartida por pipeline y validadores
 │   ├── db/                  # modelos, sesión, repositorios
 │   ├── llm/                 # cliente Ollama, structured output, caché
 │   ├── prompts/             # plantillas .md.j2 versionadas
 │   ├── sources/             # un módulo por fuente + base.py
-│   ├── pipeline/            # normalize, dedup, junior_filter, analyze, match
+│   ├── pipeline/            # normalize, dedup, junior_filter, analyze, match, tech, language
 │   ├── cv/                  # import, schema, facts, tailor, validate, render, templates/
 │   ├── letter/              # generate, validate, render
 │   ├── services/            # lógica compartida por CLI y UI (jobs, ranking, cv_tailor, letter,
