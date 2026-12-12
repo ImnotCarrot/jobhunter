@@ -10,7 +10,6 @@ import respx
 from jobhunter.pipeline.normalize import normalize
 from jobhunter.sources import (
     ashby,
-    boards,
     greenhouse,
     lever,
     personio,
@@ -112,39 +111,6 @@ def test_smartrecruiters_list_plus_detail():
     assert res.jobs[0].extra["seniority_hint"] == "mid_senior_level"
 
 
-def test_remotive_parse():
-    jobs = boards.parse_remotive(_json("remotive.json"))
-    _check(jobs, "remotive", 3)
-    assert all(normalize(j).remote_type.value == "remote" for j in jobs)
-
-
-def test_arbeitnow_parse():
-    jobs = boards.parse_arbeitnow(_json("arbeitnow.json"))
-    _check(jobs, "arbeitnow", 3)
-    assert [j.remote_hint for j in jobs] == [True, True, None]
-
-
-def test_arbeitnow_promo_footer_does_not_change_hash():
-    data = _json("arbeitnow.json")
-    j = data["data"][0]
-    base = j["description"].split("<p>Find")[0]
-    variants = [
-        base + '<p>Find <a href="https://www.arbeitnow.com">Jobs in Germany</a> on Arbeitnow</p>',
-        base + '<p>Find more <a href="https://www.arbeitnow.com/english-speaking-jobs">English '
-        "Speaking Jobs in Germany</a> on Arbeitnow</p>",
-    ]
-    hashes = set()
-    for v in variants:
-        j["description"] = v
-        hashes.add(normalize(boards.parse_arbeitnow(data)[0]).content_hash)
-    assert len(hashes) == 1
-
-
-def test_remoteok_skips_legal_notice():
-    jobs = boards.parse_remoteok(_json("remoteok.json"))
-    _check(jobs, "remoteok", 2)
-
-
 # --------------------------------------------------------------------------- fetch con respx
 
 
@@ -183,33 +149,14 @@ def test_smartrecruiters_fetch_skips_known_details(http):
     assert detail.call_count == 1  # solo el desconocido
 
 
-@respx.mock
-def test_arbeitnow_paginates_up_to_max_pages(http):
-    page = _json("arbeitnow.json")
-    page["links"]["next"] = "https://www.arbeitnow.com/api/job-board-api?page=2"
-    route = respx.get("https://www.arbeitnow.com/api/job-board-api").mock(
-        return_value=httpx.Response(200, json=page)
-    )
-    [res] = list(boards.ArbeitnowSource().fetch(FetchContext(http=http, max_pages=2)))
-    assert route.call_count == 2
-    assert len(res.jobs) == 6  # misma página dos veces: el pipeline deduplica por id
-
-
-@respx.mock
-def test_board_error_is_reported_not_raised(http):
-    respx.get("https://remotive.com/api/remote-jobs").mock(return_value=httpx.Response(500))
-    [res] = list(boards.RemotiveSource().fetch(FetchContext(http=http)))
-    assert not res.ok and "500" in res.error
-
-
 def test_registry_rejects_unknown_source():
     with pytest.raises(ValueError, match="desconocida"):
         build_sources(["greenhouse", "linkedin"], [])
 
 
 def test_registry_skips_manual():
-    names = [s.name for s in build_sources(["manual", "remotive", "lever"], [])]
-    assert names == ["remotive", "lever"]
+    names = [s.name for s in build_sources(["manual", "jobicy", "lever"], [])]
+    assert names == ["jobicy", "lever"]
 
 
 def test_companies_yaml_validation(tmp_path):
@@ -224,25 +171,11 @@ def test_companies_yaml_validation(tmp_path):
     assert load_companies(tmp_path / "missing.yaml") == []
 
 
-# --------------------------------------------------------------------------- Fase 8: más tableros
-
-
-def test_getonbrd_parse():
-    from jobhunter.sources import boards_extra as bx
-
-    jobs = bx.parse_getonbrd(_json("getonbrd.json"))
-    _check(jobs, "getonbrd", 3)
-    junior, semi, senior = jobs
-    assert junior.extra["seniority_hint"] == "entry-level" and junior.location == "Chile"
-    assert semi.extra["seniority_hint"] == "experienced"
-    assert senior.extra["seniority_hint"] == "senior"
-    assert normalize(junior).remote_type.value == "hybrid"
-    assert junior.company and junior.url.startswith("https://www.getonbrd.com/jobs/")
-    assert "<h3>" in junior.description_html
+# --------------------------------------------------------------------------- Jobicy
 
 
 def test_jobicy_parse_maps_levels_and_requires_success():
-    from jobhunter.sources import boards_extra as bx
+    from jobhunter.sources import jobicy as bx
     from jobhunter.sources.base import SourceError
 
     data = _json("jobicy.json")
@@ -255,31 +188,9 @@ def test_jobicy_parse_maps_levels_and_requires_success():
         bx.parse_jobicy({"success": False})
 
 
-def test_workingnomads_parse_filters_category():
-    from jobhunter.sources import boards_extra as bx
-
-    data = _json("workingnomads.json")
-    data.append({**data[0], "category_name": "Marketing", "url": "https://x/job/go/1/"})
-    in_dev = [j for j in data[:3] if j["category_name"] == "Development"]
-    jobs = bx.parse_workingnomads(data)
-    _check(jobs, "workingnomads", len(in_dev))  # el de otra categoría y el añadido se descartan
-    assert len(in_dev) < 3 and jobs[0].external_id.isdigit()
-
-
-def test_weworkremotely_parse_splits_company_and_title():
-    from jobhunter.sources import boards_extra as bx
-
-    jobs = bx.parse_wwr((FIX / "weworkremotely.xml").read_bytes())
-    assert len(jobs) == 3
-    j = jobs[0]
-    assert j.company == "Sezzle" and j.title.startswith("Senior Data Engineer")
-    assert j.location == "EMEA Only" and j.posted_at
-    assert "<p>" in normalize(j).description_text or normalize(j).description_text
-
-
 @respx.mock
-def test_extra_boards_fetch_isolates_scope_errors(http):
-    from jobhunter.sources import boards_extra as bx
+def test_jobicy_fetch_isolates_scope_errors(http):
+    from jobhunter.sources import jobicy as bx
 
     respx.get(bx.JOBICY_API, params={"geo": "spain", "count": "100", "industry": "dev"}) \
         .mock(return_value=httpx.Response(200, json=_json("jobicy.json")))
@@ -289,11 +200,6 @@ def test_extra_boards_fetch_isolates_scope_errors(http):
     assert [r.scope for r in res] == ["spain", "anywhere"]
     assert res[0].ok and len(res[0].jobs) == 3
     assert not res[1].ok
-
-
-def test_registry_knows_new_boards():
-    srcs = build_sources(["getonbrd", "jobicy", "workingnomads", "weworkremotely"], [])
-    assert [s.name for s in srcs] == ["getonbrd", "jobicy", "workingnomads", "weworkremotely"]
 
 
 # --------------------------------------------------------------------------- Adzuna

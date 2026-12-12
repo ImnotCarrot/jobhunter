@@ -138,9 +138,6 @@ def restriction_in_text(text: str | None, max_chars: int = 6000) -> str | None:
     return None
 
 
-# Tableros cuyo público es sobre todo no europeo (Get on Board = Latinoamérica): si no dicen
-# dónde está la oferta ni mencionan Europa, no se da por buena.
-LATAM_BOARDS = frozenset({"getonbrd"})
 _GENERIC_LOC = re.compile(
     r"\b(?:remote|remoto|remota|fully|full|100\s*%|worldwide|anywhere|global|home|based|only|"
     r"work|from|teletrabajo)\b|[-–,;/|()\s]", re.I
@@ -158,7 +155,6 @@ def outside_europe(
     title: str | None = None,
     text: str | None = None,
     extra_location: str | None = None,
-    source: str | None = None,
 ) -> str | None:
     """Motivo legible si la oferta exige estar fuera de Europa; None si encaja."""
     for label, value in (("ubicación", location), ("ubicación (análisis)", extra_location)):
@@ -178,9 +174,6 @@ def outside_europe(
         return f"la descripción exige estar en «{p}» (fuera de Europa)"
     if _generic_location(location) and text:
         head = _fold(text[:3000])
-        if not _has_europe(head):
-            if (m := _PLACE_RE.search(head)) is not None:
-                return f"solo menciona lugares fuera de Europa («{m.group(0)}»)"
-            if source in LATAM_BOARDS:
-                return f"sin ubicación ni mención a Europa (fuente {source}, sobre todo LatAm)"
+        if not _has_europe(head) and (m := _PLACE_RE.search(head)) is not None:
+            return f"solo menciona lugares fuera de Europa («{m.group(0)}»)"
     return None

@@ -135,13 +135,13 @@ class CollectionConfig(_Strict):
     # Fuentes paginadas/parciales: inactivar si no se ven en N días.
     stale_after_days: int = Field(30, ge=1)
     user_agent: str = DEFAULT_USER_AGENT
-    # Intervalo mínimo entre ejecuciones por fuente (p. ej. Remotive pide máx. 4/día).
+    # Intervalo mínimo entre ejecuciones por fuente (p. ej. Jooble: 100 peticiones/día).
     min_interval_minutes: dict[str, int] = Field(default_factory=lambda: {
-        "remotive": 360, "jooble": 360, "workday": 720
+        "jooble": 360, "workday": 720
     })
     # Páginas máximas por fuente paginada.
     max_pages: dict[str, int] = Field(default_factory=lambda: {
-        "arbeitnow": 2, "adzuna": 2, "jooble": 2
+        "adzuna": 2, "jooble": 2
     })
     # Segundos mínimos entre peticiones al mismo dominio.
     domain_delay_s: float = Field(1.0, ge=0)

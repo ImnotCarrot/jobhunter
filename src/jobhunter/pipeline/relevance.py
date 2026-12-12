@@ -92,7 +92,7 @@ def location_ok(job: NormalizedJob, search: Search) -> tuple[bool, str]:
     if search.locations.europe_only:
         out = outside_europe(
             location=job.location, country_code=job.country_code,
-            title=job.title, text=job.description_text, source=job.source,
+            title=job.title, text=job.description_text,
         )  # fmt: skip
         if out:
             return False, out

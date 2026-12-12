@@ -6,17 +6,11 @@ from collections.abc import Callable, Mapping
 
 from jobhunter.sources.ashby import AshbySource
 from jobhunter.sources.base import JobSource
-from jobhunter.sources.boards import ArbeitnowSource, RemoteOKSource, RemotiveSource
-from jobhunter.sources.boards_extra import (
-    GetOnBoardSource,
-    JobicySource,
-    WeWorkRemotelySource,
-    WorkingNomadsSource,
-)
 from jobhunter.sources.capgemini import CapgeminiSource
 from jobhunter.sources.companies import Company
 from jobhunter.sources.eures import EuresSource
 from jobhunter.sources.greenhouse import GreenhouseSource
+from jobhunter.sources.jobicy import JobicySource
 from jobhunter.sources.lever import LeverSource
 from jobhunter.sources.personio import PersonioSource
 from jobhunter.sources.recruitee import RecruiteeSource
@@ -55,13 +49,7 @@ def _jooble(_companies: list[Company]) -> JobSource:
 SOURCE_FACTORIES: dict[str, Callable[[list[Company]], JobSource]] = {
     **{name: (lambda companies, cls=cls: cls(companies))
        for name, cls in {**ATS_SOURCES, **EXTRA_ATS_SOURCES}.items()},
-    "remotive": lambda _c: RemotiveSource(),
-    "arbeitnow": lambda _c: ArbeitnowSource(),
-    "remoteok": lambda _c: RemoteOKSource(),
-    "getonbrd": lambda _c: GetOnBoardSource(),
     "jobicy": lambda _c: JobicySource(),
-    "workingnomads": lambda _c: WorkingNomadsSource(),
-    "weworkremotely": lambda _c: WeWorkRemotelySource(),
     "capgemini": lambda _c: CapgeminiSource(),
     "eures": lambda _c: EuresSource(),
     "adzuna": _adzuna,

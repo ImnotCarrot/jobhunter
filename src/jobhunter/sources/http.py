@@ -326,7 +326,6 @@ def build_http_client(collection_cfg: Any, session_factory: Any | None = None) -
         max_retries=collection_cfg.http_max_retries,
         domain_delay_s=collection_cfg.domain_delay_s,
         domain_delays={
-            "www.arbeitnow.com": max(2.0, collection_cfg.domain_delay_s),
             # Workable corta con 429 tras unas decenas de peticiones seguidas (2026-12-03).
             "apply.workable.com": max(5.0, collection_cfg.domain_delay_s),
             # Workday limita con 429 enseguida (a 3 s ya corta, 2026-12-05): todas sus webs.
